@@ -3,11 +3,13 @@ import { AssigneeSelect, useAssignees } from "@/components/assignee-select";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  AlertOctagon,
   AlertTriangle,
   CalendarClock,
   ChevronDown,
   ChevronUp,
   ClipboardCheck,
+  Clock,
   FilePlus2,
   History,
   Pencil,
@@ -64,6 +66,8 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { EmptyState } from "@/components/ui/empty-state";
 import {
   Dialog,
   DialogContent,
@@ -694,21 +698,67 @@ function Contratos() {
       ) : aba === "contratos" ? (
         <>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-            {(["vencido", "30", "60", "90", "120"] as NivelAlerta[]).map((n) => (
-              <Card key={n} className={filtro === n ? "ring-2 ring-primary" : ""}>
-                <button
-                  type="button"
-                  className="w-full text-left rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  aria-pressed={filtro === n}
-                  onClick={() => setFiltro(filtro === n ? "todos" : n)}
-                >
-                  <CardContent className="p-4">
-                    <p className="text-xs text-muted-foreground">{ROTULO_ALERTA[n]}</p>
-                    <p className="text-2xl font-semibold">{contagem(n)}</p>
-                  </CardContent>
-                </button>
-              </Card>
-            ))}
+            {loadingAtual
+              ? [1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-24 rounded-2xl" />)
+              : (["vencido", "30", "60", "90", "120"] as NivelAlerta[]).map((n) => {
+                  const Icone = n === "vencido" ? AlertOctagon : n === "30" ? Clock : CalendarClock;
+                  const tomIcone =
+                    n === "vencido"
+                      ? "border-destructive/20 bg-destructive/10 text-destructive"
+                      : n === "30"
+                        ? "border-amber-500/20 bg-amber-500/10 text-amber-600 dark:text-amber-400"
+                        : n === "60"
+                          ? "border-warning/20 bg-warning/10 text-warning"
+                          : n === "90"
+                            ? "border-primary/15 bg-primary/10 text-primary"
+                            : "border-border bg-muted text-muted-foreground";
+                  const tomNumero =
+                    n === "vencido"
+                      ? "text-destructive"
+                      : n === "30"
+                        ? "text-amber-600 dark:text-amber-400"
+                        : "text-foreground";
+                  const bordaHover =
+                    n === "vencido"
+                      ? "hover:border-destructive/40"
+                      : n === "30"
+                        ? "hover:border-amber-500/40"
+                        : n === "60"
+                          ? "hover:border-warning/40"
+                          : n === "90"
+                            ? "hover:border-primary/40"
+                            : "hover:border-border/60";
+
+                  return (
+                    <Card
+                      key={n}
+                      className={`rounded-2xl border-border/70 bg-card/90 shadow-2xs transition-all duration-200 hover:shadow-xs ${bordaHover} ${filtro === n ? "ring-2 ring-primary" : ""}`}
+                    >
+                      <button
+                        type="button"
+                        className="w-full text-left rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        aria-pressed={filtro === n}
+                        onClick={() => setFiltro(filtro === n ? "todos" : n)}
+                      >
+                        <CardContent className="p-4">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="text-xs text-muted-foreground">{ROTULO_ALERTA[n]}</p>
+                              <p className={`mt-1 text-2xl font-bold tracking-tight ${tomNumero}`}>
+                                {contagem(n)}
+                              </p>
+                            </div>
+                            <div
+                              className={`flex size-8 shrink-0 items-center justify-center rounded-lg border ${tomIcone}`}
+                            >
+                              <Icone className="size-4" aria-hidden="true" />
+                            </div>
+                          </div>
+                        </CardContent>
+                      </button>
+                    </Card>
+                  );
+                })}
           </div>
 
           <div className="flex flex-wrap gap-2">
@@ -749,19 +799,40 @@ function Contratos() {
           </div>
 
           {loadingAtual ? (
-            <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+            <div
+              className="space-y-4"
+              aria-busy="true"
+              aria-label="Carregando contratos da Secretaria"
+            >
+              <Skeleton className="h-10 w-full max-w-lg rounded-xl" />
+              <Skeleton className="h-64 w-full rounded-2xl" />
+            </div>
           ) : exibidos.length === 0 ? (
-            <Card>
-              <CardContent className="flex flex-col items-center gap-2 py-12 text-center">
-                <ScrollText className="h-8 w-8 text-muted-foreground" />
-                <p className="font-medium">Nenhum contrato para exibir</p>
-                <p className="text-sm text-muted-foreground">
-                  {listaAtual.length
-                    ? "Nenhum contrato corresponde aos filtros. Limpe a pesquisa ou selecione Todos."
-                    : "Cadastre o primeiro contrato para acompanhar os vencimentos."}
-                </p>
-              </CardContent>
-            </Card>
+            <EmptyState
+              icon={ScrollText}
+              title={
+                listaAtual.length === 0
+                  ? "Nenhum contrato cadastrado"
+                  : "Nenhum contrato encontrado"
+              }
+              description={
+                listaAtual.length === 0
+                  ? "Cadastre o primeiro contrato ou ata para acompanhar vencimentos, aditivos e fiscalização."
+                  : "Nenhum contrato corresponde aos filtros. Limpe a pesquisa ou selecione Todos."
+              }
+              {...(listaAtual.length === 0 &&
+                !pendenteAtual &&
+                !erroAtual && {
+                  action: {
+                    label: "Novo contrato",
+                    icon: Plus,
+                    onClick: () => {
+                      setContratoEditando(null);
+                      setNovoAberto(true);
+                    },
+                  },
+                })}
+            />
           ) : (
             <div className="grid gap-3">
               {exibidos.map((c) => (
@@ -1036,15 +1107,32 @@ function Contratos() {
             </div>
           </div>
           {loadingAtual ? (
-            <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+            <div
+              className="space-y-4"
+              aria-busy="true"
+              aria-label="Carregando aditivos da Secretaria"
+            >
+              <Skeleton className="h-10 w-full max-w-lg rounded-xl" />
+              <div className="space-y-3">
+                {[1, 2, 3].map((i) => (
+                  <Skeleton key={i} className="h-28 w-full rounded-2xl" />
+                ))}
+              </div>
+            </div>
           ) : aditivosFiltrados.length === 0 ? (
-            <Card>
-              <CardContent className="py-10 text-center text-sm text-muted-foreground">
-                {aditivosAtuais.length
-                  ? "Nenhum aditivo corresponde aos filtros."
-                  : "Nenhum aditivo registrado para esta Secretaria."}
-              </CardContent>
-            </Card>
+            <EmptyState
+              icon={History}
+              title={
+                aditivosAtuais.length === 0
+                  ? "Nenhum aditivo registrado"
+                  : "Nenhum aditivo encontrado"
+              }
+              description={
+                aditivosAtuais.length === 0
+                  ? "Registre prorrogações, reajustes ou apostilamentos vinculados aos contratos da Secretaria."
+                  : "Nenhum aditivo corresponde aos filtros aplicados."
+              }
+            />
           ) : (
             <div className="space-y-3">
               {aditivosFiltrados.map(({ item, contrato }) => (
