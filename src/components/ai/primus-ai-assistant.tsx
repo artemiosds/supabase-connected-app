@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { Download, FileText, Loader2, RefreshCw, Send, Sparkles, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Download, FileText, Loader2, RefreshCw, Sparkles, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -21,7 +21,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
+import { AssistantComposer } from "@/components/ai/assistant-composer";
 import { useAuth } from "@/hooks/use-auth";
 import { useTenant } from "@/hooks/use-tenant";
 import { AI_FEATURES, type AiFeatureKey } from "@/lib/ai-capabilities";
@@ -291,9 +291,8 @@ export function PrimusAiAssistant() {
     };
   }, [open, selecionado?.id, feature]);
 
-  async function sendMessage(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const text = prompt.trim();
+  async function sendMessage(rawText: string) {
+    const text = rawText.trim();
     if (!text || !feature || !selecionado?.id || sending) return;
     if (NEEDS_RECORD.has(feature) && !recordId) {
       toast.error("Selecione o registro que deseja analisar.");
@@ -596,11 +595,10 @@ export function PrimusAiAssistant() {
               )}
               <p>
                 A solicitação e o contexto selecionado são processados pelo provedor configurado.
-                Revise o resultado e confirme normas, valores e dados antes de usar. (Dica: Ctrl+Enter
-                para enviar)
+                Revise o resultado e confirme normas, valores e dados antes de usar.
               </p>
             </div>
-            <DialogFooter className="flex-col gap-2 border-t p-4 sm:flex-row sm:justify-between">
+            <DialogFooter className="flex-col gap-2 border-t p-4 sm:flex-row sm:items-end sm:justify-between">
               <Button
                 type="button"
                 variant="ghost"
@@ -611,47 +609,20 @@ export function PrimusAiAssistant() {
                 <Trash2 className="mr-2 h-4 w-4" />
                 Limpar conversa
               </Button>
-              <form
-                onSubmit={(event) => void sendMessage(event)}
-                className="flex w-full gap-2 sm:max-w-xl"
-              >
-                <Textarea
+              <div className="w-full sm:max-w-xl">
+                <AssistantComposer
                   value={prompt}
-                  onChange={(event) => setPrompt(event.target.value)}
-                  onKeyDown={(event) => {
-                    if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
-                      event.preventDefault();
-                      if (
-                        prompt.trim() &&
-                        feature &&
-                        !sending &&
-                        !(NEEDS_RECORD.has(feature) && !recordId)
-                      ) {
-                        void event.currentTarget.form?.requestSubmit();
-                      }
-                    }
-                  }}
+                  onChange={setPrompt}
+                  onSend={(text) => void sendMessage(text)}
+                  busy={sending}
+                  disabled={!feature}
+                  blocked={feature !== "" && NEEDS_RECORD.has(feature) && !recordId}
+                  blockedTitle="Selecione o registro que deseja analisar."
                   placeholder="Descreva o que precisa ou clique em um atalho acima…"
                   maxLength={3000}
-                  rows={2}
-                  className="min-h-10 resize-y"
-                  disabled={!feature || sending}
-                  aria-label="Mensagem para o assistente"
+                  ariaLabel="Mensagem para o assistente"
                 />
-                <Button
-                  type="submit"
-                  size="icon"
-                  disabled={
-                    !prompt.trim() ||
-                    !feature ||
-                    sending ||
-                    (NEEDS_RECORD.has(feature) && !recordId)
-                  }
-                  aria-label="Enviar mensagem"
-                >
-                  <Send className="h-4 w-4" />
-                </Button>
-              </form>
+              </div>
             </DialogFooter>
           </>
         )}
