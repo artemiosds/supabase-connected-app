@@ -428,8 +428,7 @@ function RelatoriosPage() {
 
   const dadosGrafico = useMemo(() => {
     return metricasBI.rankingFornecedores.map((item, index) => ({
-      name:
-        item.fornecedor.length > 20 ? `${item.fornecedor.slice(0, 18)}…` : item.fornecedor,
+      name: item.fornecedor.length > 20 ? `${item.fornecedor.slice(0, 18)}…` : item.fornecedor,
       nomeCompleto: item.fornecedor,
       valor: item.valorTotal,
       contratos: item.qtdContratos,
@@ -720,7 +719,8 @@ function RelatoriosPage() {
               Governança do Ciclo de Contratações ({new Date().getFullYear()})
             </CardTitle>
             <CardDescription className="text-xs">
-              Integração entre Planejamento (PCA), Processos Licitatórios e Enquadramento do Decreto nº 12.343/2024.
+              Integração entre Planejamento (PCA), Processos Licitatórios e Enquadramento do Decreto
+              nº 12.343/2024.
             </CardDescription>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-3">
@@ -731,13 +731,15 @@ function RelatoriosPage() {
               </div>
               <Progress value={governanca.pcaPercentual} className="h-2" />
               <p className="text-xs text-muted-foreground">
-                {governanca.pcaConvertidas} de {governanca.pcaAprovadas} demanda(s) convertida(s) em processo
+                {governanca.pcaConvertidas} de {governanca.pcaAprovadas} demanda(s) convertida(s) em
+                processo
               </p>
             </div>
             <div className="space-y-1 rounded-xl border border-border/60 bg-muted/20 p-3.5">
               <p className="text-xs text-muted-foreground">Processos na esteira</p>
               <p className="text-lg font-bold tabular-nums">
-                {governanca.processosAtivos} ativo(s) · {governanca.processosConcluidos} concluído(s)
+                {governanca.processosAtivos} ativo(s) · {governanca.processosConcluidos}{" "}
+                concluído(s)
               </p>
               <p className="text-xs text-muted-foreground">
                 Volume em tramitação: {formatarMoeda(governanca.valorEmTramitacao)}
@@ -747,11 +749,17 @@ function RelatoriosPage() {
               <p className="text-xs text-muted-foreground">Conformidade de Dispensas (Art. 75)</p>
               <div className="flex items-center gap-2">
                 {governanca.dispensasAcimaTeto > 0 ? (
-                  <Badge variant="outline" className="border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300">
+                  <Badge
+                    variant="outline"
+                    className="border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+                  >
                     {governanca.dispensasAcimaTeto} acima de R$ 62.725,58
                   </Badge>
                 ) : (
-                  <Badge variant="outline" className="border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
+                  <Badge
+                    variant="outline"
+                    className="border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                  >
                     Dentro do teto vigente
                   </Badge>
                 )}
