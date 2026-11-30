@@ -50,8 +50,9 @@ async function fetchTenantTable(
         .order(orderColumn, { ascending: true })
         .range(from, to),
     );
-  } catch {
-    return [];
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : "erro desconhecido";
+    throw new Error(`Falha ao extrair a tabela "${table}" para backup: ${reason}`);
   }
 }
 
@@ -92,6 +93,15 @@ export function TenantManualBackupCard({ tenantId, tenantName }: Props) {
         fetchTenantTable("generated_documents", tenantId),
         fetchTenantTable("audit_events", tenantId),
       ]);
+
+      if (tenantRes.error) {
+        throw new Error(`Falha ao consultar dados da organização: ${tenantRes.error.message}`);
+      }
+      if (complianceRes.error) {
+        throw new Error(
+          `Falha ao consultar regulamento municipal: ${complianceRes.error.message}`,
+        );
+      }
 
       const JSZip = (await import("jszip")).default;
       const zip = new JSZip();
@@ -174,7 +184,7 @@ export function TenantManualBackupCard({ tenantId, tenantName }: Props) {
       document.body.appendChild(a);
       a.click();
       a.remove();
-      URL.revokeObjectURL(url);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 
       setUltimoResumo({
         arquivo: filename,

@@ -615,7 +615,10 @@ Deno.serve(async (request: Request) => {
               input_tokens: result.inputTokens,
               output_tokens: result.outputTokens,
               estimated_cost_usd: estimatedCost,
-              context_record: typeof body.record_id === "string" ? "selected" : "tenant_summary",
+              context_record:
+                typeof body.record_id === "string" && body.record_id.trim().length > 0
+                  ? "selected"
+                  : "tenant_summary",
             },
           }),
         ]);

@@ -91,6 +91,7 @@ export function SupplierQuotePortalDialog({
   const [busyRequestId, setBusyRequestId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [emailRecipient, setEmailRecipient] = useState("");
+  const [emailByRequestId, setEmailByRequestId] = useState<Record<string, string>>({});
   const [sendingEmailId, setSendingEmailId] = useState<string | null>(null);
 
   const activeSuppliers = suppliers.filter((s) => !s.status || s.status === "active");
@@ -104,30 +105,31 @@ export function SupplierQuotePortalDialog({
   const carregarSolicitacoes = useCallback(async () => {
     if (!tenantId || !processId) return;
     setLoading(true);
-    const { data, error } = await db
-      .from("procurement_quote_requests")
-      .select("*")
-      .eq("tenant_id", tenantId)
-      .eq("process_id", processId)
-      .order("created_at", { ascending: false });
-    if (error) {
+    try {
+      const { data, error } = await db
+        .from("procurement_quote_requests")
+        .select("*")
+        .eq("tenant_id", tenantId)
+        .eq("process_id", processId)
+        .order("created_at", { ascending: false });
+      if (error) {
+        toast.error("Não foi possível carregar as solicitações de cotação online.");
+        setRequests([]);
+      } else {
+        setRequests(data ?? []);
+      }
+    } catch {
       toast.error("Não foi possível carregar as solicitações de cotação online.");
       setRequests([]);
-    } else {
-      setRequests(data ?? []);
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   }, [tenantId, processId]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || !tenantId || !processId) return;
     void carregarSolicitacoes();
-  }, [open, carregarSolicitacoes]);
-
-  useEffect(() => {
-    if (!tenantId || !processId) return;
-    void carregarSolicitacoes();
-  }, [tenantId, processId, carregarSolicitacoes]);
+  }, [open, tenantId, processId, carregarSolicitacoes]);
 
   const submittedCount = requests.filter((r) => r.status === "submitted").length;
 
@@ -579,11 +581,17 @@ export function SupplierQuotePortalDialog({
                                   placeholder="e-mail do fornecedor"
                                   className="h-7 flex-1 border-0 bg-transparent px-0 text-xs shadow-none focus-visible:ring-0"
                                   value={
-                                    req.id === sendingEmailId || req.email_sent_at
-                                      ? (req.email_sent_to ?? emailRecipient)
-                                      : emailRecipient
+                                    emailByRequestId[req.id] ??
+                                    req.email_sent_to ??
+                                    supplier?.contact_email?.trim() ??
+                                    emailRecipient
                                   }
-                                  onChange={(e) => setEmailRecipient(e.target.value)}
+                                  onChange={(e) =>
+                                    setEmailByRequestId((prev) => ({
+                                      ...prev,
+                                      [req.id]: e.target.value,
+                                    }))
+                                  }
                                   disabled={sendingEmailId === req.id}
                                 />
                                 <Button
@@ -592,7 +600,15 @@ export function SupplierQuotePortalDialog({
                                   variant="default"
                                   className="h-7 shrink-0 px-2 text-xs"
                                   disabled={sendingEmailId === req.id}
-                                  onClick={() => void handleEnviarEmail(req, emailRecipient)}
+                                  onClick={() =>
+                                    void handleEnviarEmail(
+                                      req,
+                                      emailByRequestId[req.id] ??
+                                        req.email_sent_to ??
+                                        supplier?.contact_email?.trim() ??
+                                        emailRecipient,
+                                    )
+                                  }
                                 >
                                   {sendingEmailId === req.id ? (
                                     <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />

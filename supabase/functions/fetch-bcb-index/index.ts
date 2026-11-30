@@ -68,6 +68,10 @@ Deno.serve(async (req) => {
     });
   }
 
+  if (requestOrigin && !origin) {
+    return json({ error: "Origem não autorizada." }, 403, "");
+  }
+
   if (req.method !== "POST") {
     return json({ error: "Método não suportado." }, 405, origin);
   }
@@ -85,6 +89,9 @@ Deno.serve(async (req) => {
   const { data: authData, error: authError } = await supabase.auth.getUser();
   if (authError || !authData.user) {
     return json({ error: "Sessão inválida ou expirada." }, 401, origin);
+  }
+  if (authData.user.is_anonymous || !authData.user.email_confirmed_at) {
+    return json({ error: "Conta sem confirmação de e-mail não autorizada." }, 403, origin);
   }
 
   if (isRateLimited(authData.user.id)) {
@@ -128,9 +135,12 @@ Deno.serve(async (req) => {
     }
     const raw = await resp.json();
     return json({ indexCode: indexKey, sgs: serie.sgs, nome: serie.nome, pontos: raw }, 200, origin);
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : "Falha ao consultar API do Banco Central.";
-    return json({ error: msg }, 502, origin);
+  } catch {
+    return json(
+      { error: "Falha ao consultar API do Banco Central. Tente novamente ou informe manualmente." },
+      502,
+      origin,
+    );
   } finally {
     clearTimeout(timer);
   }

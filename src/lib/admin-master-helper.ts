@@ -314,12 +314,20 @@ export function avaliarCotaIa(
   nearLimit: boolean;
 } {
   const costPct =
-    budgetUsd != null && budgetUsd > 0
-      ? Math.min(999, Math.round((costUsd / budgetUsd) * 100))
+    budgetUsd != null && budgetUsd >= 0
+      ? budgetUsd === 0
+        ? costUsd > 0
+          ? 999
+          : 0
+        : Math.min(999, Math.round((costUsd / budgetUsd) * 100))
       : null;
   const tokenPct =
-    tokenLimit != null && tokenLimit > 0
-      ? Math.min(999, Math.round((tokens / tokenLimit) * 100))
+    tokenLimit != null && tokenLimit >= 0
+      ? tokenLimit === 0
+        ? tokens > 0
+          ? 999
+          : 0
+        : Math.min(999, Math.round((tokens / tokenLimit) * 100))
       : null;
   const exceeded = (costPct !== null && costPct >= 100) || (tokenPct !== null && tokenPct >= 100);
   const nearLimit =

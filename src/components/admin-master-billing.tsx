@@ -225,38 +225,44 @@ export function MasterBillingSettings({
   const loadConfiguration = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
-    const { data, error } = await supabase.functions.invoke("platform-billing-config", {
-      body: { action: "get" },
-    });
+    try {
+      const { data, error } = await supabase.functions.invoke("platform-billing-config", {
+        body: { action: "get" },
+      });
 
-    if (error) {
+      if (error) {
+        setLoadError(
+          "Não foi possível consultar a configuração. Confirme a sessão do Administrador Master e tente novamente.",
+        );
+        return;
+      }
+
+      const saved = (data?.configuration ?? null) as BillingConfiguration | null;
+      setConfiguration(saved);
+      if (saved) {
+        setForm((current) => ({
+          ...current,
+          provider: saved.provider,
+          provider_other_name: saved.provider_other_name ?? "",
+          environment: saved.environment,
+          account_name: saved.account_name,
+          account_reference: saved.account_reference ?? "",
+          account_email: saved.account_email ?? "",
+          client_id: saved.client_id ?? "",
+          public_key: saved.public_key ?? "",
+          access_token: "",
+          secret_key: "",
+          client_secret: "",
+          webhook_secret: "",
+        }));
+      }
+    } catch {
       setLoadError(
         "Não foi possível consultar a configuração. Confirme a sessão do Administrador Master e tente novamente.",
       );
+    } finally {
       setLoading(false);
-      return;
     }
-
-    const saved = (data?.configuration ?? null) as BillingConfiguration | null;
-    setConfiguration(saved);
-    if (saved) {
-      setForm((current) => ({
-        ...current,
-        provider: saved.provider,
-        provider_other_name: saved.provider_other_name ?? "",
-        environment: saved.environment,
-        account_name: saved.account_name,
-        account_reference: saved.account_reference ?? "",
-        account_email: saved.account_email ?? "",
-        client_id: saved.client_id ?? "",
-        public_key: saved.public_key ?? "",
-        access_token: "",
-        secret_key: "",
-        client_secret: "",
-        webhook_secret: "",
-      }));
-    }
-    setLoading(false);
   }, []);
 
   useEffect(() => {
@@ -270,20 +276,26 @@ export function MasterBillingSettings({
 
   const loadInvoices = useCallback(async () => {
     setInvoicesLoading(true);
-    const { data, error } = await supabase
-      .from("platform_invoices")
-      .select("*")
-      .order("due_date", { ascending: false })
-      .limit(300);
+    try {
+      const { data, error } = await supabase
+        .from("platform_invoices")
+        .select("*")
+        .order("due_date", { ascending: false })
+        .limit(300);
 
-    if (error) {
+      if (error) {
+        setInvoices([]);
+        setInvoicesBackedByDb(false);
+      } else {
+        setInvoices((data ?? []) as PlatformInvoice[]);
+        setInvoicesBackedByDb(true);
+      }
+    } catch {
       setInvoices([]);
       setInvoicesBackedByDb(false);
-    } else {
-      setInvoices((data ?? []) as PlatformInvoice[]);
-      setInvoicesBackedByDb(true);
+    } finally {
+      setInvoicesLoading(false);
     }
-    setInvoicesLoading(false);
   }, []);
 
   useEffect(() => {

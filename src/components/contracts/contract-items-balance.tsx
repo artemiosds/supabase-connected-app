@@ -699,6 +699,8 @@ export function ContractItemsBalance(props: {
       setItemEditandoId(null);
       setFormAberto(false);
       await carregar();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Não foi possível salvar o item.");
     } finally {
       setSalvando(false);
       actionLockRef.current = false;
@@ -753,6 +755,8 @@ export function ContractItemsBalance(props: {
       setConsumptionItemId(null);
       setConsumptionForm({ quantity: "", reason: "", reference_number: "" });
       await carregar();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Não foi possível registrar o consumo.");
     } finally {
       setSalvando(false);
       actionLockRef.current = false;
@@ -789,6 +793,8 @@ export function ContractItemsBalance(props: {
       toast.success("Estorno registrado sem apagar o consumo original.");
       setReversalReasons((current) => ({ ...current, [movement.id]: "" }));
       await carregar();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Não foi possível registrar o estorno.");
     } finally {
       setSalvando(false);
       actionLockRef.current = false;

@@ -1252,6 +1252,7 @@ function NovoContrato(props: {
 
   async function salvar(e: React.FormEvent) {
     e.preventDefault();
+    if (salvando) return;
     if (!props.userId) {
       toast.error("Não foi possível identificar o usuário da sessão.");
       return;
@@ -1277,111 +1278,114 @@ function NovoContrato(props: {
     }
 
     setSalvando(true);
-    const dadosContrato = {
-      number: f.number.trim(),
-      object: f.object.trim(),
-      supplier_id: f.supplier_id || null,
-      process_id: f.process_id || null,
-      modality: f.modality,
-      instrument_type: f.instrument_type,
-      total_value: totalValue,
-      start_date: f.start_date,
-      end_date: f.end_date,
-      manager_name: f.manager_name.trim() || null,
-      ...((f.manager_user_id || props.contrato?.manager_user_id) && {
-        manager_user_id: f.manager_user_id || null,
-      }),
-      inspector_name: f.inspector_name.trim() || null,
-      ...((f.inspector_user_id || props.contrato?.inspector_user_id) && {
-        inspector_user_id: f.inspector_user_id || null,
-      }),
-      ordinance: f.ordinance.trim() || null,
-      status: f.status,
-      notes: f.notes.trim() || null,
-      updated_by: props.userId,
-    };
+    try {
+      const dadosContrato = {
+        number: f.number.trim(),
+        object: f.object.trim(),
+        supplier_id: f.supplier_id || null,
+        process_id: f.process_id || null,
+        modality: f.modality,
+        instrument_type: f.instrument_type,
+        total_value: totalValue,
+        start_date: f.start_date,
+        end_date: f.end_date,
+        manager_name: f.manager_name.trim() || null,
+        ...((f.manager_user_id || props.contrato?.manager_user_id) && {
+          manager_user_id: f.manager_user_id || null,
+        }),
+        inspector_name: f.inspector_name.trim() || null,
+        ...((f.inspector_user_id || props.contrato?.inspector_user_id) && {
+          inspector_user_id: f.inspector_user_id || null,
+        }),
+        ordinance: f.ordinance.trim() || null,
+        status: f.status,
+        notes: f.notes.trim() || null,
+        updated_by: props.userId,
+      };
 
-    if (props.contrato) {
-      const { data: updated, error } = await db
+      if (props.contrato) {
+        const { data: updated, error } = await db
+          .from("contracts")
+          .update(dadosContrato)
+          .eq("tenant_id", props.tenantId)
+          .eq("id", props.contrato.id)
+          .select("id")
+          .maybeSingle();
+        if (error) {
+          toast.error(error.message);
+          return;
+        }
+        if (!updated) {
+          toast.error("Contrato não encontrado ou sem permissão para atualização.");
+          return;
+        }
+        toast.success("Contrato atualizado. As alterações foram registradas no histórico.");
+        clearDraft();
+        props.onFechar();
+        props.onSalvo();
+        return;
+      }
+
+      const { data: createdContract, error } = await db
         .from("contracts")
-        .update(dadosContrato)
-        .eq("tenant_id", props.tenantId)
-        .eq("id", props.contrato.id)
+        .insert({
+          tenant_id: props.tenantId,
+          ...dadosContrato,
+          created_by: props.userId,
+        })
         .select("id")
-        .maybeSingle();
-      setSalvando(false);
+        .single();
       if (error) {
         toast.error(error.message);
         return;
       }
-      if (!updated) {
-        toast.error("Contrato não encontrado ou sem permissão para atualização.");
-        return;
+
+      let linkedQuotes = 0;
+      if (createdContract?.id && f.process_id && f.supplier_id) {
+        const { data: processItems, error: itemError } = await db
+          .from("procurement_items")
+          .select("id")
+          .eq("tenant_id", props.tenantId)
+          .eq("process_id", f.process_id);
+        if (!itemError && processItems?.length) {
+          const { data: linked, error: linkError } = await db
+            .from("procurement_price_quotes")
+            .update({ contract_id: createdContract.id, updated_by: props.userId })
+            .eq("tenant_id", props.tenantId)
+            .eq("supplier_id", f.supplier_id)
+            .eq("selected_for_estimate", true)
+            .eq("is_active", true)
+            .in(
+              "procurement_item_id",
+              processItems.map((item) => item.id),
+            )
+            .is("contract_id", null)
+            .select("id");
+          if (!linkError) linkedQuotes = linked?.length ?? 0;
+          else
+            toast.warning(
+              "Contrato salvo, mas não foi possível vincular as cotações selecionadas: " +
+                linkError.message,
+            );
+        }
       }
-      toast.success("Contrato atualizado. As alterações foram registradas no histórico.");
       clearDraft();
+      toast.success(
+        linkedQuotes
+          ? "Contrato cadastrado e " + linkedQuotes + " cotação(ões) de referência vinculada(s)."
+          : "Contrato cadastrado.",
+      );
       props.onFechar();
       props.onSalvo();
-      return;
-    }
-
-    const { data: createdContract, error } = await db
-      .from("contracts")
-      .insert({
-        tenant_id: props.tenantId,
-        ...dadosContrato,
-        created_by: props.userId,
-      })
-      .select("id")
-      .single();
-    if (error) {
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Erro ao salvar o contrato.");
+    } finally {
       setSalvando(false);
-      toast.error(error.message);
-      return;
     }
-
-    let linkedQuotes = 0;
-    if (createdContract?.id && f.process_id && f.supplier_id) {
-      const { data: processItems, error: itemError } = await db
-        .from("procurement_items")
-        .select("id")
-        .eq("tenant_id", props.tenantId)
-        .eq("process_id", f.process_id);
-      if (!itemError && processItems?.length) {
-        const { data: linked, error: linkError } = await db
-          .from("procurement_price_quotes")
-          .update({ contract_id: createdContract.id, updated_by: props.userId })
-          .eq("tenant_id", props.tenantId)
-          .eq("supplier_id", f.supplier_id)
-          .eq("selected_for_estimate", true)
-          .eq("is_active", true)
-          .in(
-            "procurement_item_id",
-            processItems.map((item) => item.id),
-          )
-          .is("contract_id", null)
-          .select("id");
-        if (!linkError) linkedQuotes = linked?.length ?? 0;
-        else
-          toast.warning(
-            "Contrato salvo, mas não foi possível vincular as cotações selecionadas: " +
-            linkError.message,
-          );
-      }
-    }
-    clearDraft();
-    setSalvando(false);
-    toast.success(
-      linkedQuotes
-        ? "Contrato cadastrado e " + linkedQuotes + " cotação(ões) de referência vinculada(s)."
-        : "Contrato cadastrado.",
-    );
-    props.onFechar();
-    props.onSalvo();
   }
 
   return (
-    <Dialog open={props.aberto} onOpenChange={(open) => !open && props.onFechar()}>
+    <Dialog open={props.aberto} onOpenChange={(open) => !open && !salvando && props.onFechar()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{props.contrato ? "Editar contrato" : "Novo contrato"}</DialogTitle>
@@ -1647,7 +1651,7 @@ function NovoAditivo(props: {
 
   async function salvar(e: React.FormEvent) {
     e.preventDefault();
-    if (!props.contrato) return;
+    if (!props.contrato || salvando) return;
     if (!props.userId) {
       toast.error("Não foi possível identificar o usuário da sessão.");
       return;
@@ -1681,33 +1685,38 @@ function NovoAditivo(props: {
     }
 
     setSalvando(true);
-    const { error } = await db.from("contract_amendments").insert({
-      tenant_id: props.tenantId,
-      contract_id: props.contrato.id,
-      number: numero.trim(),
-      kind: tipo,
-      new_end_date: tipo === "prorrogacao" ? novaData || null : null,
-      value_change: validacao.valorChange,
-      signed_at: dataAssinatura,
-      notes: observacoes.trim(),
-      created_by: props.userId,
-      updated_by: props.userId,
-    });
-    setSalvando(false);
-    if (error) {
-      toast.error(error.message);
-      return;
+    try {
+      const { error } = await db.from("contract_amendments").insert({
+        tenant_id: props.tenantId,
+        contract_id: props.contrato.id,
+        number: numero.trim(),
+        kind: tipo,
+        new_end_date: tipo === "prorrogacao" ? novaData || null : null,
+        value_change: validacao.valorChange,
+        signed_at: dataAssinatura,
+        notes: observacoes.trim(),
+        created_by: props.userId,
+        updated_by: props.userId,
+      });
+      if (error) {
+        toast.error(error.message);
+        return;
+      }
+      toast.success("Termo registrado e instrumento atualizado no ledger.");
+      setNumero("");
+      setNovaData("");
+      setDataAssinatura(dataHojeLocalISO());
+      setValor("");
+      setObservacoes("");
+      setIsReforma(false);
+      setSupressaoConsensual(false);
+      props.onFechar();
+      props.onSalvo();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Erro ao registrar o termo aditivo.");
+    } finally {
+      setSalvando(false);
     }
-    toast.success("Termo registrado e instrumento atualizado no ledger.");
-    setNumero("");
-    setNovaData("");
-    setDataAssinatura(dataHojeLocalISO());
-    setValor("");
-    setObservacoes("");
-    setIsReforma(false);
-    setSupressaoConsensual(false);
-    props.onFechar();
-    props.onSalvo();
   }
 
   const tiposDisponiveis = Object.entries(ROTULOS_TIPO_ADITIVO).filter(
@@ -1715,7 +1724,7 @@ function NovoAditivo(props: {
   );
 
   return (
-    <Dialog open={!!props.contrato} onOpenChange={(o) => !o && props.onFechar()}>
+    <Dialog open={!!props.contrato} onOpenChange={(o) => !o && !salvando && props.onFechar()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>

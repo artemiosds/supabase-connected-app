@@ -206,7 +206,7 @@ Deno.serve(async (request: Request) => {
     const recipients = resolveCommercialAlertRecipients(candidate);
     if (recipients.length === 0) {
       skipped += 1;
-      await admin.from("platform_commercial_alerts").upsert(
+      const { error: skippedUpsertError } = await admin.from("platform_commercial_alerts").upsert(
         {
           tenant_id: candidate.tenant_id,
           invoice_id: candidate.invoice_id,
@@ -221,6 +221,9 @@ Deno.serve(async (request: Request) => {
         },
         { onConflict: "dedupe_key" },
       );
+      if (skippedUpsertError) {
+        console.error("Falha ao registrar alerta comercial ignorado:", skippedUpsertError.message);
+      }
       continue;
     }
 
@@ -246,7 +249,7 @@ Deno.serve(async (request: Request) => {
     if (candidateSent) sent += 1;
     else failed += 1;
 
-    await admin.from("platform_commercial_alerts").upsert(
+    const { error: upsertError } = await admin.from("platform_commercial_alerts").upsert(
       {
         tenant_id: candidate.tenant_id,
         invoice_id: candidate.invoice_id,
@@ -262,6 +265,9 @@ Deno.serve(async (request: Request) => {
       },
       { onConflict: "dedupe_key" },
     );
+    if (upsertError) {
+      console.error("Falha ao registrar deduplicação de alerta comercial:", upsertError.message);
+    }
   }
 
   return json(

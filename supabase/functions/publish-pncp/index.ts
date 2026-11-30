@@ -111,6 +111,9 @@ Deno.serve(async (req: Request) => {
   if (authError || !authData.user) {
     return json({ error: "Sessão inválida ou expirada." }, 401, origin);
   }
+  if (authData.user.is_anonymous || !authData.user.email_confirmed_at) {
+    return json({ error: "Conta sem confirmação de e-mail não pode publicar no PNCP." }, 403, origin);
+  }
 
   let body: JsonObject;
   try {
@@ -129,23 +132,13 @@ Deno.serve(async (req: Request) => {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  const { data: canPublish } = await userClient.rpc("has_tenant_permission", {
+  const { data: canPublish, error: permError } = await userClient.rpc("has_tenant_permission", {
     p_tenant_id: tenantId,
     p_permission: "documents:update",
-  }).then((res) => ({ data: Boolean(res.data) })).catch(() => ({ data: false }));
+  });
 
-  if (!canPublish) {
-    // Fallback check directly via membership in case helper RPC name differs
-    const { data: member } = await admin
-      .from("tenant_memberships")
-      .select("id")
-      .eq("tenant_id", tenantId)
-      .eq("user_id", authData.user.id)
-      .eq("status", "active")
-      .maybeSingle();
-    if (!member) {
-      return json({ error: "Sem permissão para publicar pelo órgão." }, 403, origin);
-    }
+  if (permError || !canPublish) {
+    return json({ error: "Sem permissão para publicar pelo órgão." }, 403, origin);
   }
 
   const { data: settings } = await admin
@@ -284,7 +277,7 @@ Deno.serve(async (req: Request) => {
           : "annual_procurement_demands";
 
     if (UUID.test(recordId)) {
-      await admin
+      const { error: updateError } = await admin
         .from(targetTable)
         .update({
           pncp_control_number: controlNumber,
@@ -294,6 +287,9 @@ Deno.serve(async (req: Request) => {
         })
         .eq("id", recordId)
         .eq("tenant_id", tenantId);
+      if (updateError) {
+        console.error(`Falha ao persistir protocolo PNCP em ${targetTable}:`, updateError.message);
+      }
     }
 
     await admin.from("audit_events").insert({

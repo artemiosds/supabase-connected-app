@@ -4988,8 +4988,8 @@ function NovoProcesso(props: {
   const [f, setF] = useState(vazio);
   const { isOnline, draftAvailable, lastSavedAt, restoreDraft, discardDraft, clearDraft } =
     useFormDraft({
-      tenantId: props.tenantId,
-      userId: props.userId,
+      tenantId: props.aberto ? props.tenantId : "",
+      userId: props.aberto ? props.userId : "",
       formId: "novo_processo",
       currentData: f,
       onRestore: (recuperado) => {
@@ -5010,6 +5010,7 @@ function NovoProcesso(props: {
 
   async function salvar(e: React.FormEvent) {
     e.preventDefault();
+    if (salvando) return;
     const valorEstimado = f.estimated_value.trim() ? numeroDecimal(f.estimated_value) : null;
     if (valorEstimado !== null && (!Number.isFinite(valorEstimado) || valorEstimado < 0)) {
       toast.error("Informe um valor estimado válido e não negativo.");
@@ -5017,40 +5018,56 @@ function NovoProcesso(props: {
     }
 
     setSalvando(true);
-    const { data: processId, error } = await db.rpc("create_procurement_process_with_checklist", {
-      p_tenant_id: props.tenantId,
-      p_number: paraCaixaAlta(f.number.trim()),
-      p_title: paraCaixaAlta(f.title.trim()),
-      p_modality: f.modality,
-      p_priority: f.priority,
-      ...(f.description.trim() ? { p_description: paraCaixaAlta(f.description.trim()) } : {}),
-      ...(f.requesting_unit.trim()
-        ? { p_requesting_unit: paraCaixaAlta(f.requesting_unit.trim()) }
-        : {}),
-      ...(f.responsible_name.trim()
-        ? { p_responsible_name: paraCaixaAlta(f.responsible_name.trim()) }
-        : {}),
-      ...(valorEstimado !== null ? { p_estimated_value: valorEstimado } : {}),
-      ...(f.due_date ? { p_due_date: f.due_date } : {}),
-    });
-    if (!error && processId && f.responsible_user_id) {
-      await db
-        .from("procurement_processes")
-        .update({ responsible_user_id: f.responsible_user_id, updated_by: props.userId })
-        .eq("id", processId)
-        .eq("tenant_id", props.tenantId);
-    }
-    setSalvando(false);
-    if (error || !processId) {
-      toast.error(error?.message ?? "Não foi possível criar o processo.");
-      return;
-    }
+    try {
+      const { data: processId, error } = await db.rpc("create_procurement_process_with_checklist", {
+        p_tenant_id: props.tenantId,
+        p_number: paraCaixaAlta(f.number.trim()),
+        p_title: paraCaixaAlta(f.title.trim()),
+        p_modality: f.modality,
+        p_priority: f.priority,
+        ...(f.description.trim() ? { p_description: paraCaixaAlta(f.description.trim()) } : {}),
+        ...(f.requesting_unit.trim()
+          ? { p_requesting_unit: paraCaixaAlta(f.requesting_unit.trim()) }
+          : {}),
+        ...(f.responsible_name.trim()
+          ? { p_responsible_name: paraCaixaAlta(f.responsible_name.trim()) }
+          : {}),
+        ...(valorEstimado !== null ? { p_estimated_value: valorEstimado } : {}),
+        ...(f.due_date ? { p_due_date: f.due_date } : {}),
+      });
+      if (error || !processId) {
+        toast.error(error?.message ?? "Não foi possível criar o processo.");
+        return;
+      }
 
-    toast.success("Processo criado com o checklist completo.");
-    clearDraft();
-    setF(vazio);
-    props.onSalvo(processId);
-    props.onFechar();
+      let responsavelVinculado = true;
+      if (f.responsible_user_id) {
+        const { error: respError } = await db
+          .from("procurement_processes")
+          .update({ responsible_user_id: f.responsible_user_id, updated_by: props.userId })
+          .eq("id", processId)
+          .eq("tenant_id", props.tenantId);
+        if (respError) {
+          responsavelVinculado = false;
+        }
+      }
+
+      if (responsavelVinculado) {
+        toast.success("Processo criado com o checklist completo.");
+      } else {
+        toast.warning(
+          "Processo criado com o checklist, mas não foi possível vincular o responsável selecionado.",
+        );
+      }
+      clearDraft();
+      setF(vazio);
+      props.onSalvo(processId);
+      props.onFechar();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Não foi possível criar o processo.");
+    } finally {
+      setSalvando(false);
+    }
   }
 
   return (

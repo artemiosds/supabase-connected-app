@@ -99,51 +99,63 @@ export function AdminMasterSupport({ tenants, allowMasterSessions = true }: Prop
 
   async function loadTeam() {
     setLoadingTeam(true);
-    const { data, error } = await supportRpc("list_platform_support_team");
-    if (error) {
+    try {
+      const { data, error } = await supportRpc("list_platform_support_team");
+      if (error) {
+        toast.error("Não foi possível carregar a equipe de suporte.");
+        setTeam([]);
+      } else {
+        const members = (data ?? []) as SupportAgent[];
+        setTeam(members);
+        if (selectedAgentId && !members.some((member) => member.user_id === selectedAgentId)) {
+          setSelectedAgentId("");
+        }
+      }
+    } catch {
       toast.error("Não foi possível carregar a equipe de suporte.");
       setTeam([]);
-    } else {
-      const members = (data ?? []) as SupportAgent[];
-      setTeam(members);
-      if (selectedAgentId && !members.some((member) => member.user_id === selectedAgentId)) {
-        setSelectedAgentId("");
-      }
+    } finally {
+      setLoadingTeam(false);
     }
-    setLoadingTeam(false);
   }
 
   async function loadAssignments(agentId: string) {
     setLoadingAssignments(true);
-    const { data, error } = await supportRpc("list_platform_support_assignments", {
-      p_agent_user_id: agentId,
-    });
-    if (error) {
+    try {
+      const { data, error } = await supportRpc("list_platform_support_assignments", {
+        p_agent_user_id: agentId,
+      });
+      if (error) {
+        toast.error("Não foi possível consultar as organizações atribuídas.");
+        setAssignments([]);
+      } else {
+        const rows = (data ?? []) as Assignment[];
+        setAssignments(rows);
+        const firstTenant = rows[0]?.tenant_id ?? tenants[0]?.id ?? "";
+        setAssignmentTenantId((current) =>
+          current &&
+          (rows.some((row) => row.tenant_id === current) || tenants.some((t) => t.id === current))
+            ? current
+            : firstTenant,
+        );
+        const currentAssignment = rows.find((row) => row.tenant_id === assignmentTenantId);
+        if (currentAssignment) {
+          setPermissionDraft({
+            is_active: currentAssignment.is_active,
+            can_view_suppliers: currentAssignment.can_view_suppliers,
+            can_create_suppliers: currentAssignment.can_create_suppliers,
+            can_update_suppliers: currentAssignment.can_update_suppliers,
+          });
+        } else if (rows.length === 0) {
+          setPermissionDraft(EMPTY_PERMISSION);
+        }
+      }
+    } catch {
       toast.error("Não foi possível consultar as organizações atribuídas.");
       setAssignments([]);
-    } else {
-      const rows = (data ?? []) as Assignment[];
-      setAssignments(rows);
-      const firstTenant = rows[0]?.tenant_id ?? tenants[0]?.id ?? "";
-      setAssignmentTenantId((current) =>
-        current &&
-        (rows.some((row) => row.tenant_id === current) || tenants.some((t) => t.id === current))
-          ? current
-          : firstTenant,
-      );
-      const currentAssignment = rows.find((row) => row.tenant_id === assignmentTenantId);
-      if (currentAssignment) {
-        setPermissionDraft({
-          is_active: currentAssignment.is_active,
-          can_view_suppliers: currentAssignment.can_view_suppliers,
-          can_create_suppliers: currentAssignment.can_create_suppliers,
-          can_update_suppliers: currentAssignment.can_update_suppliers,
-        });
-      } else if (rows.length === 0) {
-        setPermissionDraft(EMPTY_PERMISSION);
-      }
+    } finally {
+      setLoadingAssignments(false);
     }
-    setLoadingAssignments(false);
   }
 
   useEffect(() => {

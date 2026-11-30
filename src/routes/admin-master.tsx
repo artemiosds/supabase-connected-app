@@ -450,11 +450,15 @@ function AdminMaster() {
       const columns = [
         {
           header: "Data/Hora",
-          value: (ev: (typeof auditoriaFiltrada)[number]) =>
-            new Intl.DateTimeFormat("pt-BR", {
-              dateStyle: "short",
-              timeStyle: "short",
-            }).format(new Date(ev.created_at)),
+          value: (ev: (typeof auditoriaFiltrada)[number]) => {
+            const d = new Date(ev.created_at);
+            return Number.isNaN(d.getTime())
+              ? "—"
+              : new Intl.DateTimeFormat("pt-BR", {
+                  dateStyle: "short",
+                  timeStyle: "short",
+                }).format(d);
+          },
         },
         { header: "Ação", value: (ev: (typeof auditoriaFiltrada)[number]) => ev.action },
         { header: "Entidade", value: (ev: (typeof auditoriaFiltrada)[number]) => ev.entity },
@@ -644,6 +648,22 @@ function AdminMaster() {
       return;
     }
 
+    const monthlyFee = Number(draft.monthly_fee);
+    const billingDay = Math.round(Number(draft.billing_day));
+    const maxUsers = Math.round(Number(draft.max_users));
+    if (!Number.isFinite(monthlyFee) || monthlyFee < 0) {
+      toast.error("Informe uma mensalidade válida (>= 0).");
+      return;
+    }
+    if (!Number.isFinite(billingDay) || billingDay < 1 || billingDay > 31) {
+      toast.error("Informe um dia de vencimento válido (entre 1 e 31).");
+      return;
+    }
+    if (!Number.isFinite(maxUsers) || maxUsers < 1) {
+      toast.error("Informe um limite de usuários válido (mínimo 1).");
+      return;
+    }
+
     setSaving(true);
     const details: CommercialTenantInput = {
       trade_name: draft.trade_name.trim(),
@@ -658,12 +678,12 @@ function AdminMaster() {
       plan_tier: draft.plan_tier,
       trial_starts_at: dateIso(draft.trial_starts_at ?? ""),
       trial_ends_at: dateIso(draft.trial_ends_at ?? ""),
-      monthly_fee: Number(draft.monthly_fee),
-      billing_day: Number(draft.billing_day),
+      monthly_fee: monthlyFee,
+      billing_day: billingDay,
       billing_email: draft.billing_email.trim(),
       billing_contact: draft.billing_contact.trim(),
       enabled_modules: draft.enabled_modules,
-      max_users: Number(draft.max_users),
+      max_users: maxUsers,
       commercial_notes: draft.commercial_notes.trim(),
       street: draft.street.trim(),
     };
@@ -1861,10 +1881,15 @@ function AdminMaster() {
                           auditoriaFiltrada.map((event) => (
                             <TableRow key={event.id}>
                               <TableCell className="whitespace-nowrap">
-                                {new Intl.DateTimeFormat("pt-BR", {
-                                  dateStyle: "short",
-                                  timeStyle: "short",
-                                }).format(new Date(event.created_at))}
+                                {(() => {
+                                  const d = new Date(event.created_at);
+                                  return Number.isNaN(d.getTime())
+                                    ? "—"
+                                    : new Intl.DateTimeFormat("pt-BR", {
+                                        dateStyle: "short",
+                                        timeStyle: "short",
+                                      }).format(d);
+                                })()}
                               </TableCell>
                               <TableCell>
                                 <Badge

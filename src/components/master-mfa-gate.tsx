@@ -155,6 +155,31 @@ export function MasterMfaGate({ children }: { children: ReactNode }) {
     );
   }
 
+  // Fail-closed: se a verificação de MFA falhar por rede/sessão, nunca libera o Painel Master
+  if (error && !verifiedFactorId && aalLevel === null) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-muted/30 px-4 py-12">
+        <Card className="w-full max-w-md border-destructive/40 shadow-sm">
+          <CardHeader className="items-center text-center">
+            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10 text-destructive">
+              <ShieldAlert className="h-6 w-6" aria-hidden />
+            </div>
+            <CardTitle>Falha ao verificar MFA</CardTitle>
+            <CardDescription>{error}</CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-2">
+            <Button type="button" onClick={() => void loadMfaState()}>
+              Tentar novamente
+            </Button>
+            <Button type="button" variant="outline" onClick={() => void signOut()}>
+              Sair da conta
+            </Button>
+          </CardContent>
+        </Card>
+      </main>
+    );
+  }
+
   // Bloqueio estrito quando o administrador já possui TOTP ativo, mas entrou apenas com senha (AAL1)
   if (verifiedFactorId && aalLevel !== "aal2") {
     return (

@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   Copy,
   Ellipsis,
@@ -165,8 +165,10 @@ function Usuarios() {
   const [conviteReenvioId, setConviteReenvioId] = useState<string | null>(null);
   const [buscaConvite, setBuscaConvite] = useState("");
   const [filtroStatusConvite, setFiltroStatusConvite] = useState("todos");
+  const requisicaoRef = useRef(0);
 
   const carregar = useCallback(async () => {
+    const reqId = ++requisicaoRef.current;
     if (!selecionado?.id) {
       setMembros([]);
       setCargaPorUsuario({});
@@ -215,6 +217,7 @@ function Usuarios() {
       if (membershipResult.error) throw membershipResult.error;
       if (roleResult.error) throw roleResult.error;
       if (invitationResult.error) throw invitationResult.error;
+      if (reqId !== requisicaoRef.current) return;
       const allowed = cap.data?.[0] ?? {
         can_view: false,
         can_create: false,
@@ -242,6 +245,7 @@ function Usuarios() {
             .eq("status", "vigente"),
         ])
           .then(([procRes, contrRes]) => {
+            if (reqId !== requisicaoRef.current) return;
             const map: Record<string, { processos: number; contratos: number }> = {};
             if (!procRes.error && procRes.data) {
               for (const p of procRes.data) {
@@ -265,7 +269,9 @@ function Usuarios() {
             }
             setCargaPorUsuario(map);
           })
-          .catch(() => setCargaPorUsuario({}));
+          .catch(() => {
+            if (reqId === requisicaoRef.current) setCargaPorUsuario({});
+          });
       } else {
         setCargaPorUsuario({});
       }
@@ -273,6 +279,7 @@ function Usuarios() {
         p_tenant_id: selecionado.id,
       });
       if (roleManagement.error) throw roleManagement.error;
+      if (reqId !== requisicaoRef.current) return;
       const canManage = Boolean(roleManagement.data);
       setCanManageRoles(canManage);
       if (canManage) {
@@ -286,6 +293,7 @@ function Usuarios() {
         ]);
         if (permissionResult.error) throw permissionResult.error;
         if (rolePermissionResult.error) throw rolePermissionResult.error;
+        if (reqId !== requisicaoRef.current) return;
         setPermissionCatalog(permissionResult.data ?? []);
         setRolePermissionRows(rolePermissionResult.data ?? []);
       } else {
@@ -300,6 +308,7 @@ function Usuarios() {
         roleResult.data?.some((role) => role.id === current) ? current : defaultRoleId,
       );
     } catch (e) {
+      if (reqId !== requisicaoRef.current) return;
       setErro(e instanceof Error ? e.message : String(e));
       setMembros([]);
       setCargaPorUsuario({});
@@ -309,7 +318,7 @@ function Usuarios() {
       setPermissionCatalog([]);
       setRolePermissionRows([]);
     } finally {
-      setLoading(false);
+      if (reqId === requisicaoRef.current) setLoading(false);
     }
   }, [selecionado?.id]);
 
@@ -423,60 +432,65 @@ function Usuarios() {
 
   async function enviarConvite(e: FormEvent) {
     e.preventDefault();
-    if (!selecionado || !capacidades.can_create || !capacidades.can_assign_role) return;
+    if (!selecionado || !capacidades.can_create || !capacidades.can_assign_role || enviandoConvite)
+      return;
     setEnviandoConvite(true);
     setErro(null);
-    if (conviteReenvioId) {
-      const conviteAnterior = convites.find((c) => c.id === conviteReenvioId);
-      if (conviteAnterior?.status === "pending" && !conviteExpirado(conviteAnterior)) {
-        const { error: previousRevokeError } = await db.rpc("revoke_tenant_invitation", {
-          p_invitation_id: conviteAnterior.id,
-        });
-        if (previousRevokeError) {
-          setEnviandoConvite(false);
-          setErro(previousRevokeError.message);
-          return;
-        }
-      }
-    }
-    const { data, error: inviteError } = await db.functions.invoke("invite-tenant-user", {
-      body: {
-        tenant_id: selecionado.id,
-        email: emailConvite.trim().toLowerCase(),
-        full_name: nomeConvite.trim(),
-        role_id: papelConviteId,
-      },
-    });
-    setEnviandoConvite(false);
-    if (inviteError) {
-      let mensagem =
-        "Não foi possível enviar o convite. Confira a configuração de SMTP do Supabase e as permissões do seu perfil.";
-      const contexto = (inviteError as { context?: unknown }).context;
-      if (contexto instanceof Response) {
-        try {
-          const resposta = (await contexto.clone().json()) as { error?: unknown };
-          if (typeof resposta.error === "string" && resposta.error.trim()) {
-            mensagem = resposta.error;
+    try {
+      if (conviteReenvioId) {
+        const conviteAnterior = convites.find((c) => c.id === conviteReenvioId);
+        if (conviteAnterior?.status === "pending" && !conviteExpirado(conviteAnterior)) {
+          const { error: previousRevokeError } = await db.rpc("revoke_tenant_invitation", {
+            p_invitation_id: conviteAnterior.id,
+          });
+          if (previousRevokeError) {
+            setErro(previousRevokeError.message);
+            return;
           }
-        } catch {
-          // Keep the generic message when the server does not return JSON.
         }
       }
-      setErro(mensagem);
-      return;
+      const { data, error: inviteError } = await db.functions.invoke("invite-tenant-user", {
+        body: {
+          tenant_id: selecionado.id,
+          email: emailConvite.trim().toLowerCase(),
+          full_name: nomeConvite.trim(),
+          role_id: papelConviteId,
+        },
+      });
+      if (inviteError) {
+        let mensagem =
+          "Não foi possível enviar o convite. Confira a configuração de SMTP do Supabase e as permissões do seu perfil.";
+        const contexto = (inviteError as { context?: unknown }).context;
+        if (contexto instanceof Response) {
+          try {
+            const resposta = (await contexto.clone().json()) as { error?: unknown };
+            if (typeof resposta.error === "string" && resposta.error.trim()) {
+              mensagem = resposta.error;
+            }
+          } catch {
+            // Keep the generic message when the server does not return JSON.
+          }
+        }
+        setErro(mensagem);
+        return;
+      }
+      toast.success(
+        conviteReenvioId
+          ? "Convite reenviado. O acesso será liberado após a confirmação do e-mail."
+          : "Convite enviado. O acesso será liberado após a confirmação do e-mail.",
+      );
+      setDialogoConviteAberto(false);
+      setConviteReenvioId(null);
+      setNomeConvite("");
+      setEmailConvite("");
+      setPapelConviteId(selecionarPapelPadraoConvite(papeis));
+      await carregar();
+      void data;
+    } catch (err) {
+      setErro(err instanceof Error ? err.message : "Erro inesperado ao enviar o convite.");
+    } finally {
+      setEnviandoConvite(false);
     }
-    toast.success(
-      conviteReenvioId
-        ? "Convite reenviado. O acesso será liberado após a confirmação do e-mail."
-        : "Convite enviado. O acesso será liberado após a confirmação do e-mail.",
-    );
-    setDialogoConviteAberto(false);
-    setConviteReenvioId(null);
-    setNomeConvite("");
-    setEmailConvite("");
-    setPapelConviteId(selecionarPapelPadraoConvite(papeis));
-    await carregar();
-    void data;
   }
 
   async function cancelarConvite(convite: Convite) {
@@ -634,23 +648,28 @@ function Usuarios() {
       return;
     const novoStatus = membro.status === "active" ? "suspended" : "active";
     setAlterandoStatusId(membro.id);
-    const { error: updateError } = await db
-      .from("tenant_memberships")
-      .update({ status: novoStatus })
-      .eq("id", membro.id)
-      .eq("tenant_id", selecionado.id);
-    setAlterandoStatusId(null);
-    setSuspenderAlvo(null);
-    if (updateError) {
-      toast.error(updateError.message);
-      return;
+    try {
+      const { error: updateError } = await db
+        .from("tenant_memberships")
+        .update({ status: novoStatus })
+        .eq("id", membro.id)
+        .eq("tenant_id", selecionado.id);
+      setSuspenderAlvo(null);
+      if (updateError) {
+        toast.error(updateError.message);
+        return;
+      }
+      toast.success(
+        novoStatus === "suspended"
+          ? "Acesso suspenso nesta Secretaria."
+          : "Acesso reativado nesta Secretaria.",
+      );
+      await carregar();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Erro ao alterar status do membro.");
+    } finally {
+      setAlterandoStatusId(null);
     }
-    toast.success(
-      novoStatus === "suspended"
-        ? "Acesso suspenso nesta Secretaria."
-        : "Acesso reativado nesta Secretaria.",
-    );
-    await carregar();
   }
 
   if (!selecionado)
