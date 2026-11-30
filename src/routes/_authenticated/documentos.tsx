@@ -4,12 +4,15 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   AlertCircle,
+  AlertOctagon,
   Archive,
   CheckCircle2,
+  Clock,
   Copy,
   Download,
   ExternalLink,
   Eye,
+  FileCheck2,
   FilePlus2,
   FileText,
   History,
@@ -65,6 +68,8 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { EmptyState } from "@/components/ui/empty-state";
 import {
   Dialog,
   DialogContent,
@@ -2538,36 +2543,74 @@ function Documentos() {
       </div>
 
       {loading ? (
-        <div className="flex h-40 items-center justify-center">
-          <Loader2 className="h-6 w-6 animate-spin" />
+        <div
+          className="space-y-6"
+          aria-busy="true"
+          aria-label="Carregando documentos da Secretaria"
+        >
+          <div className="grid gap-4 sm:grid-cols-3">
+            {[1, 2, 3].map((i) => (
+              <Skeleton key={i} className="h-28 rounded-2xl" />
+            ))}
+          </div>
+          <Skeleton className="h-11 w-full max-w-md rounded-xl" />
+          <Skeleton className="h-72 w-full rounded-2xl" />
         </div>
       ) : (
         <>
-          <div className="print:hidden grid gap-3 sm:grid-cols-3">
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm text-muted-foreground">Documentos ativos</CardTitle>
+          <div className="print:hidden grid gap-4 sm:grid-cols-3">
+            <Card className="rounded-2xl border-border/70 bg-card/90 shadow-2xs transition-all duration-200 hover:border-primary/40 hover:shadow-xs">
+              <CardHeader className="flex flex-row items-center justify-between pb-2">
+                <CardTitle className="text-sm font-medium text-muted-foreground">
+                  Documentos ativos
+                </CardTitle>
+                <div className="flex size-9 items-center justify-center rounded-xl border border-primary/15 bg-primary/10 text-primary">
+                  <FileCheck2 className="size-4" aria-hidden="true" />
+                </div>
               </CardHeader>
               <CardContent>
-                <p className="text-2xl font-semibold">{documentos.length}</p>
+                <p className="text-2xl font-bold tracking-tight text-foreground">
+                  {documentos.length}
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Cadastrados no acervo da Secretaria
+                </p>
               </CardContent>
             </Card>
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm text-muted-foreground">Vencidos</CardTitle>
+
+            <Card className="rounded-2xl border-border/70 bg-card/90 shadow-2xs transition-all duration-200 hover:border-destructive/40 hover:shadow-xs">
+              <CardHeader className="flex flex-row items-center justify-between pb-2">
+                <CardTitle className="text-sm font-medium text-muted-foreground">
+                  Vencidos
+                </CardTitle>
+                <div className="flex size-9 items-center justify-center rounded-xl border border-destructive/20 bg-destructive/10 text-destructive">
+                  <AlertOctagon className="size-4" aria-hidden="true" />
+                </div>
               </CardHeader>
               <CardContent>
-                <p className="text-2xl font-semibold text-destructive">{vencidos}</p>
+                <p className="text-2xl font-bold tracking-tight text-destructive">{vencidos}</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Exigem certidão recente ou renovação
+                </p>
               </CardContent>
             </Card>
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm text-muted-foreground">
+
+            <Card className="rounded-2xl border-border/70 bg-card/90 shadow-2xs transition-all duration-200 hover:border-amber-500/40 hover:shadow-xs">
+              <CardHeader className="flex flex-row items-center justify-between pb-2">
+                <CardTitle className="text-sm font-medium text-muted-foreground">
                   Vencem em até 30 dias
                 </CardTitle>
+                <div className="flex size-9 items-center justify-center rounded-xl border border-amber-500/20 bg-amber-500/10 text-amber-600 dark:text-amber-400">
+                  <Clock className="size-4" aria-hidden="true" />
+                </div>
               </CardHeader>
               <CardContent>
-                <p className="text-2xl font-semibold">{proximos}</p>
+                <p className="text-2xl font-bold tracking-tight text-amber-600 dark:text-amber-400">
+                  {proximos}
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Acompanhamento prioritário no radar
+                </p>
               </CardContent>
             </Card>
           </div>
@@ -2679,8 +2722,12 @@ function Documentos() {
                     <tbody>
                       {visibleDocuments.length === 0 ? (
                         <tr>
-                          <td colSpan={6} className="p-10 text-center text-muted-foreground">
-                            Nenhum documento de fornecedor registrado.
+                          <td colSpan={6} className="p-8">
+                            <EmptyState
+                              icon={FileText}
+                              title="Nenhum documento encontrado"
+                              description="Nenhum documento de fornecedor registrado ou compatível com os filtros atuais."
+                            />
                           </td>
                         </tr>
                       ) : (
@@ -3034,10 +3081,20 @@ function Documentos() {
                     );
                   })}
                   {modelosFiltradosNaAba.length === 0 && (
-                    <div className="rounded-lg border p-8 text-center text-sm text-muted-foreground md:col-span-2">
-                      {modelos.length === 0
-                        ? "Nenhum modelo cadastrado. Use “Novo modelo” para importar ou colar um texto-base."
-                        : "Nenhum modelo encontrado para os filtros atuais."}
+                    <div className="md:col-span-2">
+                      <EmptyState
+                        icon={Layers}
+                        title={
+                          modelos.length === 0
+                            ? "Nenhum modelo cadastrado"
+                            : "Nenhum modelo encontrado"
+                        }
+                        description={
+                          modelos.length === 0
+                            ? "Use o botão “Novo modelo” para cadastrar ou importar modelos oficiais da Secretaria."
+                            : "Nenhum modelo corresponde aos termos pesquisados."
+                        }
+                      />
                     </div>
                   )}
                 </div>
@@ -3145,10 +3202,20 @@ function Documentos() {
                     <tbody>
                       {geradosFiltrados.length === 0 ? (
                         <tr>
-                          <td colSpan={5} className="p-10 text-center text-muted-foreground">
-                            {gerados.length === 0
-                              ? "Nenhum documento gerado."
-                              : "Nenhum documento corresponde aos filtros aplicados."}
+                          <td colSpan={5} className="p-8">
+                            <EmptyState
+                              icon={FileCheck2}
+                              title={
+                                gerados.length === 0
+                                  ? "Nenhum documento gerado"
+                                  : "Nenhum documento encontrado"
+                              }
+                              description={
+                                gerados.length === 0
+                                  ? "Gere novos termos, contratos ou despachos a partir dos modelos da Secretaria."
+                                  : "Nenhum documento gerado corresponde aos filtros aplicados."
+                              }
+                            />
                           </td>
                         </tr>
                       ) : (
