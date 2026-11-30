@@ -16,6 +16,7 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
+  Search,
   ShieldCheck,
   Trash2,
 } from "lucide-react";
@@ -24,6 +25,8 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
@@ -655,74 +658,68 @@ function PcaPage() {
         <AlertDescription className="text-xs">{cronograma.descricao}</AlertDescription>
       </Alert>
 
-      {/* Cards de Indicadores */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card className="border-border shadow-xs">
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-              Demandas no Exercício
-            </CardTitle>
-            <Layers className="h-4 w-4 text-primary" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold tabular-nums">{resumoGeral.totalDemandas}</div>
-            <p className="text-xs text-muted-foreground mt-1">
+      {/* Cards de Indicadores do Exercício */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="group flex items-center justify-between rounded-2xl border border-border/70 bg-card/90 p-4 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-xs">
+          <div>
+            <p className="text-xs font-medium text-muted-foreground">Demandas no Exercício</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-foreground">
+              {resumoGeral.totalDemandas}
+            </p>
+            <p className="mt-0.5 text-[11px] text-muted-foreground">
               {resumoGeral.demandasDevolvidas > 0
                 ? `${resumoGeral.demandasDevolvidas} devolvida(s) · `
                 : ""}
               exercício {year}
             </p>
-          </CardContent>
-        </Card>
+          </div>
+          <div className="flex size-10 items-center justify-center rounded-xl border border-primary/20 bg-primary/5 text-primary">
+            <Layers className="size-5" aria-hidden="true" />
+          </div>
+        </div>
 
-        <Card className="border-border shadow-xs">
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-              Aguardando Aprovação
-            </CardTitle>
-            <Clock className="h-4 w-4 text-amber-600" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-amber-600 dark:text-amber-400 tabular-nums">
+        <div className="group flex items-center justify-between rounded-2xl border border-border/70 bg-card/90 p-4 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-amber-500/40 hover:shadow-xs">
+          <div>
+            <p className="text-xs font-medium text-muted-foreground">Aguardando Aprovação</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-amber-600 dark:text-amber-400">
               {resumoGeral.demandasAguardando}
-            </div>
-            <p className="text-xs text-muted-foreground mt-1">em análise da gestão</p>
-          </CardContent>
-        </Card>
+            </p>
+            <p className="mt-0.5 text-[11px] text-muted-foreground">em análise da gestão</p>
+          </div>
+          <div className="flex size-10 items-center justify-center rounded-xl border border-amber-500/20 bg-amber-500/10 text-amber-600 dark:text-amber-400">
+            <Clock className="size-5" aria-hidden="true" />
+          </div>
+        </div>
 
-        <Card className="border-border shadow-xs">
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-              Aprovadas / Vinculadas
-            </CardTitle>
-            <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
+        <div className="group flex items-center justify-between rounded-2xl border border-border/70 bg-card/90 p-4 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-500/40 hover:shadow-xs">
+          <div>
+            <p className="text-xs font-medium text-muted-foreground">Aprovadas / Vinculadas</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-emerald-600 dark:text-emerald-400">
               {resumoGeral.demandasAprovadas + resumoGeral.demandasConvertidas}
-            </div>
-            <p className="text-xs text-muted-foreground mt-1">
+            </p>
+            <p className="mt-0.5 text-[11px] text-muted-foreground">
               {resumoGeral.demandasConvertidas} convertida(s) em processo
             </p>
-          </CardContent>
-        </Card>
+          </div>
+          <div className="flex size-10 items-center justify-center rounded-xl border border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+            <CheckCircle2 className="size-5" aria-hidden="true" />
+          </div>
+        </div>
 
-        <Card className="border-border shadow-xs">
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-              Valor Estimado (PCA)
-            </CardTitle>
-            <FilePlus2 className="h-4 w-4 text-blue-600" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-blue-600 dark:text-blue-400 tabular-nums">
+        <div className="group flex items-center justify-between rounded-2xl border border-border/70 bg-card/90 p-4 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-500/40 hover:shadow-xs">
+          <div>
+            <p className="text-xs font-medium text-muted-foreground">Valor Estimado (PCA)</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-blue-600 dark:text-blue-400">
               {formatarMoeda(resumoGeral.valorTotalEstimado)}
-            </div>
-            <p className="text-xs text-muted-foreground mt-1">
+            </p>
+            <p className="mt-0.5 text-[11px] text-muted-foreground">
               Aprovado: {formatarMoeda(resumoGeral.valorTotalAprovado)}
             </p>
-          </CardContent>
-        </Card>
+          </div>
+          <div className="flex size-10 items-center justify-center rounded-xl border border-blue-500/20 bg-blue-500/10 text-blue-600 dark:text-blue-400">
+            <FilePlus2 className="size-5" aria-hidden="true" />
+          </div>
+        </div>
       </div>
 
       {erro && (
@@ -794,21 +791,55 @@ function PcaPage() {
           </div>
 
           {loading ? (
-            <div className="py-12 flex items-center justify-center text-sm text-muted-foreground gap-2">
-              <Loader2 className="h-4 w-4 animate-spin text-primary" />
-              Carregando demandas do PCA {year}…
+            <div
+              className="space-y-4"
+              aria-busy="true"
+              aria-label={`Carregando demandas do PCA ${year}`}
+            >
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="space-y-4 rounded-xl border border-border/70 bg-card p-5">
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="space-y-2">
+                      <Skeleton className="h-5 w-64 rounded-md" />
+                      <Skeleton className="h-3 w-40 rounded-sm" />
+                    </div>
+                    <Skeleton className="h-7 w-28 rounded-full" />
+                  </div>
+                  <Skeleton className="h-16 w-full rounded-lg" />
+                </div>
+              ))}
             </div>
           ) : demandasFiltradas.length === 0 ? (
-            <Card className="border-dashed py-12 text-center">
-              <CardContent className="space-y-2">
-                <p className="font-medium text-sm">
-                  Nenhuma demanda encontrada para os filtros aplicados no exercício {year}.
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  As unidades podem registrar suas necessidades anuais clicando em "Nova Demanda".
-                </p>
-              </CardContent>
-            </Card>
+            demandas.length === 0 ? (
+              <EmptyState
+                icon={Layers}
+                title={`Nenhuma demanda no PCA ${year}`}
+                description="As unidades requisitantes podem registrar suas necessidades anuais para consolidação do Plano de Contratações."
+                {...(capabilities?.can_create
+                  ? {
+                      action: {
+                        label: "Nova Demanda",
+                        onClick: abrirNovaDemanda,
+                        icon: Plus,
+                      },
+                    }
+                  : {})}
+              />
+            ) : (
+              <EmptyState
+                icon={Search}
+                title="Nenhuma demanda encontrada"
+                description="Nenhuma demanda corresponde aos filtros aplicados para este exercício."
+                action={{
+                  label: "Limpar filtros",
+                  onClick: () => {
+                    setBusca("");
+                    setFiltroStatus("todas");
+                    setFiltroCategoria("todas");
+                  },
+                }}
+              />
+            )
           ) : (
             <div className="grid gap-4">
               {demandasFiltradas.map((demand) => {
@@ -817,7 +848,10 @@ function PcaPage() {
                 const editable =
                   capabilities?.can_create && (status === "submitted" || status === "rejected");
                 return (
-                  <Card key={demand.id} className="border-border shadow-xs">
+                  <Card
+                    key={demand.id}
+                    className="rounded-xl border border-border/70 bg-card shadow-2xs transition-all duration-200 hover:border-primary/40 hover:shadow-xs"
+                  >
                     <CardHeader className="pb-3">
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <div className="space-y-1">
@@ -1072,10 +1106,11 @@ function PcaPage() {
             </CardHeader>
             <CardContent>
               {resumoGeral.itensConsolidados.length === 0 ? (
-                <div className="py-10 text-center text-sm text-muted-foreground">
-                  Nenhum item consolidado disponível para os critérios selecionados no exercício{" "}
-                  {year}.
-                </div>
+                <EmptyState
+                  icon={Layers}
+                  title="Nenhum item consolidado"
+                  description={`Não há itens aprovados disponíveis para consolidação no exercício ${year}.`}
+                />
               ) : (
                 <div className="rounded-md border border-border overflow-hidden">
                   <Table>
