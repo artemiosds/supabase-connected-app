@@ -38,6 +38,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Skeleton } from "@/components/ui/skeleton";
+import { EmptyState } from "@/components/ui/empty-state";
 
 export const Route = createFileRoute("/_authenticated/painel")({
   head: () => ({ meta: [{ title: "Painel — Gestão de Fornecedores da Saúde" }] }),
@@ -380,13 +382,15 @@ function Painel() {
               </div>
               <div className="mt-4 grid grid-cols-2 divide-x divide-primary-foreground/20">
                 <div className="pr-4">
-                  <p className="text-3xl font-bold tabular-nums sm:text-4xl">
-                    {loading
-                      ? "…"
-                      : indicadores.expired === null && indicadores.contractsExpired === null
+                  {loading ? (
+                    <Skeleton className="h-9 w-14 bg-primary-foreground/20" />
+                  ) : (
+                    <p className="text-3xl font-bold tabular-nums sm:text-4xl">
+                      {indicadores.expired === null && indicadores.contractsExpired === null
                         ? "—"
                         : (indicadores.expired ?? 0) + (indicadores.contractsExpired ?? 0)}
-                  </p>
+                    </p>
+                  )}
                   <p className="mt-1 text-xs leading-relaxed text-primary-foreground/80">
                     Itens vencidos
                   </p>
@@ -395,13 +399,15 @@ function Painel() {
                   </p>
                 </div>
                 <div className="pl-4">
-                  <p className="text-3xl font-bold tabular-nums sm:text-4xl">
-                    {loading
-                      ? "…"
-                      : indicadores.expiring === null && indicadores.contractsExpiring === null
+                  {loading ? (
+                    <Skeleton className="h-9 w-14 bg-primary-foreground/20" />
+                  ) : (
+                    <p className="text-3xl font-bold tabular-nums sm:text-4xl">
+                      {indicadores.expiring === null && indicadores.contractsExpiring === null
                         ? "—"
                         : (indicadores.expiring ?? 0) + (indicadores.contractsExpiring ?? 0)}
-                  </p>
+                    </p>
+                  )}
                   <p className="mt-1 text-xs leading-relaxed text-primary-foreground/80">
                     Vencem em 30 dias
                   </p>
@@ -521,9 +527,13 @@ function Painel() {
                       <p className="mt-5 text-xs font-medium text-muted-foreground">
                         {metrica.label}
                       </p>
-                      <p className="mt-1 text-3xl font-bold tracking-tight tabular-nums">
-                        {loading ? "…" : (metrica.value ?? "—")}
-                      </p>
+                      {loading ? (
+                        <Skeleton className="my-1 h-8 w-20" />
+                      ) : (
+                        <p className="mt-1 text-3xl font-bold tracking-tight tabular-nums">
+                          {metrica.value ?? "—"}
+                        </p>
+                      )}
                       <div className="mt-4 border-t border-border/70 pt-3">
                         <Link
                           to={metrica.href}
@@ -569,11 +579,13 @@ function Painel() {
             <div className="px-5 py-5 sm:px-7">
               {loading ? (
                 <div
-                  className="flex items-center gap-2 text-sm text-muted-foreground"
+                  className="space-y-3"
                   role="status"
+                  aria-label="Verificando a atividade dos processos"
                 >
-                  <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                  Verificando a atividade dos processos…
+                  <Skeleton className="h-14 w-full rounded-xl" />
+                  <Skeleton className="h-14 w-full rounded-xl" />
+                  <Skeleton className="h-14 w-full rounded-xl" />
                 </div>
               ) : !moduloProcessos ? (
                 <Alert>
@@ -591,24 +603,12 @@ function Painel() {
                   </AlertDescription>
                 </Alert>
               ) : indicadores.stalledProcesses.length === 0 ? (
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                  <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-success/10 text-success">
-                    <CheckCircle2 className="size-6" aria-hidden="true" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="font-semibold">Fluxo de processos em dia</p>
-                    <p className="mt-0.5 text-sm leading-relaxed text-muted-foreground">
-                      Não foram identificados processos ativos sem movimentação registrada há mais
-                      de {DIAS_PROCESSO_PARADO} dias.
-                    </p>
-                  </div>
-                  <Link
-                    to="/processos"
-                    className="inline-flex min-h-10 shrink-0 items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
-                  >
-                    Ver processos <ArrowUpRight className="size-4" aria-hidden="true" />
-                  </Link>
-                </div>
+                <EmptyState
+                  icon={CheckCircle2}
+                  title="Nenhum processo parado"
+                  description="Todos os processos administrativos em andamento estão com movimentação recente dentro do prazo legal."
+                  className="border-none bg-transparent py-8"
+                />
               ) : (
                 <div className="space-y-3">
                   {indicadores.stalledProcesses.slice(0, 5).map((processo) => (
