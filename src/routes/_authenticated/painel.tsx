@@ -371,7 +371,7 @@ function Painel() {
           </div>
           {selecionado && (
             <div
-              className="rounded-2xl border border-primary-foreground/20 bg-primary-foreground/10 p-4 backdrop-blur-sm sm:p-5"
+              className="rounded-2xl border border-primary-foreground/25 bg-primary-foreground/10 p-5 shadow-inner backdrop-blur-md sm:p-6"
               aria-label="Radar de prazos da Secretaria"
             >
               <div className="flex items-center justify-between gap-2">
@@ -420,7 +420,7 @@ function Painel() {
                 asChild
                 variant="secondary"
                 size="lg"
-                className="mt-5 w-full justify-between rounded-xl bg-primary-foreground px-4 text-primary hover:bg-primary-foreground/95"
+                className="mt-5 w-full justify-between rounded-xl bg-primary-foreground px-4 text-primary shadow-sm transition-all duration-200 hover:bg-primary-foreground/95 hover:shadow-md active:scale-[0.98]"
               >
                 <Link to="/documentos">
                   Consultar vencimentos
@@ -512,15 +512,15 @@ function Painel() {
                 return (
                   <Card
                     key={metrica.label}
-                    className="group overflow-hidden rounded-2xl border-border/75 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/35 hover:shadow-md"
+                    className="group relative overflow-hidden rounded-2xl border-border/70 bg-card/90 shadow-2xs transition-all duration-200 hover:-translate-y-1 hover:border-primary/40 hover:bg-card hover:shadow-md"
                   >
                     <CardContent className="p-5 sm:p-6">
                       <div className="flex items-start justify-between gap-3">
-                        <div className="flex size-11 items-center justify-center rounded-xl border border-primary/10 bg-primary/10 text-primary">
+                        <div className="flex size-11 items-center justify-center rounded-xl border border-primary/15 bg-primary/10 text-primary transition-transform duration-200 group-hover:scale-105 group-hover:bg-primary/15">
                           <Icon className="size-5" aria-hidden="true" />
                         </div>
                         <ArrowUpRight
-                          className="size-4 text-muted-foreground/55 transition-colors group-hover:text-primary"
+                          className="size-4 text-muted-foreground/40 transition-all duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-primary"
                           aria-hidden="true"
                         />
                       </div>
@@ -534,15 +534,18 @@ function Painel() {
                           {metrica.value ?? "—"}
                         </p>
                       )}
-                      <div className="mt-4 border-t border-border/70 pt-3">
+                      <div className="mt-4 border-t border-border/60 pt-3">
                         <Link
                           to={metrica.href}
-                          className="inline-flex min-h-8 items-center gap-1.5 text-xs font-semibold text-primary hover:underline"
+                          className="inline-flex min-h-8 items-center gap-1.5 rounded-md px-1.5 py-1 text-xs font-semibold text-primary transition-colors hover:bg-primary/5 hover:underline"
                         >
                           {metrica.action}
-                          <ArrowRight className="size-3.5" aria-hidden="true" />
+                          <ArrowRight
+                            className="size-3.5 transition-transform duration-200 group-hover:translate-x-0.5"
+                            aria-hidden="true"
+                          />
                         </Link>
-                        <p className="text-[11px] text-muted-foreground">{metrica.helper}</p>
+                        <p className="px-1.5 text-[11px] text-muted-foreground">{metrica.helper}</p>
                       </div>
                     </CardContent>
                   </Card>
@@ -614,32 +617,45 @@ function Painel() {
                   {indicadores.stalledProcesses.slice(0, 5).map((processo) => (
                     <div
                       key={processo.id}
-                      className="flex flex-col gap-3 rounded-xl border border-destructive/20 bg-destructive/[0.035] p-4 sm:flex-row sm:items-center sm:justify-between"
+                      className="group flex flex-col gap-3 rounded-xl border border-destructive/20 bg-destructive/[0.03] p-4 transition-all duration-200 hover:border-destructive/35 hover:bg-destructive/[0.06] sm:flex-row sm:items-center sm:justify-between"
                     >
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-semibold">Processo nº {processo.number}</span>
+                          <span className="font-semibold text-foreground">
+                            Processo nº {processo.number}
+                          </span>
                           <Badge
                             variant="outline"
-                            className="border-destructive/25 bg-destructive/10 text-destructive"
+                            className="border-destructive/30 bg-destructive/10 font-medium text-destructive shadow-2xs"
                           >
                             {processo.diasSemAtividade} dias sem movimentação
                           </Badge>
                         </div>
-                        <p className="mt-1 text-sm text-muted-foreground">{processo.title}</p>
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          Etapa: {processo.stage}
-                          {processo.responsible_name
-                            ? ` · Responsável: ${processo.responsible_name}`
-                            : ""}
+                        <p className="mt-1 line-clamp-1 text-sm text-muted-foreground">
+                          {processo.title}
+                        </p>
+                        <p className="mt-1 text-xs text-muted-foreground/90">
+                          Etapa:{" "}
+                          <span className="font-medium text-foreground">{processo.stage}</span>
+                          {processo.responsible_name ? (
+                            <>
+                              {" · Responsável: "}
+                              <span className="font-medium text-foreground">
+                                {processo.responsible_name}
+                              </span>
+                            </>
+                          ) : (
+                            ""
+                          )}
                         </p>
                       </div>
                       <Link
                         to="/processos"
                         search={{ processo: processo.id } as never}
-                        className="inline-flex min-h-9 shrink-0 items-center gap-1 text-sm font-semibold text-primary hover:underline"
+                        className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg border border-destructive/20 bg-background/80 px-3 py-1.5 text-xs font-semibold text-destructive shadow-2xs transition-all duration-200 hover:bg-destructive hover:text-destructive-foreground sm:self-center"
                       >
-                        Ver processo <ArrowUpRight className="size-4" aria-hidden="true" />
+                        Ver processo
+                        <ArrowUpRight className="size-3.5" aria-hidden="true" />
                       </Link>
                     </div>
                   ))}
