@@ -22,8 +22,10 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Clock,
   Columns3,
   List,
   Loader2,
@@ -68,6 +70,8 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Progress } from "@/components/ui/progress";
 import {
@@ -623,9 +627,22 @@ function Processos() {
 
   if (loading || tenantCarregadoId !== selecionado.id) {
     return (
-      <div className="flex items-center gap-2 py-8 text-sm text-muted-foreground" role="status">
-        <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-        Carregando processos da Secretaria selecionada…
+      <div className="space-y-6" aria-busy="true" aria-label="Carregando processos da Secretaria">
+        <div className="space-y-2">
+          <Skeleton className="h-8 w-64 rounded-lg" />
+          <Skeleton className="h-4 w-96 rounded-md" />
+        </div>
+        <div className="grid gap-3 sm:grid-cols-3">
+          {[1, 2, 3].map((i) => (
+            <Skeleton key={i} className="h-24 rounded-2xl" />
+          ))}
+        </div>
+        <Skeleton className="h-14 w-full rounded-xl" />
+        <div className="flex gap-3 overflow-hidden">
+          {[1, 2, 3, 4].map((i) => (
+            <Skeleton key={i} className="h-80 w-64 shrink-0 rounded-2xl" />
+          ))}
+        </div>
       </div>
     );
   }
@@ -636,19 +653,27 @@ function Processos() {
     <button
       type="button"
       onClick={() => setAbertoId(p.id)}
-      className="w-full rounded-md border bg-card p-3 text-left text-sm shadow-sm transition-colors hover:border-primary"
+      className="group w-full rounded-xl border border-border/70 bg-card p-3.5 text-left text-sm shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-xs active:scale-[0.99]"
     >
       <div className="flex items-start justify-between gap-2">
-        <span className="font-medium">{p.number}</span>
-        <Badge variant="outline" className={corPrioridade[p.priority]}>
+        <span className="font-semibold tracking-tight text-foreground">{p.number}</span>
+        <Badge
+          variant="outline"
+          className={`rounded-full px-2 py-0.5 text-xs font-medium ${corPrioridade[p.priority]}`}
+        >
           {p.priority}
         </Badge>
       </div>
-      <p className="mt-1 line-clamp-2 text-muted-foreground">{p.title}</p>
-      <Progress value={progresso(p.id)} className="mt-2 h-1.5" />
-      <p className="mt-1 text-xs text-muted-foreground">
-        {progresso(p.id)}% dos documentos{p.status === "concluido" ? " · Concluído" : ""}
+      <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground transition-colors group-hover:text-foreground">
+        {p.title}
       </p>
+      <Progress value={progresso(p.id)} className="mt-2.5 h-1.5 bg-muted/60" />
+      <div className="mt-1.5 flex items-center justify-between text-[11px] text-muted-foreground">
+        <span>{progresso(p.id)}% dos documentos</span>
+        {p.status === "concluido" && (
+          <span className="font-medium text-emerald-600 dark:text-emerald-400">Concluído</span>
+        )}
+      </div>
     </button>
   );
 
@@ -685,6 +710,44 @@ function Processos() {
               <Plus className="h-4 w-4" /> Novo processo
             </Button>
           )}
+        </div>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div className="group flex items-center justify-between rounded-2xl border border-border/70 bg-card/90 p-4 shadow-2xs transition-all duration-200 hover:border-primary/40 hover:shadow-xs">
+          <div>
+            <p className="text-xs font-medium text-muted-foreground">Total de Processos</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-foreground">
+              {processos.length}
+            </p>
+          </div>
+          <div className="flex size-10 items-center justify-center rounded-xl border border-primary/20 bg-primary/5 text-primary">
+            <FileText className="size-5" aria-hidden="true" />
+          </div>
+        </div>
+
+        <div className="group flex items-center justify-between rounded-2xl border border-border/70 bg-card/90 p-4 shadow-2xs transition-all duration-200 hover:border-amber-500/40 hover:shadow-xs">
+          <div>
+            <p className="text-xs font-medium text-muted-foreground">Em Andamento</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-amber-600 dark:text-amber-400">
+              {processos.filter((p) => p.status === "em_andamento").length}
+            </p>
+          </div>
+          <div className="flex size-10 items-center justify-center rounded-xl border border-amber-500/20 bg-amber-500/10 text-amber-600 dark:text-amber-400">
+            <Clock className="size-5" aria-hidden="true" />
+          </div>
+        </div>
+
+        <div className="group flex items-center justify-between rounded-2xl border border-border/70 bg-card/90 p-4 shadow-2xs transition-all duration-200 hover:border-emerald-500/40 hover:shadow-xs">
+          <div>
+            <p className="text-xs font-medium text-muted-foreground">Processos Concluídos</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-emerald-600 dark:text-emerald-400">
+              {processos.filter((p) => p.status === "concluido").length}
+            </p>
+          </div>
+          <div className="flex size-10 items-center justify-center rounded-xl border border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+            <CheckCircle2 className="size-5" aria-hidden="true" />
+          </div>
         </div>
       </div>
 
@@ -780,13 +843,37 @@ function Processos() {
       {loading ? (
         <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
       ) : processosFiltrados.length === 0 ? (
-        <Card>
-          <CardContent className="py-12 text-center text-muted-foreground">
-            {processos.length === 0
-              ? "Nenhum processo cadastrado."
-              : "Nenhum processo corresponde aos filtros selecionados."}
-          </CardContent>
-        </Card>
+        processos.length === 0 ? (
+          <EmptyState
+            icon={FileText}
+            title="Nenhum processo cadastrado"
+            description="Esta Secretaria ainda não iniciou processos de contratação no sistema."
+            {...(docCaps.can_create
+              ? {
+                  action: {
+                    label: "Novo processo",
+                    onClick: () => setNovo(true),
+                    icon: Plus,
+                  },
+                }
+              : {})}
+          />
+        ) : (
+          <EmptyState
+            icon={Search}
+            title="Nenhum processo encontrado"
+            description="Nenhum processo corresponde aos filtros e termos de pesquisa aplicados."
+            action={{
+              label: "Limpar filtros",
+              onClick: () => {
+                setBusca("");
+                setFiltroStatus("todos");
+                setFiltroEtapa("todas");
+                setFiltroModalidade("todas");
+              },
+            }}
+          />
+        )
       ) : visao === "kanban" ? (
         <div className="flex gap-3 overflow-x-auto pb-2">
           {etapasVisiveis.map((e, idx) => {
@@ -800,9 +887,9 @@ function Processos() {
                 <p className="mb-3 text-xs text-muted-foreground">{e.descricao}</p>
                 <div className="space-y-2">
                   {daEtapa.length === 0 ? (
-                    <p className="rounded-md border border-dashed p-3 text-xs text-muted-foreground">
-                      Nenhum processo nesta etapa.
-                    </p>
+                    <div className="rounded-xl border border-dashed border-border/60 bg-muted/20 p-4 text-center">
+                      <p className="text-xs text-muted-foreground">Sem processos nesta etapa</p>
+                    </div>
                   ) : (
                     daEtapa.map((p) => <CartaoProcesso key={p.id} p={p} />)
                   )}
