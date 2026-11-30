@@ -31,6 +31,8 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import {
@@ -562,7 +564,7 @@ function RelatoriosPage() {
       </div>
 
       {/* Barra de Filtros */}
-      <Card className="border-border shadow-xs">
+      <Card className="rounded-2xl border border-border/70 bg-card/90 shadow-2xs">
         <CardContent className="p-4">
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             <div className="relative">
@@ -631,79 +633,87 @@ function RelatoriosPage() {
       )}
 
       {/* Cards de KPIs Executivos */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card className="border-border shadow-xs">
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-              Total Contratado (Vigentes)
-            </CardTitle>
-            <FileSpreadsheet className="h-4 w-4 text-primary" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold tabular-nums">
-              {loading ? "…" : formatarMoeda(metricasBI.totalContratado)}
-            </div>
-            <p className="text-xs text-muted-foreground mt-1">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="group flex items-center justify-between rounded-2xl border border-border/70 bg-card/90 p-4 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-xs">
+          <div>
+            <p className="text-xs font-medium text-muted-foreground">Total Contratado (Vigentes)</p>
+            {loading ? (
+              <Skeleton className="mt-1.5 h-7 w-32 rounded-md" />
+            ) : (
+              <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-foreground">
+                {formatarMoeda(metricasBI.totalContratado)}
+              </p>
+            )}
+            <p className="mt-0.5 text-[11px] text-muted-foreground">
               {metricasBI.totalContratosAtivos} contrato(s) ativo(s)
             </p>
-          </CardContent>
-        </Card>
+          </div>
+          <div className="flex size-10 items-center justify-center rounded-xl border border-primary/20 bg-primary/5 text-primary">
+            <FileSpreadsheet className="size-5" aria-hidden="true" />
+          </div>
+        </div>
 
-        <Card className="border-border shadow-xs">
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-              Executado em OFs (Líquido)
-            </CardTitle>
-            <Truck className="h-4 w-4 text-emerald-600" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
-              {loading ? "…" : formatarMoeda(metricasBI.totalExecutadoOF)}
-            </div>
-            <p className="text-xs text-muted-foreground mt-1">
+        <div className="group flex items-center justify-between rounded-2xl border border-border/70 bg-card/90 p-4 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-500/40 hover:shadow-xs">
+          <div>
+            <p className="text-xs font-medium text-muted-foreground">Executado em OFs (Líquido)</p>
+            {loading ? (
+              <Skeleton className="mt-1.5 h-7 w-32 rounded-md" />
+            ) : (
+              <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-emerald-600 dark:text-emerald-400">
+                {formatarMoeda(metricasBI.totalExecutadoOF)}
+              </p>
+            )}
+            <p className="mt-0.5 text-[11px] text-muted-foreground">
               <strong>{metricasBI.percentualExecucao}%</strong> do valor contratado vigente
             </p>
-          </CardContent>
-        </Card>
+          </div>
+          <div className="flex size-10 items-center justify-center rounded-xl border border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+            <Truck className="size-5" aria-hidden="true" />
+          </div>
+        </div>
 
-        <Card className="border-border shadow-xs">
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-              Saldo Disponível
-            </CardTitle>
-            <Coins className="h-4 w-4 text-amber-600" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-amber-600 dark:text-amber-400 tabular-nums">
-              {loading ? "…" : formatarMoeda(metricasBI.saldoRestante)}
-            </div>
-            <p className="text-xs text-muted-foreground mt-1">
+        <div className="group flex items-center justify-between rounded-2xl border border-border/70 bg-card/90 p-4 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-amber-500/40 hover:shadow-xs">
+          <div>
+            <p className="text-xs font-medium text-muted-foreground">Saldo Disponível</p>
+            {loading ? (
+              <Skeleton className="mt-1.5 h-7 w-32 rounded-md" />
+            ) : (
+              <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-amber-600 dark:text-amber-400">
+                {formatarMoeda(metricasBI.saldoRestante)}
+              </p>
+            )}
+            <p className="mt-0.5 text-[11px] text-muted-foreground">
               Disponível para novas emissões de OF
             </p>
-          </CardContent>
-        </Card>
+          </div>
+          <div className="flex size-10 items-center justify-center rounded-xl border border-amber-500/20 bg-amber-500/10 text-amber-600 dark:text-amber-400">
+            <Coins className="size-5" aria-hidden="true" />
+          </div>
+        </div>
 
-        <Card className="border-border shadow-xs">
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-              Instrumentos Filtrados
-            </CardTitle>
-            <ShieldCheck className="h-4 w-4 text-blue-600" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold tabular-nums">
-              {loading ? "…" : contratosFiltrados.length}
-            </div>
-            <p className="text-xs text-muted-foreground mt-1">
+        <div className="group flex items-center justify-between rounded-2xl border border-border/70 bg-card/90 p-4 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-500/40 hover:shadow-xs">
+          <div>
+            <p className="text-xs font-medium text-muted-foreground">Instrumentos Filtrados</p>
+            {loading ? (
+              <Skeleton className="mt-1.5 h-7 w-20 rounded-md" />
+            ) : (
+              <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-foreground">
+                {contratosFiltrados.length}
+              </p>
+            )}
+            <p className="mt-0.5 text-[11px] text-muted-foreground">
               {metricasBI.totalContratosAtivos} vigente(s) no recorte
             </p>
-          </CardContent>
-        </Card>
+          </div>
+          <div className="flex size-10 items-center justify-center rounded-xl border border-blue-500/20 bg-blue-500/10 text-blue-600 dark:text-blue-400">
+            <ShieldCheck className="size-5" aria-hidden="true" />
+          </div>
+        </div>
       </div>
 
       {/* Governança Cruzada: PCA, Processos & Conformidade Lei 14.133 */}
       {governanca && (
-        <Card className="border-border shadow-xs">
+        <Card className="rounded-2xl border border-border/70 bg-card/90 shadow-2xs">
           <CardHeader className="pb-3">
             <CardTitle className="text-base flex items-center gap-2">
               <Layers className="w-4 h-4 text-primary" />
@@ -714,7 +724,7 @@ function RelatoriosPage() {
             </CardDescription>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-3">
-            <div className="space-y-1.5 rounded-lg border bg-muted/20 p-3">
+            <div className="space-y-1.5 rounded-xl border border-border/60 bg-muted/20 p-3.5">
               <div className="flex items-center justify-between text-xs text-muted-foreground">
                 <span>Execução do PCA ({new Date().getFullYear()})</span>
                 <span className="font-semibold text-foreground">{governanca.pcaPercentual}%</span>
@@ -724,7 +734,7 @@ function RelatoriosPage() {
                 {governanca.pcaConvertidas} de {governanca.pcaAprovadas} demanda(s) convertida(s) em processo
               </p>
             </div>
-            <div className="space-y-1 rounded-lg border bg-muted/20 p-3">
+            <div className="space-y-1 rounded-xl border border-border/60 bg-muted/20 p-3.5">
               <p className="text-xs text-muted-foreground">Processos na esteira</p>
               <p className="text-lg font-bold tabular-nums">
                 {governanca.processosAtivos} ativo(s) · {governanca.processosConcluidos} concluído(s)
@@ -733,7 +743,7 @@ function RelatoriosPage() {
                 Volume em tramitação: {formatarMoeda(governanca.valorEmTramitacao)}
               </p>
             </div>
-            <div className="space-y-1 rounded-lg border bg-muted/20 p-3">
+            <div className="space-y-1 rounded-xl border border-border/60 bg-muted/20 p-3.5">
               <p className="text-xs text-muted-foreground">Conformidade de Dispensas (Art. 75)</p>
               <div className="flex items-center gap-2">
                 {governanca.dispensasAcimaTeto > 0 ? (
@@ -756,7 +766,7 @@ function RelatoriosPage() {
 
       {/* Gráfico de Distribuição por Fornecedor & Painel Sintético */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <Card className="border-border shadow-xs">
+        <Card className="rounded-2xl border border-border/70 bg-card/90 shadow-2xs">
           <CardHeader>
             <div className="flex items-center justify-between">
               <div>
@@ -771,10 +781,27 @@ function RelatoriosPage() {
             </div>
           </CardHeader>
           <CardContent>
-            {dadosGrafico.length === 0 ? (
-              <div className="h-64 flex items-center justify-center text-sm text-muted-foreground">
-                Nenhum contrato vigente para exibição no gráfico.
+            {loading ? (
+              <div
+                className="flex h-72 w-full flex-col justify-end gap-3 pt-4"
+                aria-busy="true"
+                aria-label="Carregando gráfico de fornecedores"
+              >
+                <div className="flex h-52 items-end justify-between gap-4 px-6">
+                  <Skeleton className="h-36 w-16 rounded-t-md" />
+                  <Skeleton className="h-48 w-16 rounded-t-md" />
+                  <Skeleton className="h-28 w-16 rounded-t-md" />
+                  <Skeleton className="h-40 w-16 rounded-t-md" />
+                  <Skeleton className="h-20 w-16 rounded-t-md" />
+                </div>
+                <Skeleton className="h-4 w-full rounded-sm" />
               </div>
+            ) : dadosGrafico.length === 0 ? (
+              <EmptyState
+                icon={BarChart3}
+                title="Nenhum contrato vigente no gráfico"
+                description="Não há contratos vigentes cadastrados ou correspondentes aos filtros para compor a distribuição de mercado."
+              />
             ) : (
               <div className="h-72 w-full pt-4">
                 <ResponsiveContainer width="100%" height="100%">
@@ -819,7 +846,7 @@ function RelatoriosPage() {
           </CardContent>
         </Card>
 
-        <Card className="border-border shadow-xs flex flex-col justify-between">
+        <Card className="flex flex-col justify-between rounded-2xl border border-border/70 bg-card/90 shadow-2xs">
           <CardHeader>
             <CardTitle className="text-base flex items-center gap-2">
               <TrendingUp className="w-4 h-4 text-primary" />
@@ -829,11 +856,29 @@ function RelatoriosPage() {
               Valores acumulados e representatividade no volume de compras vigentes da Secretaria.
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4 flex-1">
-            {metricasBI.rankingFornecedores.length === 0 ? (
-              <div className="h-64 flex items-center justify-center text-sm text-muted-foreground">
-                Nenhum registro para detalhamento.
+          <CardContent className="flex-1 space-y-4">
+            {loading ? (
+              <div
+                className="space-y-3 pt-2"
+                aria-busy="true"
+                aria-label="Carregando detalhamento de fornecedores"
+              >
+                {[1, 2, 3, 4].map((i) => (
+                  <div key={i} className="space-y-1.5">
+                    <div className="flex justify-between">
+                      <Skeleton className="h-4 w-40 rounded-sm" />
+                      <Skeleton className="h-4 w-24 rounded-sm" />
+                    </div>
+                    <Skeleton className="h-2 w-full rounded-full" />
+                  </div>
+                ))}
               </div>
+            ) : metricasBI.rankingFornecedores.length === 0 ? (
+              <EmptyState
+                icon={TrendingUp}
+                title="Sem fornecedores vigentes"
+                description="Nenhum fornecedor com contrato ativo no recorte selecionado."
+              />
             ) : (
               <div className="space-y-3">
                 {metricasBI.rankingFornecedores.map((item, idx) => {
@@ -867,7 +912,7 @@ function RelatoriosPage() {
       </div>
 
       {/* Tabela Sintética: 5 Maiores Contratos Vigentes */}
-      <Card className="border-border shadow-xs">
+      <Card className="rounded-2xl border border-border/70 bg-card/90 shadow-2xs">
         <CardHeader>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
@@ -887,12 +932,50 @@ function RelatoriosPage() {
           </div>
         </CardHeader>
         <CardContent>
-          {topContratosVigentes.length === 0 ? (
-            <div className="py-8 text-center text-sm text-muted-foreground">
-              Nenhum contrato vigente encontrado no recorte atual.
+          {loading ? (
+            <div
+              className="space-y-3"
+              aria-busy="true"
+              aria-label="Carregando maiores contratos vigentes"
+            >
+              {[1, 2, 3].map((i) => (
+                <div
+                  key={i}
+                  className="flex items-center justify-between gap-4 rounded-xl border border-border/60 p-3"
+                >
+                  <div className="flex-1 space-y-1.5">
+                    <Skeleton className="h-4 w-32 rounded-sm" />
+                    <Skeleton className="h-3 w-64 rounded-sm" />
+                  </div>
+                  <Skeleton className="h-5 w-24 rounded-sm" />
+                  <Skeleton className="h-3 w-28 rounded-full" />
+                </div>
+              ))}
             </div>
+          ) : topContratosVigentes.length === 0 ? (
+            <EmptyState
+              icon={Layers}
+              title="Nenhum contrato vigente no recorte"
+              description="Não foram encontrados contratos com status vigente para os filtros aplicados."
+              {...(busca ||
+              filtroStatus !== "todos" ||
+              filtroInstrumento !== "todos" ||
+              periodo !== "todos"
+                ? {
+                    action: {
+                      label: "Limpar filtros",
+                      onClick: () => {
+                        setBusca("");
+                        setPeriodo("todos");
+                        setFiltroStatus("todos");
+                        setFiltroInstrumento("todos");
+                      },
+                    },
+                  }
+                : {})}
+            />
           ) : (
-            <div className="rounded-md border border-border overflow-hidden">
+            <div className="overflow-hidden rounded-xl border border-border/70">
               <Table>
                 <TableHeader>
                   <TableRow className="bg-muted/50">
