@@ -12,7 +12,9 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { formatarMoeda } from "@/lib/contratacao";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
+  AlertCircle,
   Building2,
+  CheckCircle2,
   Download,
   ContactRound,
   History,
@@ -47,6 +49,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Skeleton } from "@/components/ui/skeleton";
+import { EmptyState } from "@/components/ui/empty-state";
 import {
   Dialog,
   DialogContent,
@@ -931,9 +935,22 @@ function Fornecedores() {
 
   if (loading || (selecionado && tenantCarregadoId !== selecionado.id)) {
     return (
-      <div className="flex items-center gap-2 py-8 text-sm text-muted-foreground" role="status">
-        <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-        Carregando fornecedores da Secretaria selecionada…
+      <div
+        className="space-y-6"
+        aria-busy="true"
+        aria-label="Carregando fornecedores da Secretaria"
+      >
+        <div className="space-y-2">
+          <Skeleton className="h-8 w-48 rounded-lg" />
+          <Skeleton className="h-4 w-96 rounded-md" />
+        </div>
+        <div className="grid gap-3 sm:grid-cols-3">
+          {[1, 2, 3].map((i) => (
+            <Skeleton key={i} className="h-24 rounded-2xl" />
+          ))}
+        </div>
+        <Skeleton className="h-14 w-full rounded-xl" />
+        <Skeleton className="h-72 w-full rounded-2xl" />
       </div>
     );
   }
@@ -997,21 +1014,40 @@ function Fornecedores() {
       ) : (
         <>
           <div className="grid gap-3 sm:grid-cols-3">
-            <div className="rounded-lg border bg-card p-4">
-              <p className="text-sm text-muted-foreground">Exibidos</p>
-              <p className="mt-1 text-2xl font-semibold tabular-nums">{lista.length}</p>
+            <div className="group flex items-center justify-between rounded-2xl border border-border/70 bg-card/90 p-4 shadow-2xs transition-all duration-200 hover:border-primary/40 hover:shadow-xs">
+              <div>
+                <p className="text-xs font-medium text-muted-foreground">Fornecedores Exibidos</p>
+                <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-foreground">
+                  {lista.length}
+                </p>
+              </div>
+              <div className="flex size-10 items-center justify-center rounded-xl border border-primary/20 bg-primary/5 text-primary">
+                <Building2 className="size-5" aria-hidden="true" />
+              </div>
             </div>
-            <div className="rounded-lg border bg-card p-4">
-              <p className="text-sm text-muted-foreground">Ativos</p>
-              <p className="mt-1 text-2xl font-semibold tabular-nums">
-                {fornecedores.filter((f) => f.status === "active").length}
-              </p>
+
+            <div className="group flex items-center justify-between rounded-2xl border border-border/70 bg-card/90 p-4 shadow-2xs transition-all duration-200 hover:border-emerald-500/40 hover:shadow-xs">
+              <div>
+                <p className="text-xs font-medium text-muted-foreground">Cadastros Ativos</p>
+                <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-emerald-600 dark:text-emerald-400">
+                  {fornecedores.filter((f) => f.status === "active").length}
+                </p>
+              </div>
+              <div className="flex size-10 items-center justify-center rounded-xl border border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                <CheckCircle2 className="size-5" aria-hidden="true" />
+              </div>
             </div>
-            <div className="rounded-lg border bg-card p-4">
-              <p className="text-sm text-muted-foreground">Inativos</p>
-              <p className="mt-1 text-2xl font-semibold tabular-nums">
-                {fornecedores.filter((f) => f.status === "inactive").length}
-              </p>
+
+            <div className="group flex items-center justify-between rounded-2xl border border-border/70 bg-card/90 p-4 shadow-2xs transition-all duration-200 hover:border-muted-foreground/40 hover:shadow-xs">
+              <div>
+                <p className="text-xs font-medium text-muted-foreground">Inativos / Suspensos</p>
+                <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-muted-foreground">
+                  {fornecedores.filter((f) => f.status === "inactive").length}
+                </p>
+              </div>
+              <div className="flex size-10 items-center justify-center rounded-xl border border-border bg-muted/40 text-muted-foreground">
+                <AlertCircle className="size-5" aria-hidden="true" />
+              </div>
             </div>
           </div>
 
@@ -1096,14 +1132,38 @@ function Fornecedores() {
                   </TableRow>
                 ) : lista.length === 0 ? (
                   <TableRow>
-                    <TableCell
-                      colSpan={5}
-                      className="py-12 text-center text-sm text-muted-foreground"
-                    >
-                      Nenhum fornecedor encontrado.{" "}
-                      {capacidades.can_create
-                        ? "Cadastre o primeiro fornecedor desta Secretaria."
-                        : ""}
+                    <TableCell colSpan={5} className="p-4">
+                      {fornecedores.length === 0 ? (
+                        <EmptyState
+                          icon={Building2}
+                          title="Nenhum fornecedor cadastrado"
+                          description="Esta Secretaria ainda não possui fornecedores registrados no sistema."
+                          {...(capacidades.can_create
+                            ? {
+                                action: {
+                                  label: "Novo fornecedor",
+                                  onClick: abrirNovo,
+                                  icon: Plus,
+                                },
+                              }
+                            : {})}
+                        />
+                      ) : (
+                        <EmptyState
+                          icon={Search}
+                          title="Nenhum fornecedor encontrado"
+                          description="Nenhum cadastro corresponde aos filtros e termos de pesquisa aplicados."
+                          action={{
+                            label: "Limpar filtros",
+                            onClick: () => {
+                              setBusca("");
+                              setFiltroStatus("todos");
+                              setFiltroCategoria("todas");
+                              setSomenteComContrato(false);
+                            },
+                          }}
+                        />
+                      )}
                     </TableCell>
                   </TableRow>
                 ) : (
