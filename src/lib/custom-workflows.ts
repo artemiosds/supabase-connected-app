@@ -73,3 +73,84 @@ export function validarModeloFluxo(input: {
 
   return null;
 }
+
+export type FiltroStatusInstancia =
+  "todos" | "em_andamento" | "atrasados" | "concluido" | "cancelado";
+
+export interface FiltrosInstanciasFluxo {
+  busca?: string;
+  status?: FiltroStatusInstancia;
+  responsavel?: string;
+  tipoEntidade?: "todos" | WorkflowEntityType;
+}
+
+export function filtrarInstanciasFluxo<
+  T extends {
+    title: string;
+    template_name?: string | null;
+    entity_label?: string | null;
+    entity_type?: string | null;
+    status: string;
+    due_date?: string | null;
+    assigned_to?: string | null;
+  },
+>(instancias: readonly T[], filtros: FiltrosInstanciasFluxo, hoje: string): T[] {
+  const termo = (filtros.busca ?? "").trim().toLowerCase();
+  const statusFiltro = filtros.status ?? "todos";
+  const responsavel = filtros.responsavel ?? "todos";
+  const tipo = filtros.tipoEntidade ?? "todos";
+
+  return instancias.filter((instancia) => {
+    if (termo) {
+      const titulo = (instancia.title ?? "").toLowerCase();
+      const modelo = (instancia.template_name ?? "").toLowerCase();
+      const vinculo = (instancia.entity_label ?? "").toLowerCase();
+      if (!titulo.includes(termo) && !modelo.includes(termo) && !vinculo.includes(termo)) {
+        return false;
+      }
+    }
+
+    if (statusFiltro === "em_andamento" && instancia.status !== "em_andamento") return false;
+    if (statusFiltro === "concluido" && instancia.status !== "concluido") return false;
+    if (statusFiltro === "cancelado" && instancia.status !== "cancelado") return false;
+    if (statusFiltro === "atrasados") {
+      const atrasado =
+        instancia.status === "em_andamento" &&
+        Boolean(instancia.due_date) &&
+        (instancia.due_date ?? "") < hoje;
+      if (!atrasado) return false;
+    }
+
+    if (responsavel !== "todos") {
+      if (responsavel === "nao_atribuido") {
+        if (instancia.assigned_to) return false;
+      } else if (instancia.assigned_to !== responsavel) {
+        return false;
+      }
+    }
+
+    if (tipo !== "todos") {
+      const tipoInstancia = normalizarTipoEntidade(instancia.entity_type);
+      if (tipoInstancia !== tipo) return false;
+    }
+
+    return true;
+  });
+}
+
+export function paginarInstanciasFluxo<T>(itens: readonly T[], pagina: number, itensPorPagina = 9) {
+  const totalItens = itens.length;
+  const totalPaginas = Math.max(1, Math.ceil(totalItens / itensPorPagina));
+  const paginaValida = Math.max(1, Math.min(pagina, totalPaginas));
+  const indiceInicio = (paginaValida - 1) * itensPorPagina;
+  const indiceFim = Math.min(indiceInicio + itensPorPagina, totalItens);
+  const itensPaginados = itens.slice(indiceInicio, indiceFim);
+
+  return {
+    itensPaginados,
+    totalPaginas,
+    totalItens,
+    indiceInicio: totalItens > 0 ? indiceInicio + 1 : 0,
+    indiceFim,
+  };
+}

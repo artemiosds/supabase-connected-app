@@ -4,6 +4,8 @@ import {
   Ban,
   CalendarClock,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   ClipboardCheck,
   ExternalLink,
   GitBranch,
@@ -11,8 +13,10 @@ import {
   Loader2,
   Play,
   Plus,
+  Search,
   Send,
   Workflow,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { AssigneeSelect, useAssignees } from "@/components/assignee-select";
@@ -43,8 +47,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { db } from "@/lib/db";
 import { formatarData } from "@/lib/contratacao";
 import {
+  filtrarInstanciasFluxo,
   normalizarTipoEntidade,
+  paginarInstanciasFluxo,
   rotuloTipoEntidade,
+  WORKFLOW_ENTITY_TYPES,
+  type FiltroStatusInstancia,
   type WorkflowEntityType,
 } from "@/lib/custom-workflows";
 import type { Tables } from "@/integrations/supabase/types";
@@ -151,6 +159,52 @@ export function WorkflowInstancesPanel({
 
   const [checklistInstancia, setChecklistInstancia] = useState<Instance | null>(null);
   const [alternandoItemId, setAlternandoItemId] = useState<string | null>(null);
+
+  const [busca, setBusca] = useState("");
+  const [filtroStatus, setFiltroStatus] = useState<FiltroStatusInstancia>("todos");
+  const [filtroResponsavel, setFiltroResponsavel] = useState("todos");
+  const [filtroTipo, setFiltroTipo] = useState<WorkflowEntityType | "todos">("todos");
+  const [paginaAtual, setPaginaAtual] = useState(1);
+
+  const hoje = useMemo(() => new Date().toISOString().slice(0, 10), []);
+
+  const instanciasFiltradas = useMemo(
+    () =>
+      filtrarInstanciasFluxo(
+        instances,
+        {
+          busca,
+          status: filtroStatus,
+          responsavel: filtroResponsavel,
+          tipoEntidade: filtroTipo,
+        },
+        hoje,
+      ),
+    [instances, busca, filtroStatus, filtroResponsavel, filtroTipo, hoje],
+  );
+
+  const { itensPaginados, totalPaginas, totalItens, indiceInicio, indiceFim } = useMemo(
+    () => paginarInstanciasFluxo(instanciasFiltradas, paginaAtual, 9),
+    [instanciasFiltradas, paginaAtual],
+  );
+
+  useEffect(() => {
+    if (paginaAtual > totalPaginas) setPaginaAtual(totalPaginas);
+  }, [paginaAtual, totalPaginas]);
+
+  const temFiltroAtivo =
+    Boolean(busca.trim()) ||
+    filtroStatus !== "todos" ||
+    filtroResponsavel !== "todos" ||
+    filtroTipo !== "todos";
+
+  function limparFiltros() {
+    setBusca("");
+    setFiltroStatus("todos");
+    setFiltroResponsavel("todos");
+    setFiltroTipo("todos");
+    setPaginaAtual(1);
+  }
 
   const checksPorInstancia = useMemo(() => {
     const mapa = new Map<string, Set<string>>();
@@ -411,6 +465,99 @@ export function WorkflowInstancesPanel({
         )}
       </div>
 
+      {instances.length > 0 && (
+        <div className="space-y-3 rounded-2xl border border-border/70 bg-card/90 p-3 shadow-2xs">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="relative flex-1">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                aria-hidden="true"
+              />
+              <Input
+                value={busca}
+                onChange={(event) => {
+                  setBusca(event.target.value);
+                  setPaginaAtual(1);
+                }}
+                placeholder="Buscar por título, modelo ou vínculo..."
+                className="pl-9"
+                aria-label="Buscar fluxos"
+              />
+            </div>
+            <Select
+              value={filtroStatus}
+              onValueChange={(valor) => {
+                setFiltroStatus(valor as FiltroStatusInstancia);
+                setPaginaAtual(1);
+              }}
+            >
+              <SelectTrigger className="sm:w-44" aria-label="Filtrar por status">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="todos">Todos</SelectItem>
+                <SelectItem value="em_andamento">Em andamento</SelectItem>
+                <SelectItem value="atrasados">Atrasados</SelectItem>
+                <SelectItem value="concluido">Concluídos</SelectItem>
+                <SelectItem value="cancelado">Cancelados</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select
+              value={filtroResponsavel}
+              onValueChange={(valor) => {
+                setFiltroResponsavel(valor);
+                setPaginaAtual(1);
+              }}
+            >
+              <SelectTrigger className="sm:w-48" aria-label="Filtrar por responsável">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="todos">Todos os responsáveis</SelectItem>
+                <SelectItem value="nao_atribuido">Não atribuído</SelectItem>
+                {(members ?? []).map((membro) => (
+                  <SelectItem key={membro.user_id} value={membro.user_id}>
+                    {membro.profiles?.full_name || "Membro"}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select
+              value={filtroTipo}
+              onValueChange={(valor) => {
+                setFiltroTipo(valor as WorkflowEntityType | "todos");
+                setPaginaAtual(1);
+              }}
+            >
+              <SelectTrigger className="sm:w-44" aria-label="Filtrar por tipo de vínculo">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="todos">Todos os tipos</SelectItem>
+                {WORKFLOW_ENTITY_TYPES.map((tipo) => (
+                  <SelectItem key={tipo.id} value={tipo.id}>
+                    {tipo.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {temFiltroAtivo && (
+              <Button type="button" size="sm" variant="ghost" onClick={limparFiltros}>
+                <X className="mr-1.5 size-3.5" aria-hidden="true" /> Limpar
+              </Button>
+            )}
+          </div>
+          <p className="flex items-center gap-2 text-xs text-muted-foreground">
+            Exibindo {indiceInicio}–{indiceFim} de {totalItens} fluxo(s)
+            {temFiltroAtivo && (
+              <Badge variant="outline" className="rounded-full text-[10px]">
+                filtrados
+              </Badge>
+            )}
+          </p>
+        </div>
+      )}
+
       {instances.length === 0 ? (
         <EmptyState
           icon={GitBranch}
@@ -426,168 +573,212 @@ export function WorkflowInstancesPanel({
               }
             : {})}
         />
+      ) : totalItens === 0 ? (
+        <EmptyState
+          icon={Search}
+          title="Nenhum fluxo encontrado"
+          description="Tente ajustar os filtros ou o termo de busca."
+          action={{ label: "Limpar filtros", onClick: limparFiltros, icon: X }}
+        />
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {instances.map((instance) => {
-            const passos = instanceStepsByInstance.get(instance.id) ?? [];
-            const total = Math.max(passos.length, 1);
-            const indice = Math.min(instance.current_step_order, total - 1);
-            const passoAtual = passos[indice]?.name ?? "Etapa";
-            const percentual = Math.round(((indice + 1) / total) * 100);
-            const emAndamento = instance.status === "em_andamento";
-            const atrasado =
-              emAndamento && Boolean(instance.due_date) && instance.due_date! < hojeISO();
-            const passo = passos[indice];
-            const itensChecklist = passo ? (instanceItemsByStep.get(passo.id) ?? []) : [];
-            const marcados = checksPorInstancia.get(instance.id) ?? new Set<string>();
-            const itensMarcados = itensChecklist.filter((item) => marcados.has(item.id)).length;
-            const pendentes = itensChecklist.filter(
-              (item) => item.is_required && !marcados.has(item.id),
-            ).length;
-            const rota = rotaVinculo(instance);
+        <>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {itensPaginados.map((instance) => {
+              const passos = instanceStepsByInstance.get(instance.id) ?? [];
+              const total = Math.max(passos.length, 1);
+              const indice = Math.min(instance.current_step_order, total - 1);
+              const passoAtual = passos[indice]?.name ?? "Etapa";
+              const percentual = Math.round(((indice + 1) / total) * 100);
+              const emAndamento = instance.status === "em_andamento";
+              const atrasado =
+                emAndamento && Boolean(instance.due_date) && instance.due_date! < hojeISO();
+              const passo = passos[indice];
+              const itensChecklist = passo ? (instanceItemsByStep.get(passo.id) ?? []) : [];
+              const marcados = checksPorInstancia.get(instance.id) ?? new Set<string>();
+              const itensMarcados = itensChecklist.filter((item) => marcados.has(item.id)).length;
+              const pendentes = itensChecklist.filter(
+                (item) => item.is_required && !marcados.has(item.id),
+              ).length;
+              const rota = rotaVinculo(instance);
 
-            return (
-              <Card
-                key={instance.id}
-                className="flex flex-col justify-between rounded-2xl border border-border/70 bg-card/90 shadow-2xs transition-all duration-200 hover:border-primary/40 hover:shadow-xs"
-              >
-                <CardHeader className="pb-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <CardTitle className="text-base font-semibold tracking-tight">
-                        {instance.title}
-                      </CardTitle>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        {instance.template_name} · {rotuloTipoEntidade(instance.entity_type)}
+              return (
+                <Card
+                  key={instance.id}
+                  className="flex flex-col justify-between rounded-2xl border border-border/70 bg-card/90 shadow-2xs transition-all duration-200 hover:border-primary/40 hover:shadow-xs"
+                >
+                  <CardHeader className="pb-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <CardTitle className="text-base font-semibold tracking-tight">
+                          {instance.title}
+                        </CardTitle>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {instance.template_name} · {rotuloTipoEntidade(instance.entity_type)}
+                        </p>
+                      </div>
+                      <Badge
+                        variant="outline"
+                        className={`shrink-0 rounded-full text-[11px] ${
+                          instance.status === "concluido"
+                            ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                            : instance.status === "cancelado"
+                              ? "border-border bg-muted text-muted-foreground"
+                              : "border-primary/30 bg-primary/10 text-primary"
+                        }`}
+                      >
+                        {ROTULO_STATUS[instance.status] ?? instance.status}
+                      </Badge>
+                    </div>
+                    {instance.entity_label && (
+                      <p className="mt-1.5 line-clamp-1 text-xs text-muted-foreground">
+                        Vinculado a:{" "}
+                        <span className="text-foreground">{instance.entity_label}</span>
+                      </p>
+                    )}
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="flex items-center gap-1.5 text-foreground">
+                          <Workflow className="size-3.5 text-primary" aria-hidden="true" />
+                          {passoAtual}
+                        </span>
+                        <span className="tabular-nums text-muted-foreground">
+                          {indice + 1}/{total}
+                        </span>
+                      </div>
+                      <Progress value={percentual} className="h-1.5" />
+                    </div>
+
+                    <div className="space-y-1 text-[11px] text-muted-foreground">
+                      <p>
+                        Responsável:{" "}
+                        <span className="text-foreground">{nomeMembro(instance.assigned_to)}</span>
+                      </p>
+                      <p className="flex items-center gap-1.5">
+                        <CalendarClock className="size-3.5" aria-hidden="true" />
+                        {instance.due_date
+                          ? `Prazo: ${formatarData(instance.due_date)}`
+                          : "Sem prazo"}
+                        {atrasado && (
+                          <Badge
+                            variant="outline"
+                            className="ml-1 border-destructive/30 bg-destructive/10 text-[10px] text-destructive"
+                          >
+                            Atrasado
+                          </Badge>
+                        )}
                       </p>
                     </div>
-                    <Badge
-                      variant="outline"
-                      className={`shrink-0 rounded-full text-[11px] ${
-                        instance.status === "concluido"
-                          ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                          : instance.status === "cancelado"
-                            ? "border-border bg-muted text-muted-foreground"
-                            : "border-primary/30 bg-primary/10 text-primary"
-                      }`}
-                    >
-                      {ROTULO_STATUS[instance.status] ?? instance.status}
-                    </Badge>
-                  </div>
-                  {instance.entity_label && (
-                    <p className="mt-1.5 line-clamp-1 text-xs text-muted-foreground">
-                      Vinculado a: <span className="text-foreground">{instance.entity_label}</span>
-                    </p>
-                  )}
-                </CardHeader>
-                <CardContent className="space-y-3">
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="flex items-center gap-1.5 text-foreground">
-                        <Workflow className="size-3.5 text-primary" aria-hidden="true" />
-                        {passoAtual}
-                      </span>
-                      <span className="tabular-nums text-muted-foreground">
-                        {indice + 1}/{total}
-                      </span>
-                    </div>
-                    <Progress value={percentual} className="h-1.5" />
-                  </div>
 
-                  <div className="space-y-1 text-[11px] text-muted-foreground">
-                    <p>
-                      Responsável:{" "}
-                      <span className="text-foreground">{nomeMembro(instance.assigned_to)}</span>
-                    </p>
-                    <p className="flex items-center gap-1.5">
-                      <CalendarClock className="size-3.5" aria-hidden="true" />
-                      {instance.due_date
-                        ? `Prazo: ${formatarData(instance.due_date)}`
-                        : "Sem prazo"}
-                      {atrasado && (
-                        <Badge
-                          variant="outline"
-                          className="ml-1 border-destructive/30 bg-destructive/10 text-[10px] text-destructive"
-                        >
-                          Atrasado
-                        </Badge>
+                    <div className="flex flex-wrap items-center gap-1.5 border-t border-border/60 pt-3">
+                      {canOperate && emAndamento && (
+                        <>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={pendentes > 0}
+                            title={
+                              pendentes > 0
+                                ? "Conclua o checklist da etapa antes de avançar."
+                                : undefined
+                            }
+                            onClick={() => {
+                              setAvancar(instance);
+                              setNotaAvanco("");
+                              setProximoResponsavel(instance.assigned_to ?? "");
+                            }}
+                          >
+                            {indice + 1 >= total ? (
+                              <>
+                                <CheckCircle2 className="mr-1.5 size-3.5" aria-hidden="true" />
+                                Concluir
+                              </>
+                            ) : (
+                              <>
+                                <Send className="mr-1.5 size-3.5" aria-hidden="true" />
+                                Avançar
+                              </>
+                            )}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="text-destructive hover:text-destructive"
+                            onClick={() => {
+                              setCancelar(instance);
+                              setNotaCancelamento("");
+                            }}
+                          >
+                            <Ban className="mr-1.5 size-3.5" aria-hidden="true" />
+                            Cancelar
+                          </Button>
+                        </>
                       )}
-                    </p>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-1.5 border-t border-border/60 pt-3">
-                    {canOperate && emAndamento && (
-                      <>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={pendentes > 0}
-                          title={
-                            pendentes > 0
-                              ? "Conclua o checklist da etapa antes de avançar."
-                              : undefined
-                          }
-                          onClick={() => {
-                            setAvancar(instance);
-                            setNotaAvanco("");
-                            setProximoResponsavel(instance.assigned_to ?? "");
-                          }}
-                        >
-                          {indice + 1 >= total ? (
-                            <>
-                              <CheckCircle2 className="mr-1.5 size-3.5" aria-hidden="true" />
-                              Concluir
-                            </>
-                          ) : (
-                            <>
-                              <Send className="mr-1.5 size-3.5" aria-hidden="true" />
-                              Avançar
-                            </>
-                          )}
-                        </Button>
+                      {itensChecklist.length > 0 && (
                         <Button
                           size="sm"
                           variant="ghost"
-                          className="text-destructive hover:text-destructive"
-                          onClick={() => {
-                            setCancelar(instance);
-                            setNotaCancelamento("");
-                          }}
+                          className={
+                            pendentes > 0 ? "text-amber-600 dark:text-amber-400" : undefined
+                          }
+                          onClick={() => setChecklistInstancia(instance)}
                         >
-                          <Ban className="mr-1.5 size-3.5" aria-hidden="true" />
-                          Cancelar
+                          <ClipboardCheck className="mr-1.5 size-3.5" aria-hidden="true" />
+                          Checklist {itensMarcados}/{itensChecklist.length}
                         </Button>
-                      </>
-                    )}
-                    {itensChecklist.length > 0 && (
+                      )}
                       <Button
                         size="sm"
                         variant="ghost"
-                        className={pendentes > 0 ? "text-amber-600 dark:text-amber-400" : undefined}
-                        onClick={() => setChecklistInstancia(instance)}
+                        onClick={() => void abrirHistorico(instance)}
                       >
-                        <ClipboardCheck className="mr-1.5 size-3.5" aria-hidden="true" />
-                        Checklist {itensMarcados}/{itensChecklist.length}
+                        <History className="mr-1.5 size-3.5" aria-hidden="true" />
+                        Histórico
                       </Button>
-                    )}
-                    <Button size="sm" variant="ghost" onClick={() => void abrirHistorico(instance)}>
-                      <History className="mr-1.5 size-3.5" aria-hidden="true" />
-                      Histórico
-                    </Button>
-                    {rota && (
-                      <Button size="sm" variant="ghost" asChild>
-                        <Link to={rota.to as never} search={(rota.search ?? {}) as never}>
-                          <ExternalLink className="mr-1.5 size-3.5" aria-hidden="true" />
-                          Abrir registro
-                        </Link>
-                      </Button>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
-            );
-          })}
-        </div>
+                      {rota && (
+                        <Button size="sm" variant="ghost" asChild>
+                          <Link to={rota.to as never} search={(rota.search ?? {}) as never}>
+                            <ExternalLink className="mr-1.5 size-3.5" aria-hidden="true" />
+                            Abrir registro
+                          </Link>
+                        </Button>
+                      )}
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+
+          {totalPaginas > 1 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+              <p className="text-xs text-muted-foreground">
+                Página {paginaAtual} de {totalPaginas}
+              </p>
+              <div className="flex items-center gap-1.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={paginaAtual <= 1}
+                  onClick={() => setPaginaAtual((atual) => Math.max(1, atual - 1))}
+                >
+                  <ChevronLeft className="mr-1 size-3.5" aria-hidden="true" /> Anterior
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={paginaAtual >= totalPaginas}
+                  onClick={() => setPaginaAtual((atual) => Math.min(totalPaginas, atual + 1))}
+                >
+                  Próxima <ChevronRight className="ml-1 size-3.5" aria-hidden="true" />
+                </Button>
+              </div>
+            </div>
+          )}
+        </>
       )}
 
       <Dialog open={iniciarAberto} onOpenChange={(aberto) => !salvando && setIniciarAberto(aberto)}>
