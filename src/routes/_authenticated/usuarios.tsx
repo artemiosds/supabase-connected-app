@@ -16,6 +16,7 @@ import {
   UserCheck,
   UserRound,
   UserX,
+  Users,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -56,6 +57,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Skeleton } from "@/components/ui/skeleton";
+import { EmptyState } from "@/components/ui/empty-state";
 import {
   Dialog,
   DialogContent,
@@ -789,23 +792,27 @@ function Usuarios() {
                         : `${vagas.ocupadas} vaga(s) em uso`
                     }
                     tone={vagas.atingido ? "amber" : "default"}
+                    icon={Users}
                   />
                   <Metric
                     title="Ativos"
                     value={ativosCount}
                     note="Com acesso habilitado"
                     tone="green"
+                    icon={UserCheck}
                   />
                   <Metric
                     title="Suspensos"
                     value={membros.filter((m) => m.status === "suspended").length}
                     note="Sem acesso no momento"
                     tone="amber"
+                    icon={UserX}
                   />
                   <Metric
                     title="Convites pendentes"
                     value={convitesPendentes.length}
                     note="Aguardando confirmação"
+                    icon={Mail}
                   />
                 </div>
                 <section className="overflow-hidden rounded-xl border bg-card shadow-sm">
@@ -868,22 +875,59 @@ function Usuarios() {
                       </TableHeader>
                       <TableBody>
                         {loading ? (
-                          <TableRow>
-                            <TableCell colSpan={5} className="py-12 text-center">
-                              <Loader2 className="mx-auto h-5 w-5 animate-spin text-primary" />
-                              <span className="mt-2 block text-xs text-muted-foreground">
-                                Carregando equipe...
-                              </span>
-                            </TableCell>
-                          </TableRow>
+                          Array.from({ length: 4 }).map((_, i) => (
+                            <TableRow key={i} aria-busy="true">
+                              <TableCell className="py-3 pl-5">
+                                <div className="flex items-center gap-3">
+                                  <Skeleton className="size-10 rounded-full" />
+                                  <div className="space-y-1.5">
+                                    <Skeleton className="h-4 w-32 rounded" />
+                                    <Skeleton className="h-3 w-24 rounded" />
+                                  </div>
+                                </div>
+                              </TableCell>
+                              <TableCell>
+                                <Skeleton className="h-5 w-28 rounded-md" />
+                              </TableCell>
+                              <TableCell className="hidden md:table-cell">
+                                <Skeleton className="h-4 w-20 rounded" />
+                              </TableCell>
+                              <TableCell>
+                                <Skeleton className="h-5 w-16 rounded-md" />
+                              </TableCell>
+                              <TableCell className="pr-5 text-right">
+                                <Skeleton className="ml-auto size-8 rounded-md" />
+                              </TableCell>
+                            </TableRow>
+                          ))
                         ) : lista.length === 0 ? (
                           <TableRow>
-                            <TableCell colSpan={5} className="py-12 text-center">
-                              <UserRound className="mx-auto h-8 w-8 text-muted-foreground/50" />
-                              <p className="mt-2 font-medium">Nenhum usuário encontrado</p>
-                              <p className="mt-1 text-sm text-muted-foreground">
-                                Ajuste os filtros ou vincule uma nova conta à Secretaria.
-                              </p>
+                            <TableCell colSpan={5} className="py-8">
+                              <EmptyState
+                                icon={busca.trim() || filtroPapel !== "todos" ? Search : UserRound}
+                                title={
+                                  busca.trim() || filtroPapel !== "todos"
+                                    ? "Nenhum usuário filtrado"
+                                    : "Nenhum usuário vinculado"
+                                }
+                                description={
+                                  busca.trim() || filtroPapel !== "todos"
+                                    ? "Tente ajustar os termos da busca ou selecione outro perfil."
+                                    : "Vincule profissionais da Secretaria para começarem a atuar nos processos e contratos."
+                                }
+                                {...(busca.trim() || filtroPapel !== "todos"
+                                  ? {
+                                      action: {
+                                        label: "Limpar filtros",
+                                        onClick: () => {
+                                          setBusca("");
+                                          setFiltroPapel("todos");
+                                        },
+                                        icon: RefreshCw,
+                                      },
+                                    }
+                                  : {})}
+                              />
                             </TableCell>
                           </TableRow>
                         ) : (
@@ -930,7 +974,10 @@ function Usuarios() {
                                 <TableCell className="hidden text-xs text-muted-foreground md:table-cell">
                                   {(() => {
                                     const carga = cargaPorUsuario[member.user_id];
-                                    if (!carga || (carga.processos === 0 && carga.contratos === 0)) {
+                                    if (
+                                      !carga ||
+                                      (carga.processos === 0 && carga.contratos === 0)
+                                    ) {
                                       return <span>Sem atribuições ativas</span>;
                                     }
                                     return (
@@ -1079,19 +1126,38 @@ function Usuarios() {
                   Sem permissão para consultar convites.
                 </p>
               ) : convites.length === 0 ? (
-                <div className="px-6 py-14 text-center">
-                  <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-muted">
-                    <UserCheck className="h-5 w-5 text-muted-foreground" />
-                  </div>
-                  <h3 className="mt-3 font-medium">Nenhum convite emitido</h3>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    Quando um convite for enviado, ele aparecerá nesta lista.
-                  </p>
+                <div className="p-6">
+                  <EmptyState
+                    icon={Mail}
+                    title="Nenhum convite emitido"
+                    description="Quando um novo convite for enviado para um profissional, ele aparecerá listado aqui para acompanhamento."
+                    {...(capacidades.can_create
+                      ? {
+                          action: {
+                            label: "Convidar usuário",
+                            onClick: () => setDialogoConviteAberto(true),
+                            icon: Plus,
+                          },
+                        }
+                      : {})}
+                  />
                 </div>
               ) : convitesFiltrados.length === 0 ? (
-                <p className="p-6 text-sm text-muted-foreground">
-                  Nenhum convite encontrado para os filtros aplicados.
-                </p>
+                <div className="p-6">
+                  <EmptyState
+                    icon={Search}
+                    title="Nenhum convite encontrado"
+                    description="Nenhum convite corresponde aos filtros de busca ou status selecionados."
+                    action={{
+                      label: "Limpar filtros",
+                      onClick: () => {
+                        setBuscaConvite("");
+                        setFiltroStatusConvite("todos");
+                      },
+                      icon: RefreshCw,
+                    }}
+                  />
+                </div>
               ) : (
                 <div className="overflow-x-auto">
                   <Table>
@@ -1787,21 +1853,44 @@ function Metric({
   value,
   note,
   tone = "default",
+  icon: Icon,
 }: {
   title: string;
   value: number;
   note: string;
   tone?: "default" | "green" | "amber";
+  icon?: typeof UserRound;
 }) {
   return (
-    <div className="rounded-xl border bg-card p-4 shadow-sm">
-      <p className="text-sm text-muted-foreground">{title}</p>
-      <p
-        className={`mt-2 text-2xl font-semibold tabular-nums ${tone === "green" ? "text-emerald-600" : tone === "amber" ? "text-amber-600" : ""}`}
-      >
-        {value}
-      </p>
-      <p className="mt-1 text-xs text-muted-foreground">{note}</p>
+    <div className="group flex items-center justify-between rounded-2xl border border-border/70 bg-card/90 p-4 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-xs">
+      <div>
+        <p className="text-xs font-medium text-muted-foreground">{title}</p>
+        <p
+          className={`mt-1.5 text-2xl font-bold tracking-tight tabular-nums ${
+            tone === "green"
+              ? "text-emerald-600 dark:text-emerald-400"
+              : tone === "amber"
+                ? "text-amber-600 dark:text-amber-400"
+                : "text-foreground"
+          }`}
+        >
+          {value}
+        </p>
+        <p className="mt-1 text-xs text-muted-foreground">{note}</p>
+      </div>
+      {Icon && (
+        <div
+          className={`flex size-11 items-center justify-center rounded-xl border transition-colors ${
+            tone === "green"
+              ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+              : tone === "amber"
+                ? "border-amber-500/20 bg-amber-500/10 text-amber-600 dark:text-amber-400"
+                : "border-primary/20 bg-primary/10 text-primary"
+          }`}
+        >
+          <Icon className="size-5" />
+        </div>
+      )}
     </div>
   );
 }
