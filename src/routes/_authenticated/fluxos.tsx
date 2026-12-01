@@ -39,7 +39,9 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { WorkflowInstancesPanel } from "@/components/workflows/workflow-instances-panel";
 import {
   Select,
   SelectContent,
@@ -82,7 +84,10 @@ function FluxosPage() {
   const [erro, setErro] = useState<string | null>(null);
   const [templates, setTemplates] = useState<Template[]>([]);
   const [stepRows, setStepRows] = useState<TemplateStep[]>([]);
+  const [instancias, setInstancias] = useState<Tables<"workflow_instances">[]>([]);
   const [podeGerenciar, setPodeGerenciar] = useState(false);
+  const [podeCriar, setPodeCriar] = useState(false);
+  const [podeOperar, setPodeOperar] = useState(false);
   const [tenantCarregadoId, setTenantCarregadoId] = useState<string | null>(null);
   const requisicaoRef = useRef(0);
 
@@ -107,7 +112,10 @@ function FluxosPage() {
     if (!selecionado?.id) {
       setTemplates([]);
       setStepRows([]);
+      setInstancias([]);
       setPodeGerenciar(false);
+      setPodeCriar(false);
+      setPodeOperar(false);
       setErro(null);
       setLoading(false);
       return;
@@ -116,7 +124,7 @@ function FluxosPage() {
     setLoading(true);
     setErro(null);
     try {
-      const [templatesRes, stepsRes, capsRes] = await Promise.all([
+      const [templatesRes, stepsRes, instancesRes, capsRes] = await Promise.all([
         db
           .from("workflow_templates")
           .select("*")
@@ -127,16 +135,25 @@ function FluxosPage() {
           .select("*")
           .eq("tenant_id", selecionado.id)
           .order("sort_order", { ascending: true }),
+        db
+          .from("workflow_instances")
+          .select("*")
+          .eq("tenant_id", selecionado.id)
+          .order("updated_at", { ascending: false }),
         db.rpc("get_document_capabilities", { p_tenant_id: selecionado.id }),
       ]);
 
       if (req !== requisicaoRef.current) return;
       if (templatesRes.error) throw templatesRes.error;
       if (stepsRes.error) throw stepsRes.error;
+      if (instancesRes.error) throw instancesRes.error;
 
       setTemplates(templatesRes.data ?? []);
       setStepRows(stepsRes.data ?? []);
+      setInstancias(instancesRes.data ?? []);
       setPodeGerenciar(Boolean(capsRes.data?.[0]?.can_manage_templates));
+      setPodeCriar(Boolean(capsRes.data?.[0]?.can_create));
+      setPodeOperar(Boolean(capsRes.data?.[0]?.can_update));
       setTenantCarregadoId(selecionado.id);
     } catch (cause) {
       if (req !== requisicaoRef.current) return;
@@ -299,6 +316,11 @@ function FluxosPage() {
 
   async function excluir() {
     if (!selecionado?.id || !excluindo || removendo) return;
+    if (instancias.some((instancia) => instancia.template_id === excluindo.id)) {
+      toast.error("Este fluxo já possui acompanhamentos. Inative-o em vez de excluir.");
+      setExcluindo(null);
+      return;
+    }
     setRemovendo(true);
     try {
       const { error } = await db
@@ -356,130 +378,183 @@ function FluxosPage() {
         )}
       </div>
 
-      {!selecionado ? (
-        <Alert>
-          <AlertTitle>Selecione uma Secretaria</AlertTitle>
-          <AlertDescription>
-            Escolha uma Secretaria no seletor superior para gerenciar os fluxos personalizados.
-          </AlertDescription>
-        </Alert>
-      ) : erro ? (
-        <Alert variant="destructive">
-          <AlertTitle>Não foi possível carregar os fluxos</AlertTitle>
-          <AlertDescription>{erro}</AlertDescription>
-        </Alert>
-      ) : loading || !dadosAtuais ? (
-        <div className="space-y-4" aria-busy="true" aria-label="Carregando fluxos personalizados">
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {[1, 2, 3].map((i) => (
-              <Skeleton key={i} className="h-44 rounded-2xl" />
-            ))}
-          </div>
-        </div>
-      ) : !temModelos ? (
-        <EmptyState
-          icon={ListTree}
-          title="Nenhum fluxo personalizado"
-          description="Crie um modelo de fluxo com as etapas da sua Secretaria. Depois você poderá vinculá-lo a processos, contratos, fornecedores e documentos."
-          {...(podeGerenciar
-            ? {
-                action: {
-                  label: "Novo fluxo",
-                  onClick: abrirNovo,
-                  icon: Plus,
-                },
-              }
-            : {})}
-        />
-      ) : (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {templates.map((template) => {
-            const etapasTemplate = etapasPorTemplate.get(template.id) ?? [];
-            return (
-              <Card
-                key={template.id}
-                className="group flex flex-col justify-between rounded-2xl border border-border/70 bg-card/90 shadow-2xs transition-all duration-200 hover:border-primary/40 hover:shadow-xs"
-              >
-                <CardHeader className="pb-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <CardTitle className="text-base font-semibold tracking-tight">
-                        {template.name}
-                      </CardTitle>
-                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                        <Badge variant="outline" className="rounded-full text-[11px]">
-                          {rotuloTipoEntidade(template.entity_type)}
-                        </Badge>
-                        <Badge
-                          variant="outline"
-                          className={`rounded-full text-[11px] ${
-                            template.is_active
-                              ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                              : "border-border bg-muted text-muted-foreground"
-                          }`}
-                        >
-                          {template.is_active ? "Ativo" : "Inativo"}
-                        </Badge>
-                        <span className="text-[11px] text-muted-foreground">
-                          {etapasTemplate.length} etapa(s)
-                        </span>
+      <Tabs defaultValue="modelos" className="space-y-4">
+        <TabsList>
+          <TabsTrigger value="modelos">Modelos ({templates.length})</TabsTrigger>
+          <TabsTrigger value="acompanhamento">Acompanhamento ({instancias.length})</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="modelos" className="space-y-4">
+          {!selecionado ? (
+            <Alert>
+              <AlertTitle>Selecione uma Secretaria</AlertTitle>
+              <AlertDescription>
+                Escolha uma Secretaria no seletor superior para gerenciar os fluxos personalizados.
+              </AlertDescription>
+            </Alert>
+          ) : erro ? (
+            <Alert variant="destructive">
+              <AlertTitle>Não foi possível carregar os fluxos</AlertTitle>
+              <AlertDescription>{erro}</AlertDescription>
+            </Alert>
+          ) : loading || !dadosAtuais ? (
+            <div
+              className="space-y-4"
+              aria-busy="true"
+              aria-label="Carregando fluxos personalizados"
+            >
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                {[1, 2, 3].map((i) => (
+                  <Skeleton key={i} className="h-44 rounded-2xl" />
+                ))}
+              </div>
+            </div>
+          ) : !temModelos ? (
+            <EmptyState
+              icon={ListTree}
+              title="Nenhum fluxo personalizado"
+              description="Crie um modelo de fluxo com as etapas da sua Secretaria. Depois você poderá vinculá-lo a processos, contratos, fornecedores e documentos."
+              {...(podeGerenciar
+                ? {
+                    action: {
+                      label: "Novo fluxo",
+                      onClick: abrirNovo,
+                      icon: Plus,
+                    },
+                  }
+                : {})}
+            />
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {templates.map((template) => {
+                const etapasTemplate = etapasPorTemplate.get(template.id) ?? [];
+                const emUso = instancias.some((instancia) => instancia.template_id === template.id);
+                return (
+                  <Card
+                    key={template.id}
+                    className="group flex flex-col justify-between rounded-2xl border border-border/70 bg-card/90 shadow-2xs transition-all duration-200 hover:border-primary/40 hover:shadow-xs"
+                  >
+                    <CardHeader className="pb-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <CardTitle className="text-base font-semibold tracking-tight">
+                            {template.name}
+                          </CardTitle>
+                          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                            <Badge variant="outline" className="rounded-full text-[11px]">
+                              {rotuloTipoEntidade(template.entity_type)}
+                            </Badge>
+                            <Badge
+                              variant="outline"
+                              className={`rounded-full text-[11px] ${
+                                template.is_active
+                                  ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                                  : "border-border bg-muted text-muted-foreground"
+                              }`}
+                            >
+                              {template.is_active ? "Ativo" : "Inativo"}
+                            </Badge>
+                            <span className="text-[11px] text-muted-foreground">
+                              {etapasTemplate.length} etapa(s)
+                            </span>
+                          </div>
+                        </div>
+                        <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-primary/15 bg-primary/10 text-primary">
+                          <Workflow className="size-4" aria-hidden="true" />
+                        </div>
                       </div>
-                    </div>
-                    <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-primary/15 bg-primary/10 text-primary">
-                      <Workflow className="size-4" aria-hidden="true" />
-                    </div>
-                  </div>
-                  {template.description && (
-                    <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
-                      {template.description}
-                    </p>
-                  )}
-                </CardHeader>
-                <CardContent className="space-y-3">
-                  <ol className="space-y-1.5">
-                    {etapasTemplate.slice(0, 5).map((etapa) => (
-                      <li key={etapa.id} className="flex items-start gap-2 text-xs">
-                        <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-muted text-[10px] font-semibold text-muted-foreground">
-                          {etapa.sort_order + 1}
-                        </span>
-                        <span className="min-w-0 truncate text-foreground">{etapa.name}</span>
-                      </li>
-                    ))}
-                    {etapasTemplate.length > 5 && (
-                      <li className="pl-6 text-[11px] text-muted-foreground">
-                        +{etapasTemplate.length - 5} etapa(s)
-                      </li>
-                    )}
-                  </ol>
-                  {podeGerenciar && (
-                    <div className="flex flex-wrap items-center gap-1.5 border-t border-border/60 pt-3">
-                      <Button size="sm" variant="outline" onClick={() => abrirEdicao(template)}>
-                        <Pencil className="mr-1.5 size-3.5" aria-hidden="true" /> Editar
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => void alternarAtivo(template)}
-                      >
-                        <Power className="mr-1.5 size-3.5" aria-hidden="true" />
-                        {template.is_active ? "Inativar" : "Ativar"}
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="text-destructive hover:text-destructive"
-                        onClick={() => setExcluindo(template)}
-                      >
-                        <Trash2 className="mr-1.5 size-3.5" aria-hidden="true" /> Excluir
-                      </Button>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-            );
-          })}
-        </div>
-      )}
+                      {template.description && (
+                        <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+                          {template.description}
+                        </p>
+                      )}
+                    </CardHeader>
+                    <CardContent className="space-y-3">
+                      <ol className="space-y-1.5">
+                        {etapasTemplate.slice(0, 5).map((etapa) => (
+                          <li key={etapa.id} className="flex items-start gap-2 text-xs">
+                            <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-muted text-[10px] font-semibold text-muted-foreground">
+                              {etapa.sort_order + 1}
+                            </span>
+                            <span className="min-w-0 truncate text-foreground">{etapa.name}</span>
+                          </li>
+                        ))}
+                        {etapasTemplate.length > 5 && (
+                          <li className="pl-6 text-[11px] text-muted-foreground">
+                            +{etapasTemplate.length - 5} etapa(s)
+                          </li>
+                        )}
+                      </ol>
+                      {podeGerenciar && (
+                        <div className="flex flex-wrap items-center gap-1.5 border-t border-border/60 pt-3">
+                          <Button size="sm" variant="outline" onClick={() => abrirEdicao(template)}>
+                            <Pencil className="mr-1.5 size-3.5" aria-hidden="true" /> Editar
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => void alternarAtivo(template)}
+                          >
+                            <Power className="mr-1.5 size-3.5" aria-hidden="true" />
+                            {template.is_active ? "Inativar" : "Ativar"}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="text-destructive hover:text-destructive"
+                            disabled={emUso}
+                            title={
+                              emUso
+                                ? "Este fluxo já possui acompanhamentos. Inative-o em vez de excluir."
+                                : undefined
+                            }
+                            onClick={() => setExcluindo(template)}
+                          >
+                            <Trash2 className="mr-1.5 size-3.5" aria-hidden="true" /> Excluir
+                          </Button>
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+        </TabsContent>
+
+        <TabsContent value="acompanhamento" className="space-y-4">
+          {!selecionado ? (
+            <Alert>
+              <AlertTitle>Selecione uma Secretaria</AlertTitle>
+              <AlertDescription>
+                Escolha uma Secretaria no seletor superior para acompanhar os fluxos.
+              </AlertDescription>
+            </Alert>
+          ) : erro ? (
+            <Alert variant="destructive">
+              <AlertTitle>Não foi possível carregar os fluxos</AlertTitle>
+              <AlertDescription>{erro}</AlertDescription>
+            </Alert>
+          ) : loading || !dadosAtuais ? (
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-busy="true">
+              {[1, 2, 3].map((i) => (
+                <Skeleton key={i} className="h-52 rounded-2xl" />
+              ))}
+            </div>
+          ) : (
+            <WorkflowInstancesPanel
+              tenantId={selecionado.id}
+              templates={templates}
+              stepsByTemplate={etapasPorTemplate}
+              instances={instancias}
+              loading={false}
+              canCreate={podeCriar}
+              canOperate={podeOperar}
+              onReload={carregar}
+            />
+          )}
+        </TabsContent>
+      </Tabs>
 
       <Dialog open={dialogAberto} onOpenChange={(aberto) => !salvando && setDialogAberto(aberto)}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
@@ -683,8 +758,8 @@ function FluxosPage() {
 
       <p className="flex items-start gap-2 px-1 text-xs leading-relaxed text-muted-foreground">
         <Layers className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-        Fluxos personalizados são modelos de etapas. O vínculo com processos, contratos,
-        fornecedores e documentos será configurado na próxima etapa do módulo.
+        Os modelos definem as etapas. Cada execução fica registrada no acompanhamento, com
+        responsável, prazo e histórico completo das movimentações.
       </p>
     </main>
   );

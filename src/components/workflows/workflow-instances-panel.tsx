@@ -1,0 +1,776 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Ban,
+  CalendarClock,
+  CheckCircle2,
+  GitBranch,
+  History,
+  Loader2,
+  Play,
+  Plus,
+  Send,
+  Workflow,
+} from "lucide-react";
+import { toast } from "sonner";
+import { AssigneeSelect, useAssignees } from "@/components/assignee-select";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Progress } from "@/components/ui/progress";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
+import { db } from "@/lib/db";
+import { formatarData } from "@/lib/contratacao";
+import {
+  normalizarTipoEntidade,
+  rotuloTipoEntidade,
+  type WorkflowEntityType,
+} from "@/lib/custom-workflows";
+import type { Tables } from "@/integrations/supabase/types";
+
+type Template = Tables<"workflow_templates">;
+type TemplateStep = Tables<"workflow_template_steps">;
+type Instance = Tables<"workflow_instances">;
+type EventRow = Tables<"workflow_instance_events">;
+
+interface Props {
+  tenantId: string;
+  templates: Template[];
+  stepsByTemplate: Map<string, TemplateStep[]>;
+  instances: Instance[];
+  loading: boolean;
+  canCreate: boolean;
+  canOperate: boolean;
+  onReload: () => Promise<void>;
+}
+
+type EntityOption = { id: string; label: string };
+
+const ROTULO_STATUS: Record<string, string> = {
+  em_andamento: "Em andamento",
+  concluido: "Concluído",
+  cancelado: "Cancelado",
+};
+
+const ROTULO_EVENTO: Record<string, string> = {
+  criado: "Fluxo iniciado",
+  avancado: "Etapa avançada",
+  concluido: "Fluxo concluído",
+  cancelado: "Fluxo cancelado",
+  nota: "Observação",
+};
+
+function hojeISO(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+export function WorkflowInstancesPanel({
+  tenantId,
+  templates,
+  stepsByTemplate,
+  instances,
+  loading,
+  canCreate,
+  canOperate,
+  onReload,
+}: Props) {
+  const members = useAssignees(tenantId);
+
+  const [iniciarAberto, setIniciarAberto] = useState(false);
+  const [templateId, setTemplateId] = useState("");
+  const [titulo, setTitulo] = useState("");
+  const [entityId, setEntityId] = useState("");
+  const [entityLabelLivre, setEntityLabelLivre] = useState("");
+  const [assignedTo, setAssignedTo] = useState("");
+  const [dueDate, setDueDate] = useState("");
+  const [salvando, setSalvando] = useState(false);
+  const [opcoesEntidades, setOpcoesEntidades] = useState<
+    Partial<Record<WorkflowEntityType, EntityOption[]>>
+  >({});
+  const [carregandoEntidades, setCarregandoEntidades] = useState(false);
+
+  const [avancar, setAvancar] = useState<Instance | null>(null);
+  const [notaAvanco, setNotaAvanco] = useState("");
+  const [proximoResponsavel, setProximoResponsavel] = useState("");
+  const [avancando, setAvancando] = useState(false);
+
+  const [cancelar, setCancelar] = useState<Instance | null>(null);
+  const [notaCancelamento, setNotaCancelamento] = useState("");
+  const [cancelando, setCancelando] = useState(false);
+
+  const [historico, setHistorico] = useState<Instance | null>(null);
+  const [eventos, setEventos] = useState<EventRow[]>([]);
+  const [carregandoEventos, setCarregandoEventos] = useState(false);
+  const [erroEventos, setErroEventos] = useState<string | null>(null);
+
+  const templatesAtivos = useMemo(
+    () =>
+      templates.filter(
+        (template) => template.is_active && (stepsByTemplate.get(template.id)?.length ?? 0) > 0,
+      ),
+    [templates, stepsByTemplate],
+  );
+  const templateSelecionado = templatesAtivos.find((template) => template.id === templateId);
+  const tipoEntidade = normalizarTipoEntidade(templateSelecionado?.entity_type);
+
+  const nomeMembro = useCallback(
+    (userId: string | null | undefined) => {
+      if (!userId) return "Aguardando definição";
+      return members?.find((membro) => membro.user_id === userId)?.profiles?.full_name || "Membro";
+    },
+    [members],
+  );
+
+  const carregarEntidades = useCallback(
+    async (tipo: WorkflowEntityType) => {
+      if (tipo === "outro" || opcoesEntidades[tipo]) return;
+      setCarregandoEntidades(true);
+      try {
+        let opcoes: EntityOption[] = [];
+        if (tipo === "processo") {
+          const { data } = await db
+            .from("procurement_processes")
+            .select("id,number,title")
+            .eq("tenant_id", tenantId)
+            .neq("status", "arquivado")
+            .order("created_at", { ascending: false })
+            .limit(200);
+          opcoes = (data ?? []).map((row) => ({
+            id: row.id,
+            label: `${row.number} — ${row.title}`,
+          }));
+        } else if (tipo === "contrato") {
+          const { data } = await db
+            .from("contracts")
+            .select("id,number,object")
+            .eq("tenant_id", tenantId)
+            .order("created_at", { ascending: false })
+            .limit(200);
+          opcoes = (data ?? []).map((row) => ({
+            id: row.id,
+            label: `${row.number} — ${row.object}`,
+          }));
+        } else if (tipo === "fornecedor") {
+          const { data } = await db
+            .from("suppliers")
+            .select("id,legal_name,cnpj")
+            .eq("tenant_id", tenantId)
+            .order("legal_name")
+            .limit(200);
+          opcoes = (data ?? []).map((row) => ({
+            id: row.id,
+            label: `${row.legal_name} · ${row.cnpj}`,
+          }));
+        } else if (tipo === "documento") {
+          const { data } = await db
+            .from("generated_documents")
+            .select("id,title")
+            .eq("tenant_id", tenantId)
+            .order("created_at", { ascending: false })
+            .limit(200);
+          opcoes = (data ?? []).map((row) => ({ id: row.id, label: row.title }));
+        }
+        setOpcoesEntidades((atuais) => ({ ...atuais, [tipo]: opcoes }));
+      } catch {
+        setOpcoesEntidades((atuais) => ({ ...atuais, [tipo]: [] }));
+        toast.error("Não foi possível carregar os registros para vínculo.");
+      } finally {
+        setCarregandoEntidades(false);
+      }
+    },
+    [tenantId, opcoesEntidades],
+  );
+
+  useEffect(() => {
+    if (iniciarAberto && tipoEntidade !== "outro") {
+      void carregarEntidades(tipoEntidade);
+    }
+  }, [iniciarAberto, tipoEntidade, carregarEntidades]);
+
+  function abrirIniciar(template?: Template) {
+    const inicial = template ?? templatesAtivos[0];
+    setTemplateId(inicial?.id ?? "");
+    setTitulo("");
+    setEntityId("");
+    setEntityLabelLivre("");
+    setAssignedTo("");
+    setDueDate("");
+    setIniciarAberto(true);
+  }
+
+  async function iniciarFluxo() {
+    if (!templateSelecionado || salvando) return;
+    if (titulo.trim().length < 3) {
+      toast.error("Informe um título com pelo menos 3 caracteres.");
+      return;
+    }
+    const labelEntidade =
+      tipoEntidade === "outro"
+        ? entityLabelLivre.trim()
+        : (opcoesEntidades[tipoEntidade]?.find((opcao) => opcao.id === entityId)?.label ?? "");
+
+    setSalvando(true);
+    try {
+      const { error } = await db.rpc("start_workflow_instance", {
+        p_tenant_id: tenantId,
+        p_template_id: templateSelecionado.id,
+        p_title: titulo.trim(),
+        ...(entityId && tipoEntidade !== "outro" ? { p_entity_id: entityId } : {}),
+        ...(labelEntidade ? { p_entity_label: labelEntidade } : {}),
+        ...(assignedTo ? { p_assigned_to: assignedTo } : {}),
+        ...(dueDate ? { p_due_date: dueDate } : {}),
+      });
+      if (error) throw error;
+      toast.success("Fluxo iniciado.");
+      setIniciarAberto(false);
+      await onReload();
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : "Não foi possível iniciar o fluxo.");
+    } finally {
+      setSalvando(false);
+    }
+  }
+
+  async function confirmarAvanco() {
+    if (!avancar || avancando) return;
+    setAvancando(true);
+    try {
+      const { data, error } = await db.rpc("advance_workflow_instance", {
+        p_tenant_id: tenantId,
+        p_instance_id: avancar.id,
+        ...(notaAvanco.trim() ? { p_note: notaAvanco.trim() } : {}),
+        ...(proximoResponsavel ? { p_next_assignee: proximoResponsavel } : {}),
+      });
+      if (error) throw error;
+      const resultado = data as { status?: string } | null;
+      toast.success(
+        resultado?.status === "concluido" ? "Fluxo concluído." : "Etapa avançada com sucesso.",
+      );
+      setAvancar(null);
+      setNotaAvanco("");
+      setProximoResponsavel("");
+      await onReload();
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : "Não foi possível avançar a etapa.");
+    } finally {
+      setAvancando(false);
+    }
+  }
+
+  async function confirmarCancelamento() {
+    if (!cancelar || cancelando) return;
+    setCancelando(true);
+    try {
+      const { error } = await db.rpc("cancel_workflow_instance", {
+        p_tenant_id: tenantId,
+        p_instance_id: cancelar.id,
+        ...(notaCancelamento.trim() ? { p_note: notaCancelamento.trim() } : {}),
+      });
+      if (error) throw error;
+      toast.success("Fluxo cancelado.");
+      setCancelar(null);
+      setNotaCancelamento("");
+      await onReload();
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : "Não foi possível cancelar o fluxo.");
+    } finally {
+      setCancelando(false);
+    }
+  }
+
+  async function abrirHistorico(instance: Instance) {
+    setHistorico(instance);
+    setEventos([]);
+    setErroEventos(null);
+    setCarregandoEventos(true);
+    try {
+      const { data, error } = await db
+        .from("workflow_instance_events")
+        .select("*")
+        .eq("tenant_id", tenantId)
+        .eq("instance_id", instance.id)
+        .order("created_at", { ascending: true });
+      if (error) throw error;
+      setEventos(data ?? []);
+    } catch {
+      setErroEventos("Não foi possível carregar o histórico deste fluxo.");
+    } finally {
+      setCarregandoEventos(false);
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-busy="true">
+        {[1, 2, 3].map((i) => (
+          <Skeleton key={i} className="h-52 rounded-2xl" />
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-muted-foreground">
+          Acompanhe os fluxos em execução, a etapa atual e o histórico de movimentações.
+        </p>
+        {canCreate && (
+          <Button
+            size="sm"
+            onClick={() => abrirIniciar()}
+            disabled={templatesAtivos.length === 0}
+            title={
+              templatesAtivos.length === 0
+                ? "Crie e ative um modelo com etapas antes de iniciar um fluxo."
+                : undefined
+            }
+          >
+            <Play className="mr-1.5 size-3.5" aria-hidden="true" /> Iniciar fluxo
+          </Button>
+        )}
+      </div>
+
+      {instances.length === 0 ? (
+        <EmptyState
+          icon={GitBranch}
+          title="Nenhum fluxo em execução"
+          description="Inicie um fluxo a partir de um modelo ativo para acompanhar etapas, responsáveis e prazos."
+          {...(canCreate && templatesAtivos.length > 0
+            ? {
+                action: {
+                  label: "Iniciar fluxo",
+                  onClick: () => abrirIniciar(),
+                  icon: Play,
+                },
+              }
+            : {})}
+        />
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {instances.map((instance) => {
+            const passos = stepsByTemplate.get(instance.template_id) ?? [];
+            const total = Math.max(passos.length, 1);
+            const indice = Math.min(instance.current_step_order, total - 1);
+            const passoAtual = passos[indice]?.name ?? "Etapa";
+            const percentual = Math.round(((indice + 1) / total) * 100);
+            const emAndamento = instance.status === "em_andamento";
+            const atrasado =
+              emAndamento && Boolean(instance.due_date) && instance.due_date! < hojeISO();
+
+            return (
+              <Card
+                key={instance.id}
+                className="flex flex-col justify-between rounded-2xl border border-border/70 bg-card/90 shadow-2xs transition-all duration-200 hover:border-primary/40 hover:shadow-xs"
+              >
+                <CardHeader className="pb-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <CardTitle className="text-base font-semibold tracking-tight">
+                        {instance.title}
+                      </CardTitle>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {instance.template_name} · {rotuloTipoEntidade(instance.entity_type)}
+                      </p>
+                    </div>
+                    <Badge
+                      variant="outline"
+                      className={`shrink-0 rounded-full text-[11px] ${
+                        instance.status === "concluido"
+                          ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                          : instance.status === "cancelado"
+                            ? "border-border bg-muted text-muted-foreground"
+                            : "border-primary/30 bg-primary/10 text-primary"
+                      }`}
+                    >
+                      {ROTULO_STATUS[instance.status] ?? instance.status}
+                    </Badge>
+                  </div>
+                  {instance.entity_label && (
+                    <p className="mt-1.5 line-clamp-1 text-xs text-muted-foreground">
+                      Vinculado a: <span className="text-foreground">{instance.entity_label}</span>
+                    </p>
+                  )}
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="flex items-center gap-1.5 text-foreground">
+                        <Workflow className="size-3.5 text-primary" aria-hidden="true" />
+                        {passoAtual}
+                      </span>
+                      <span className="tabular-nums text-muted-foreground">
+                        {indice + 1}/{total}
+                      </span>
+                    </div>
+                    <Progress value={percentual} className="h-1.5" />
+                  </div>
+
+                  <div className="space-y-1 text-[11px] text-muted-foreground">
+                    <p>
+                      Responsável:{" "}
+                      <span className="text-foreground">{nomeMembro(instance.assigned_to)}</span>
+                    </p>
+                    <p className="flex items-center gap-1.5">
+                      <CalendarClock className="size-3.5" aria-hidden="true" />
+                      {instance.due_date
+                        ? `Prazo: ${formatarData(instance.due_date)}`
+                        : "Sem prazo"}
+                      {atrasado && (
+                        <Badge
+                          variant="outline"
+                          className="ml-1 border-destructive/30 bg-destructive/10 text-[10px] text-destructive"
+                        >
+                          Atrasado
+                        </Badge>
+                      )}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5 border-t border-border/60 pt-3">
+                    {canOperate && emAndamento && (
+                      <>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            setAvancar(instance);
+                            setNotaAvanco("");
+                            setProximoResponsavel(instance.assigned_to ?? "");
+                          }}
+                        >
+                          {indice + 1 >= total ? (
+                            <>
+                              <CheckCircle2 className="mr-1.5 size-3.5" aria-hidden="true" />
+                              Concluir
+                            </>
+                          ) : (
+                            <>
+                              <Send className="mr-1.5 size-3.5" aria-hidden="true" />
+                              Avançar
+                            </>
+                          )}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="text-destructive hover:text-destructive"
+                          onClick={() => {
+                            setCancelar(instance);
+                            setNotaCancelamento("");
+                          }}
+                        >
+                          <Ban className="mr-1.5 size-3.5" aria-hidden="true" />
+                          Cancelar
+                        </Button>
+                      </>
+                    )}
+                    <Button size="sm" variant="ghost" onClick={() => void abrirHistorico(instance)}>
+                      <History className="mr-1.5 size-3.5" aria-hidden="true" />
+                      Histórico
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+      )}
+
+      <Dialog open={iniciarAberto} onOpenChange={(aberto) => !salvando && setIniciarAberto(aberto)}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>Iniciar fluxo</DialogTitle>
+            <DialogDescription>
+              Escolha o modelo, identifique o registro e defina o responsável pela etapa atual.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="instancia-modelo">Modelo de fluxo</Label>
+              <Select
+                value={templateId}
+                onValueChange={(valor) => {
+                  setTemplateId(valor);
+                  setEntityId("");
+                }}
+              >
+                <SelectTrigger id="instancia-modelo">
+                  <SelectValue placeholder="Selecione um modelo ativo" />
+                </SelectTrigger>
+                <SelectContent>
+                  {templatesAtivos.map((template) => (
+                    <SelectItem key={template.id} value={template.id}>
+                      {template.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="instancia-titulo">Identificação do fluxo</Label>
+              <Input
+                id="instancia-titulo"
+                value={titulo}
+                maxLength={200}
+                onChange={(event) => setTitulo(event.target.value)}
+                placeholder="Ex.: Aquisição de material de escritório"
+              />
+            </div>
+
+            {templateSelecionado && tipoEntidade !== "outro" && (
+              <div className="space-y-1.5">
+                <Label htmlFor="instancia-entidade">
+                  {tipoEntidade === "processo"
+                    ? "Processo vinculado"
+                    : tipoEntidade === "contrato"
+                      ? "Contrato / Ata vinculado"
+                      : tipoEntidade === "fornecedor"
+                        ? "Fornecedor vinculado"
+                        : "Documento vinculado"}
+                </Label>
+                <Select value={entityId} onValueChange={setEntityId}>
+                  <SelectTrigger id="instancia-entidade">
+                    <SelectValue
+                      placeholder={
+                        carregandoEntidades ? "Carregando registros…" : "Opcional — sem vínculo"
+                      }
+                    />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(opcoesEntidades[tipoEntidade] ?? []).map((opcao) => (
+                      <SelectItem key={opcao.id} value={opcao.id}>
+                        {opcao.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-[11px] text-muted-foreground">
+                  Opcional. O vínculo ajuda a localizar o fluxo e a abrir o registro.
+                </p>
+              </div>
+            )}
+
+            {templateSelecionado && tipoEntidade === "outro" && (
+              <div className="space-y-1.5">
+                <Label htmlFor="instancia-entidade-livre">Referência (opcional)</Label>
+                <Input
+                  id="instancia-entidade-livre"
+                  value={entityLabelLivre}
+                  maxLength={200}
+                  onChange={(event) => setEntityLabelLivre(event.target.value)}
+                  placeholder="Ex.: Chamado nº 1234"
+                />
+              </div>
+            )}
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label>Responsável pela etapa</Label>
+                <AssigneeSelect
+                  label="Responsável pela etapa"
+                  members={members}
+                  value={assignedTo || null}
+                  onChange={(valor) => setAssignedTo(valor)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="instancia-prazo">Prazo (opcional)</Label>
+                <Input
+                  id="instancia-prazo"
+                  type="date"
+                  value={dueDate}
+                  onChange={(event) => setDueDate(event.target.value)}
+                />
+              </div>
+            </div>
+          </div>
+
+          <DialogFooter className="gap-2 sm:justify-end">
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => setIniciarAberto(false)}
+              disabled={salvando}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              onClick={() => void iniciarFluxo()}
+              disabled={salvando || !templateSelecionado}
+            >
+              {salvando && <Loader2 className="mr-1.5 size-4 animate-spin" aria-hidden="true" />}
+              Iniciar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(avancar)}
+        onOpenChange={(aberto) => !aberto && !avancando && setAvancar(null)}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {avancar ? `Movimentar: ${avancar.title}` : "Movimentar fluxo"}
+            </DialogTitle>
+            <DialogDescription>
+              Registre uma observação e, se necessário, defina o responsável pela próxima etapa.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="avanco-nota">Observação (opcional)</Label>
+              <Textarea
+                id="avanco-nota"
+                value={notaAvanco}
+                maxLength={2000}
+                rows={2}
+                onChange={(event) => setNotaAvanco(event.target.value)}
+                placeholder="Ex.: Documentação conferida e encaminhada ao setor responsável."
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Responsável pela próxima etapa</Label>
+              <AssigneeSelect
+                label="Responsável pela próxima etapa"
+                members={members}
+                value={proximoResponsavel || null}
+                onChange={(valor) => setProximoResponsavel(valor)}
+              />
+            </div>
+          </div>
+          <DialogFooter className="gap-2 sm:justify-end">
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => setAvancar(null)}
+              disabled={avancando}
+            >
+              Voltar
+            </Button>
+            <Button type="button" onClick={() => void confirmarAvanco()} disabled={avancando}>
+              {avancando && <Loader2 className="mr-1.5 size-4 animate-spin" aria-hidden="true" />}
+              Confirmar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(cancelar)}
+        onOpenChange={(aberto) => !aberto && !cancelando && setCancelar(null)}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Cancelar fluxo</DialogTitle>
+            <DialogDescription>
+              O fluxo “{cancelar?.title}” será encerrado como cancelado. O histórico é preservado.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1.5">
+            <Label htmlFor="cancelamento-nota">Motivo (opcional)</Label>
+            <Textarea
+              id="cancelamento-nota"
+              value={notaCancelamento}
+              maxLength={2000}
+              rows={2}
+              onChange={(event) => setNotaCancelamento(event.target.value)}
+            />
+          </div>
+          <DialogFooter className="gap-2 sm:justify-end">
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => setCancelar(null)}
+              disabled={cancelando}
+            >
+              Voltar
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={() => void confirmarCancelamento()}
+              disabled={cancelando}
+            >
+              {cancelando && <Loader2 className="mr-1.5 size-4 animate-spin" aria-hidden="true" />}
+              Cancelar fluxo
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(historico)} onOpenChange={(aberto) => !aberto && setHistorico(null)}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Histórico do fluxo</DialogTitle>
+            <DialogDescription>{historico?.title}</DialogDescription>
+          </DialogHeader>
+          {carregandoEventos ? (
+            <div className="space-y-2">
+              {[1, 2, 3].map((i) => (
+                <Skeleton key={i} className="h-12 w-full rounded-lg" />
+              ))}
+            </div>
+          ) : erroEventos ? (
+            <p className="text-sm text-destructive">{erroEventos}</p>
+          ) : eventos.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Nenhum evento registrado.</p>
+          ) : (
+            <ol className="space-y-2">
+              {eventos.map((evento) => (
+                <li
+                  key={evento.id}
+                  className="rounded-lg border border-border/70 bg-muted/20 p-3 text-xs"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium text-foreground">
+                      {ROTULO_EVENTO[evento.event_type] ?? evento.event_type}
+                    </span>
+                    <span className="text-muted-foreground">
+                      {new Date(evento.created_at).toLocaleString("pt-BR")}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-muted-foreground">
+                    {nomeMembro(evento.actor_id)}
+                    {evento.from_step_order !== null && evento.to_step_order !== null
+                      ? ` · etapa ${evento.from_step_order + 1} → ${evento.to_step_order + 1}`
+                      : ""}
+                  </p>
+                  {evento.note && <p className="mt-1 text-foreground">{evento.note}</p>}
+                </li>
+              ))}
+            </ol>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <p className="flex items-center gap-2 px-1 text-[11px] text-muted-foreground">
+        <Plus className="size-3.5" aria-hidden="true" />
+        Fluxos concluídos e cancelados permanecem no histórico para auditoria.
+      </p>
+    </div>
+  );
+}

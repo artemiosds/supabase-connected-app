@@ -4244,6 +4244,142 @@ export type Database = {
         }
         Relationships: []
       }
+      workflow_instance_events: {
+        Row: {
+          actor_id: string | null
+          created_at: string
+          event_type: string
+          from_step_order: number | null
+          id: string
+          instance_id: string
+          note: string | null
+          tenant_id: string
+          to_step_order: number | null
+        }
+        Insert: {
+          actor_id?: string | null
+          created_at?: string
+          event_type: string
+          from_step_order?: number | null
+          id?: string
+          instance_id: string
+          note?: string | null
+          tenant_id: string
+          to_step_order?: number | null
+        }
+        Update: {
+          actor_id?: string | null
+          created_at?: string
+          event_type?: string
+          from_step_order?: number | null
+          id?: string
+          instance_id?: string
+          note?: string | null
+          tenant_id?: string
+          to_step_order?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fk_workflow_instance_events_instance"
+            columns: ["tenant_id", "instance_id"]
+            isOneToOne: false
+            referencedRelation: "workflow_instances"
+            referencedColumns: ["tenant_id", "id"]
+          },
+          {
+            foreignKeyName: "workflow_instance_events_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      workflow_instances: {
+        Row: {
+          assigned_to: string | null
+          cancelled_at: string | null
+          completed_at: string | null
+          created_at: string
+          current_step_order: number
+          due_date: string | null
+          entity_id: string | null
+          entity_label: string | null
+          entity_type: string
+          id: string
+          started_at: string
+          started_by: string
+          status: string
+          template_id: string
+          template_name: string
+          tenant_id: string
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          assigned_to?: string | null
+          cancelled_at?: string | null
+          completed_at?: string | null
+          created_at?: string
+          current_step_order?: number
+          due_date?: string | null
+          entity_id?: string | null
+          entity_label?: string | null
+          entity_type?: string
+          id?: string
+          started_at?: string
+          started_by: string
+          status?: string
+          template_id: string
+          template_name: string
+          tenant_id: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          assigned_to?: string | null
+          cancelled_at?: string | null
+          completed_at?: string | null
+          created_at?: string
+          current_step_order?: number
+          due_date?: string | null
+          entity_id?: string | null
+          entity_label?: string | null
+          entity_type?: string
+          id?: string
+          started_at?: string
+          started_by?: string
+          status?: string
+          template_id?: string
+          template_name?: string
+          tenant_id?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fk_workflow_instances_template"
+            columns: ["tenant_id", "template_id"]
+            isOneToOne: false
+            referencedRelation: "workflow_templates"
+            referencedColumns: ["tenant_id", "id"]
+          },
+          {
+            foreignKeyName: "workflow_instances_assigned_to_fkey"
+            columns: ["assigned_to"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workflow_instances_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       workflow_template_steps: {
         Row: {
           created_at: string
@@ -4345,6 +4481,15 @@ export type Database = {
         Args: { p_role_id: string; p_tenant_id: string; p_user_id: string }
         Returns: string
       }
+      advance_workflow_instance: {
+        Args: {
+          p_instance_id: string
+          p_next_assignee?: string
+          p_note?: string
+          p_tenant_id: string
+        }
+        Returns: Json
+      }
       annual_demand_capabilities: {
         Args: { p_tenant_id: string }
         Returns: {
@@ -4393,6 +4538,10 @@ export type Database = {
       }
       cancel_procurement_quote_request: {
         Args: { p_request_id: string; p_tenant_id: string }
+        Returns: undefined
+      }
+      cancel_workflow_instance: {
+        Args: { p_instance_id: string; p_note?: string; p_tenant_id: string }
         Returns: undefined
       }
       claim_expiry_notification_delivery: {
@@ -5232,6 +5381,18 @@ export type Database = {
           p_scope_description: string
           p_supplier_id: string
           p_tenant_id: string
+        }
+        Returns: string
+      }
+      start_workflow_instance: {
+        Args: {
+          p_assigned_to?: string
+          p_due_date?: string
+          p_entity_id?: string
+          p_entity_label?: string
+          p_template_id: string
+          p_tenant_id: string
+          p_title: string
         }
         Returns: string
       }
