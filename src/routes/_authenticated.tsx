@@ -15,6 +15,7 @@ import {
   Truck,
   ScrollText,
   Workflow,
+  ListTree,
   LockKeyhole,
   Clock3,
   BarChart3,
@@ -86,6 +87,12 @@ const itensMenu: {
     icone: Workflow,
     grupo: "operacao",
     module: "processos",
+  },
+  {
+    para: "/fluxos",
+    rotulo: "Fluxos personalizados",
+    icone: ListTree,
+    grupo: "operacao",
   },
   {
     para: "/contratos",
