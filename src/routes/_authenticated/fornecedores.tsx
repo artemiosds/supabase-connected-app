@@ -79,6 +79,10 @@ export const Route = createFileRoute("/_authenticated/fornecedores")({
     ],
   }),
   component: Fornecedores,
+  validateSearch: (search: Record<string, unknown>) =>
+    typeof search["fornecedor"] === "string" && search["fornecedor"].length > 0
+      ? { fornecedor: search["fornecedor"] }
+      : {},
 });
 
 type Fornecedor = Tables<"suppliers">;
@@ -154,6 +158,8 @@ const CATEGORIAS: { value: Categoria; label: string }[] = [
 ];
 
 function Fornecedores() {
+  const { fornecedor: fornecedorParam } = Route.useSearch();
+  const fornecedorParamRef = useRef<string | null>(null);
   const { selecionado, bancoPendente } = useTenant();
   const { session } = useAuth();
   const [fornecedores, setFornecedores] = useState<Fornecedor[]>([]);
@@ -345,6 +351,17 @@ function Fornecedores() {
   useEffect(() => {
     void carregar();
   }, [carregar]);
+
+  useEffect(() => {
+    if (!fornecedorParam || fornecedorParamRef.current === fornecedorParam) return;
+    const encontrado = fornecedores.find(
+      (fornecedor) => fornecedor.id === fornecedorParam && fornecedor.tenant_id === selecionado?.id,
+    );
+    if (encontrado) {
+      fornecedorParamRef.current = fornecedorParam;
+      setProfileId(encontrado.id);
+    }
+  }, [fornecedorParam, fornecedores, selecionado?.id]);
 
   const lista = useMemo(() => {
     const termo = busca.trim().toLocaleLowerCase("pt-BR");

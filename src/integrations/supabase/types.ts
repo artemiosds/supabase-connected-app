@@ -4295,6 +4295,55 @@ export type Database = {
           },
         ]
       }
+      workflow_instance_item_checks: {
+        Row: {
+          checked_at: string
+          checked_by: string | null
+          id: string
+          instance_id: string
+          item_id: string
+          tenant_id: string
+        }
+        Insert: {
+          checked_at?: string
+          checked_by?: string | null
+          id?: string
+          instance_id: string
+          item_id: string
+          tenant_id: string
+        }
+        Update: {
+          checked_at?: string
+          checked_by?: string | null
+          id?: string
+          instance_id?: string
+          item_id?: string
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fk_workflow_instance_item_checks_instance"
+            columns: ["tenant_id", "instance_id"]
+            isOneToOne: false
+            referencedRelation: "workflow_instances"
+            referencedColumns: ["tenant_id", "id"]
+          },
+          {
+            foreignKeyName: "fk_workflow_instance_item_checks_item"
+            columns: ["tenant_id", "item_id"]
+            isOneToOne: false
+            referencedRelation: "workflow_template_step_items"
+            referencedColumns: ["tenant_id", "id"]
+          },
+          {
+            foreignKeyName: "workflow_instance_item_checks_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       workflow_instances: {
         Row: {
           assigned_to: string | null
@@ -4373,6 +4422,54 @@ export type Database = {
           },
           {
             foreignKeyName: "workflow_instances_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      workflow_template_step_items: {
+        Row: {
+          created_at: string
+          id: string
+          is_required: boolean
+          name: string
+          sort_order: number
+          step_id: string
+          tenant_id: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          is_required?: boolean
+          name: string
+          sort_order: number
+          step_id: string
+          tenant_id: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          is_required?: boolean
+          name?: string
+          sort_order?: number
+          step_id?: string
+          tenant_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fk_workflow_template_step_items_step"
+            columns: ["tenant_id", "step_id"]
+            isOneToOne: false
+            referencedRelation: "workflow_template_steps"
+            referencedColumns: ["tenant_id", "id"]
+          },
+          {
+            foreignKeyName: "workflow_template_step_items_tenant_id_fkey"
             columns: ["tenant_id"]
             isOneToOne: false
             referencedRelation: "tenants"
@@ -5364,6 +5461,15 @@ export type Database = {
       }
       set_tenant_member_role: {
         Args: { p_membership_id: string; p_role_id: string }
+        Returns: undefined
+      }
+      set_workflow_instance_item_checked: {
+        Args: {
+          p_checked: boolean
+          p_instance_id: string
+          p_item_id: string
+          p_tenant_id: string
+        }
         Returns: undefined
       }
       start_platform_support_session: {

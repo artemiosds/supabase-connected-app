@@ -74,7 +74,17 @@ type StepDraft = {
   key: number;
   name: string;
   description: string;
+  checklist: string;
 };
+
+function parseChecklist(texto: string): string[] {
+  return texto
+    .split("\n")
+    .map((linha) => linha.trim())
+    .filter((linha) => linha.length > 0)
+    .slice(0, 30)
+    .map((linha) => linha.slice(0, 200));
+}
 
 function FluxosPage() {
   const { selecionado, loading: carregandoTenant } = useTenant();
@@ -84,7 +94,9 @@ function FluxosPage() {
   const [erro, setErro] = useState<string | null>(null);
   const [templates, setTemplates] = useState<Template[]>([]);
   const [stepRows, setStepRows] = useState<TemplateStep[]>([]);
+  const [stepItemRows, setStepItemRows] = useState<Tables<"workflow_template_step_items">[]>([]);
   const [instancias, setInstancias] = useState<Tables<"workflow_instances">[]>([]);
+  const [checks, setChecks] = useState<Tables<"workflow_instance_item_checks">[]>([]);
   const [podeGerenciar, setPodeGerenciar] = useState(false);
   const [podeCriar, setPodeCriar] = useState(false);
   const [podeOperar, setPodeOperar] = useState(false);
@@ -104,7 +116,7 @@ function FluxosPage() {
 
   const criarEtapaVazia = useCallback((): StepDraft => {
     const key = proximaChaveRef.current++;
-    return { key, name: "", description: "" };
+    return { key, name: "", description: "", checklist: "" };
   }, []);
 
   const carregar = useCallback(async () => {
@@ -112,7 +124,9 @@ function FluxosPage() {
     if (!selecionado?.id) {
       setTemplates([]);
       setStepRows([]);
+      setStepItemRows([]);
       setInstancias([]);
+      setChecks([]);
       setPodeGerenciar(false);
       setPodeCriar(false);
       setPodeOperar(false);
@@ -124,33 +138,44 @@ function FluxosPage() {
     setLoading(true);
     setErro(null);
     try {
-      const [templatesRes, stepsRes, instancesRes, capsRes] = await Promise.all([
-        db
-          .from("workflow_templates")
-          .select("*")
-          .eq("tenant_id", selecionado.id)
-          .order("name", { ascending: true }),
-        db
-          .from("workflow_template_steps")
-          .select("*")
-          .eq("tenant_id", selecionado.id)
-          .order("sort_order", { ascending: true }),
-        db
-          .from("workflow_instances")
-          .select("*")
-          .eq("tenant_id", selecionado.id)
-          .order("updated_at", { ascending: false }),
-        db.rpc("get_document_capabilities", { p_tenant_id: selecionado.id }),
-      ]);
+      const [templatesRes, stepsRes, stepItemsRes, instancesRes, checksRes, capsRes] =
+        await Promise.all([
+          db
+            .from("workflow_templates")
+            .select("*")
+            .eq("tenant_id", selecionado.id)
+            .order("name", { ascending: true }),
+          db
+            .from("workflow_template_steps")
+            .select("*")
+            .eq("tenant_id", selecionado.id)
+            .order("sort_order", { ascending: true }),
+          db
+            .from("workflow_template_step_items")
+            .select("*")
+            .eq("tenant_id", selecionado.id)
+            .order("sort_order", { ascending: true }),
+          db
+            .from("workflow_instances")
+            .select("*")
+            .eq("tenant_id", selecionado.id)
+            .order("updated_at", { ascending: false }),
+          db.from("workflow_instance_item_checks").select("*").eq("tenant_id", selecionado.id),
+          db.rpc("get_document_capabilities", { p_tenant_id: selecionado.id }),
+        ]);
 
       if (req !== requisicaoRef.current) return;
       if (templatesRes.error) throw templatesRes.error;
       if (stepsRes.error) throw stepsRes.error;
+      if (stepItemsRes.error) throw stepItemsRes.error;
       if (instancesRes.error) throw instancesRes.error;
+      if (checksRes.error) throw checksRes.error;
 
       setTemplates(templatesRes.data ?? []);
       setStepRows(stepsRes.data ?? []);
+      setStepItemRows(stepItemsRes.data ?? []);
       setInstancias(instancesRes.data ?? []);
+      setChecks(checksRes.data ?? []);
       setPodeGerenciar(Boolean(capsRes.data?.[0]?.can_manage_templates));
       setPodeCriar(Boolean(capsRes.data?.[0]?.can_create));
       setPodeOperar(Boolean(capsRes.data?.[0]?.can_update));
@@ -185,6 +210,19 @@ function FluxosPage() {
     return mapa;
   }, [stepRows]);
 
+  const itensPorEtapa = useMemo(() => {
+    const mapa = new Map<string, Tables<"workflow_template_step_items">[]>();
+    for (const item of stepItemRows) {
+      const lista = mapa.get(item.step_id) ?? [];
+      lista.push(item);
+      mapa.set(item.step_id, lista);
+    }
+    for (const lista of mapa.values()) {
+      lista.sort((a, b) => a.sort_order - b.sort_order);
+    }
+    return mapa;
+  }, [stepItemRows]);
+
   const temModelos = templates.length > 0;
   const dadosAtuais = Boolean(selecionado?.id) && tenantCarregadoId === selecionado?.id;
 
@@ -209,6 +247,7 @@ function FluxosPage() {
             key: proximaChaveRef.current++,
             name: etapa.name,
             description: etapa.description ?? "",
+            checklist: (itensPorEtapa.get(etapa.id) ?? []).map((item) => item.name).join("\n"),
           }))
         : [criarEtapaVazia()],
     );
@@ -226,10 +265,22 @@ function FluxosPage() {
     const etapasNormalizadas = normalizarEtapasFluxo(etapas);
 
     if (editando && instancias.some((instancia) => instancia.template_id === editando.id)) {
-      const chave = (etapa: { name: string; description?: string | null; sort_order: number }) =>
-        `${etapa.name}::${etapa.description ?? ""}::${etapa.sort_order}`;
-      const atuais = (etapasPorTemplate.get(editando.id) ?? []).map(chave).join("|");
-      const novas = etapasNormalizadas.map(chave).join("|");
+      const atuais = (etapasPorTemplate.get(editando.id) ?? [])
+        .map(
+          (etapa) =>
+            `${etapa.name}::${etapa.description ?? ""}::${(itensPorEtapa.get(etapa.id) ?? [])
+              .map((item) => item.name)
+              .join("|")}`,
+        )
+        .join("##");
+      const novas = etapasNormalizadas
+        .map(
+          (etapa, indice) =>
+            `${etapa.name}::${etapa.description ?? ""}::${parseChecklist(
+              etapas[indice]?.checklist ?? "",
+            ).join("|")}`,
+        )
+        .join("##");
       if (atuais !== novas) {
         toast.error(
           "Este fluxo já possui acompanhamentos. Para alterar as etapas, crie um novo modelo.",
@@ -237,6 +288,10 @@ function FluxosPage() {
         return;
       }
     }
+
+    const checklistsPorOrdem = etapas
+      .filter((etapa) => etapa.name.trim().length > 0)
+      .map((etapa) => parseChecklist(etapa.checklist));
 
     setSalvando(true);
     try {
@@ -259,16 +314,34 @@ function FluxosPage() {
           .eq("template_id", editando.id);
         if (deleteError) throw deleteError;
 
-        const { error: insertError } = await db.from("workflow_template_steps").insert(
-          etapasNormalizadas.map((etapa) => ({
-            tenant_id: selecionado.id,
-            template_id: editando.id,
-            name: etapa.name,
-            description: etapa.description,
-            sort_order: etapa.sort_order,
+        const { data: passosCriados, error: insertError } = await db
+          .from("workflow_template_steps")
+          .insert(
+            etapasNormalizadas.map((etapa) => ({
+              tenant_id: selecionado.id,
+              template_id: editando.id,
+              name: etapa.name,
+              description: etapa.description,
+              sort_order: etapa.sort_order,
+            })),
+          )
+          .select("id,sort_order");
+        if (insertError) throw insertError;
+
+        const itensCriados = (passosCriados ?? []).flatMap((passo) =>
+          (checklistsPorOrdem[passo.sort_order] ?? []).map((nome, indice) => ({
+            tenant_id: selecionado.id!,
+            step_id: passo.id,
+            name: nome,
+            sort_order: indice,
           })),
         );
-        if (insertError) throw insertError;
+        if (itensCriados.length > 0) {
+          const { error: itemsError } = await db
+            .from("workflow_template_step_items")
+            .insert(itensCriados);
+          if (itemsError) throw itemsError;
+        }
 
         toast.success("Fluxo atualizado.");
       } else {
@@ -285,16 +358,34 @@ function FluxosPage() {
           .single();
         if (insertError) throw insertError;
 
-        const { error: stepsError } = await db.from("workflow_template_steps").insert(
-          etapasNormalizadas.map((etapa) => ({
+        const { data: passosCriados, error: stepsError } = await db
+          .from("workflow_template_steps")
+          .insert(
+            etapasNormalizadas.map((etapa) => ({
+              tenant_id: selecionado.id!,
+              template_id: data.id,
+              name: etapa.name,
+              description: etapa.description,
+              sort_order: etapa.sort_order,
+            })),
+          )
+          .select("id,sort_order");
+        if (stepsError) throw stepsError;
+
+        const itensCriados = (passosCriados ?? []).flatMap((passo) =>
+          (checklistsPorOrdem[passo.sort_order] ?? []).map((nome, indice) => ({
             tenant_id: selecionado.id!,
-            template_id: data.id,
-            name: etapa.name,
-            description: etapa.description,
-            sort_order: etapa.sort_order,
+            step_id: passo.id,
+            name: nome,
+            sort_order: indice,
           })),
         );
-        if (stepsError) throw stepsError;
+        if (itensCriados.length > 0) {
+          const { error: itemsError } = await db
+            .from("workflow_template_step_items")
+            .insert(itensCriados);
+          if (itemsError) throw itemsError;
+        }
 
         toast.success("Fluxo criado.");
       }
@@ -560,7 +651,9 @@ function FluxosPage() {
               tenantId={selecionado.id}
               templates={templates}
               stepsByTemplate={etapasPorTemplate}
+              itemsByStep={itensPorEtapa}
               instances={instancias}
+              checks={checks}
               loading={false}
               canCreate={podeCriar}
               canOperate={podeOperar}
@@ -677,6 +770,22 @@ function FluxosPage() {
                                 atuais.map((item) =>
                                   item.key === etapa.key
                                     ? { ...item, description: event.target.value }
+                                    : item,
+                                ),
+                              )
+                            }
+                          />
+                          <Textarea
+                            value={etapa.checklist}
+                            rows={2}
+                            maxLength={6000}
+                            aria-label={`Checklist da etapa ${indice + 1}`}
+                            placeholder="Checklist da etapa (um item por linha)"
+                            onChange={(event) =>
+                              setEtapas((atuais) =>
+                                atuais.map((item) =>
+                                  item.key === etapa.key
+                                    ? { ...item, checklist: event.target.value }
                                     : item,
                                 ),
                               )

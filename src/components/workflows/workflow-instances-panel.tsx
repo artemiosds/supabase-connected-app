@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link } from "@tanstack/react-router";
 import {
   Ban,
   CalendarClock,
   CheckCircle2,
+  ClipboardCheck,
+  ExternalLink,
   GitBranch,
   History,
   Loader2,
@@ -48,14 +51,18 @@ import type { Tables } from "@/integrations/supabase/types";
 
 type Template = Tables<"workflow_templates">;
 type TemplateStep = Tables<"workflow_template_steps">;
+type TemplateStepItem = Tables<"workflow_template_step_items">;
 type Instance = Tables<"workflow_instances">;
+type ItemCheck = Tables<"workflow_instance_item_checks">;
 type EventRow = Tables<"workflow_instance_events">;
 
 interface Props {
   tenantId: string;
   templates: Template[];
   stepsByTemplate: Map<string, TemplateStep[]>;
+  itemsByStep: Map<string, TemplateStepItem[]>;
   instances: Instance[];
+  checks: ItemCheck[];
   loading: boolean;
   canCreate: boolean;
   canOperate: boolean;
@@ -82,11 +89,29 @@ function hojeISO(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
+function rotaVinculo(instance: Instance): { to: string; search?: Record<string, string> } | null {
+  if (!instance.entity_id) return null;
+  switch (normalizarTipoEntidade(instance.entity_type)) {
+    case "processo":
+      return { to: "/processos", search: { processo: instance.entity_id } };
+    case "fornecedor":
+      return { to: "/fornecedores", search: { fornecedor: instance.entity_id } };
+    case "documento":
+      return { to: "/documentos", search: { documento: instance.entity_id } };
+    case "contrato":
+      return { to: "/contratos" };
+    default:
+      return null;
+  }
+}
+
 export function WorkflowInstancesPanel({
   tenantId,
   templates,
   stepsByTemplate,
+  itemsByStep,
   instances,
+  checks,
   loading,
   canCreate,
   canOperate,
@@ -120,6 +145,19 @@ export function WorkflowInstancesPanel({
   const [eventos, setEventos] = useState<EventRow[]>([]);
   const [carregandoEventos, setCarregandoEventos] = useState(false);
   const [erroEventos, setErroEventos] = useState<string | null>(null);
+
+  const [checklistInstancia, setChecklistInstancia] = useState<Instance | null>(null);
+  const [alternandoItemId, setAlternandoItemId] = useState<string | null>(null);
+
+  const checksPorInstancia = useMemo(() => {
+    const mapa = new Map<string, Set<string>>();
+    for (const check of checks) {
+      const conjunto = mapa.get(check.instance_id) ?? new Set<string>();
+      conjunto.add(check.item_id);
+      mapa.set(check.instance_id, conjunto);
+    }
+    return mapa;
+  }, [checks]);
 
   const templatesAtivos = useMemo(
     () =>
@@ -317,6 +355,27 @@ export function WorkflowInstancesPanel({
     }
   }
 
+  async function alternarItem(instance: Instance, itemId: string, checked: boolean) {
+    if (alternandoItemId) return;
+    setAlternandoItemId(itemId);
+    try {
+      const { error } = await db.rpc("set_workflow_instance_item_checked", {
+        p_tenant_id: tenantId,
+        p_instance_id: instance.id,
+        p_item_id: itemId,
+        p_checked: checked,
+      });
+      if (error) throw error;
+      await onReload();
+    } catch (cause) {
+      toast.error(
+        cause instanceof Error ? cause.message : "Não foi possível atualizar o checklist.",
+      );
+    } finally {
+      setAlternandoItemId(null);
+    }
+  }
+
   if (loading) {
     return (
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-busy="true">
@@ -375,6 +434,14 @@ export function WorkflowInstancesPanel({
             const emAndamento = instance.status === "em_andamento";
             const atrasado =
               emAndamento && Boolean(instance.due_date) && instance.due_date! < hojeISO();
+            const passo = passos[indice];
+            const itensChecklist = passo ? (itemsByStep.get(passo.id) ?? []) : [];
+            const marcados = checksPorInstancia.get(instance.id) ?? new Set<string>();
+            const itensMarcados = itensChecklist.filter((item) => marcados.has(item.id)).length;
+            const pendentes = itensChecklist.filter(
+              (item) => item.is_required && !marcados.has(item.id),
+            ).length;
+            const rota = rotaVinculo(instance);
 
             return (
               <Card
@@ -451,6 +518,12 @@ export function WorkflowInstancesPanel({
                         <Button
                           size="sm"
                           variant="outline"
+                          disabled={pendentes > 0}
+                          title={
+                            pendentes > 0
+                              ? "Conclua o checklist da etapa antes de avançar."
+                              : undefined
+                          }
                           onClick={() => {
                             setAvancar(instance);
                             setNotaAvanco("");
@@ -483,10 +556,29 @@ export function WorkflowInstancesPanel({
                         </Button>
                       </>
                     )}
+                    {itensChecklist.length > 0 && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className={pendentes > 0 ? "text-amber-600 dark:text-amber-400" : undefined}
+                        onClick={() => setChecklistInstancia(instance)}
+                      >
+                        <ClipboardCheck className="mr-1.5 size-3.5" aria-hidden="true" />
+                        Checklist {itensMarcados}/{itensChecklist.length}
+                      </Button>
+                    )}
                     <Button size="sm" variant="ghost" onClick={() => void abrirHistorico(instance)}>
                       <History className="mr-1.5 size-3.5" aria-hidden="true" />
                       Histórico
                     </Button>
+                    {rota && (
+                      <Button size="sm" variant="ghost" asChild>
+                        <Link to={rota.to as never} search={(rota.search ?? {}) as never}>
+                          <ExternalLink className="mr-1.5 size-3.5" aria-hidden="true" />
+                          Abrir registro
+                        </Link>
+                      </Button>
+                    )}
                   </div>
                 </CardContent>
               </Card>
@@ -764,6 +856,80 @@ export function WorkflowInstancesPanel({
               ))}
             </ol>
           )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(checklistInstancia)}
+        onOpenChange={(aberto) => !aberto && !alternandoItemId && setChecklistInstancia(null)}
+      >
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Checklist da etapa</DialogTitle>
+            <DialogDescription>
+              {checklistInstancia?.title} · conclua os itens obrigatórios para avançar.
+            </DialogDescription>
+          </DialogHeader>
+          {(() => {
+            if (!checklistInstancia) return null;
+            const passos = stepsByTemplate.get(checklistInstancia.template_id) ?? [];
+            const total = Math.max(passos.length, 1);
+            const indice = Math.min(checklistInstancia.current_step_order, total - 1);
+            const passo = passos[indice];
+            const itens = passo ? (itemsByStep.get(passo.id) ?? []) : [];
+            const marcados = checksPorInstancia.get(checklistInstancia.id) ?? new Set<string>();
+            const editavel =
+              canOperate && checklistInstancia.status === "em_andamento" && Boolean(passo);
+
+            if (!passo || itens.length === 0) {
+              return (
+                <p className="text-sm text-muted-foreground">
+                  Esta etapa não possui itens de checklist.
+                </p>
+              );
+            }
+
+            return (
+              <ul className="space-y-2">
+                {itens.map((item) => {
+                  const marcado = marcados.has(item.id);
+                  const alternando = alternandoItemId === item.id;
+                  return (
+                    <li
+                      key={item.id}
+                      className="flex items-start gap-2 rounded-lg border border-border/70 bg-muted/20 p-3"
+                    >
+                      <input
+                        type="checkbox"
+                        id={`checklist-${item.id}`}
+                        className="mt-0.5 size-4 accent-primary"
+                        checked={marcado}
+                        disabled={!editavel || alternando}
+                        onChange={(event) =>
+                          void alternarItem(checklistInstancia, item.id, event.target.checked)
+                        }
+                      />
+                      <label
+                        htmlFor={`checklist-${item.id}`}
+                        className="flex-1 cursor-pointer text-sm text-foreground"
+                      >
+                        {item.name}
+                        {item.is_required && (
+                          <span className="ml-1 text-[10px] text-destructive">obrigatório</span>
+                        )}
+                      </label>
+                      {alternando && (
+                        <Loader2
+                          className="size-3.5 animate-spin text-muted-foreground"
+                          aria-hidden="true"
+                        />
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            );
+          })()}
         </DialogContent>
       </Dialog>
 

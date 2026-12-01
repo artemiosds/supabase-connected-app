@@ -23,6 +23,7 @@ import {
   dataLimiteAvisosISO,
   type AvisoVencimento,
 } from "@/lib/expiry-alerts";
+import { formatarData } from "@/lib/contratacao";
 import {
   resumirContratosComSaldoCritico,
   type ContratoComSaldoCritico,
@@ -102,6 +103,50 @@ export function SinoAlertas() {
   );
   const [reposicaoAlvo, setReposicaoAlvo] = useState<ContratoComSaldoCritico | null>(null);
   const [refresh, setRefresh] = useState(0);
+  const [fluxosPrazo, setFluxosPrazo] = useState<
+    { id: string; title: string; due_date: string; template_name: string }[]
+  >([]);
+
+  useEffect(() => {
+    const tenantId = selecionado?.id ?? "";
+    const userId = session?.user.id ?? "";
+    if (!tenantId || !userId) {
+      setFluxosPrazo([]);
+      return;
+    }
+    let ativo = true;
+    const limite = new Date();
+    limite.setDate(limite.getDate() + 7);
+    const limiteISO = limite.toISOString().slice(0, 10);
+
+    void db
+      .from("workflow_instances")
+      .select("id,title,due_date,template_name")
+      .eq("tenant_id", tenantId)
+      .eq("status", "em_andamento")
+      .eq("assigned_to", userId)
+      .not("due_date", "is", null)
+      .lte("due_date", limiteISO)
+      .order("due_date")
+      .limit(5)
+      .then(({ data, error }) => {
+        if (!ativo) return;
+        setFluxosPrazo(
+          error
+            ? []
+            : (data ?? []).map((row) => ({
+                id: row.id,
+                title: row.title,
+                due_date: row.due_date ?? "",
+                template_name: row.template_name,
+              })),
+        );
+      });
+
+    return () => {
+      ativo = false;
+    };
+  }, [selecionado?.id, session?.user.id]);
 
   useEffect(() => {
     const atualize = () => setRefresh((value) => value + 1);
@@ -369,7 +414,8 @@ export function SinoAlertas() {
     setPopoverAberto(false);
   }
 
-  const totalAlertas = avisos.length + alertasSaldo.length + cotacoesRecebidas.length;
+  const totalAlertas =
+    avisos.length + alertasSaldo.length + cotacoesRecebidas.length + fluxosPrazo.length;
   const ariaLabel = carregando
     ? "Carregando alertas de vencimento"
     : falhaParcial
@@ -430,6 +476,35 @@ export function SinoAlertas() {
                   <p role="status" className="mb-2 text-xs text-destructive">
                     Alguns alertas não puderam ser carregados. Verifique a conexão ou as permissões.
                   </p>
+                )}
+                {fluxosPrazo.length > 0 && (
+                  <div className="mb-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-amber-600 dark:text-amber-400">
+                      Fluxos com prazo próximo
+                    </p>
+                    <ul className="mt-2 space-y-1.5">
+                      {fluxosPrazo.map((fluxo) => (
+                        <li
+                          key={fluxo.id}
+                          className="flex items-center justify-between gap-2 text-xs"
+                        >
+                          <span className="min-w-0 truncate text-foreground">
+                            {fluxo.title}
+                            <span className="ml-1 text-muted-foreground">
+                              · {fluxo.template_name}
+                            </span>
+                          </span>
+                          <Link
+                            to="/fluxos"
+                            onClick={() => setPopoverAberto(false)}
+                            className="shrink-0 font-medium text-amber-700 hover:underline dark:text-amber-300"
+                          >
+                            {formatarData(fluxo.due_date)}
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 )}
                 {totalAlertas === 0 ? (
                   <div className="flex flex-col items-center rounded-xl border border-dashed bg-muted/20 px-4 py-7 text-center">

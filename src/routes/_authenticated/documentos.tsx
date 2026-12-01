@@ -112,6 +112,10 @@ export const Route = createFileRoute("/_authenticated/documentos")({
     meta: [{ title: "Documentos e vencimentos — Gestão de Fornecedores da Saúde" }],
   }),
   component: Documentos,
+  validateSearch: (search: Record<string, unknown>) =>
+    typeof search["documento"] === "string" && search["documento"].length > 0
+      ? { documento: search["documento"] }
+      : {},
 });
 
 type Fornecedor = Pick<Tables<"suppliers">, "id" | "legal_name" | "trade_name" | "cnpj" | "city">;
@@ -274,6 +278,8 @@ function situacaoVencimento(data: string | null): {
 
 function Documentos() {
   const { selecionado } = useTenant();
+  const { documento: documentoParam } = Route.useSearch();
+  const documentoParamRef = useRef<string | null>(null);
   const tenantIdRef = useRef<string | null>(selecionado?.id ?? null);
   tenantIdRef.current = selecionado?.id ?? null;
   const tenantAnteriorRef = useRef<string | null>(selecionado?.id ?? null);
@@ -678,6 +684,15 @@ function Documentos() {
       requisicaoRef.current += 1;
     };
   }, [carregar]);
+
+  useEffect(() => {
+    if (!documentoParam || documentoParamRef.current === documentoParam) return;
+    const encontrado = gerados.find((documento) => documento.id === documentoParam);
+    if (encontrado) {
+      documentoParamRef.current = documentoParam;
+      setDocumentoVisualizando(encontrado);
+    }
+  }, [documentoParam, gerados]);
 
   useEffect(() => {
     if (loading || tenantCarregadoId !== selecionado?.id) return;

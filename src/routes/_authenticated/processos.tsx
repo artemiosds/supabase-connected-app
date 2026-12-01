@@ -116,6 +116,10 @@ export const Route = createFileRoute("/_authenticated/processos")({
     ],
   }),
   component: Processos,
+  validateSearch: (search: Record<string, unknown>) =>
+    typeof search["processo"] === "string" && search["processo"].length > 0
+      ? { processo: search["processo"] }
+      : {},
 });
 
 type Processo = {
@@ -170,6 +174,7 @@ function Processos() {
   const navigate = useNavigate();
   const { selecionado } = useTenant();
   const { session } = useAuth();
+  const { processo: processoParam } = Route.useSearch();
   const userId = session?.user.id ?? "";
   const [processos, setProcessos] = useState<Processo[]>([]);
   const [itens, setItens] = useState<Item[]>([]);
@@ -185,6 +190,7 @@ function Processos() {
   const [novo, setNovo] = useState(false);
   const [novoViaDfd, setNovoViaDfd] = useState(false);
   const [abertoId, setAbertoId] = useState<string | null>(null);
+  const processoParamRef = useRef<string | null>(null);
   const [devolvendoProcesso, setDevolvendoProcesso] = useState<{
     processo: Processo;
     destino: EtapaId;
@@ -340,6 +346,14 @@ function Processos() {
   useEffect(() => {
     void carregar();
   }, [carregar]);
+
+  useEffect(() => {
+    if (!processoParam || processoParamRef.current === processoParam) return;
+    if (processos.some((processo) => processo.id === processoParam)) {
+      processoParamRef.current = processoParam;
+      setAbertoId(processoParam);
+    }
+  }, [processoParam, processos]);
 
   const progresso = (id: string) => {
     const lista = itens.filter((x) => x.process_id === id);
