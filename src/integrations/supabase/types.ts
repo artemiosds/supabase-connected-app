@@ -4332,11 +4332,117 @@ export type Database = {
             foreignKeyName: "fk_workflow_instance_item_checks_item"
             columns: ["tenant_id", "item_id"]
             isOneToOne: false
-            referencedRelation: "workflow_template_step_items"
+            referencedRelation: "workflow_instance_step_items"
             referencedColumns: ["tenant_id", "id"]
           },
           {
             foreignKeyName: "workflow_instance_item_checks_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      workflow_instance_step_items: {
+        Row: {
+          created_at: string
+          id: string
+          instance_id: string
+          instance_step_id: string
+          is_required: boolean
+          name: string
+          sort_order: number
+          source_item_id: string | null
+          tenant_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          instance_id: string
+          instance_step_id: string
+          is_required?: boolean
+          name: string
+          sort_order: number
+          source_item_id?: string | null
+          tenant_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          instance_id?: string
+          instance_step_id?: string
+          is_required?: boolean
+          name?: string
+          sort_order?: number
+          source_item_id?: string | null
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fk_workflow_instance_step_items_instance"
+            columns: ["tenant_id", "instance_id"]
+            isOneToOne: false
+            referencedRelation: "workflow_instances"
+            referencedColumns: ["tenant_id", "id"]
+          },
+          {
+            foreignKeyName: "fk_workflow_instance_step_items_step"
+            columns: ["tenant_id", "instance_step_id"]
+            isOneToOne: false
+            referencedRelation: "workflow_instance_steps"
+            referencedColumns: ["tenant_id", "id"]
+          },
+          {
+            foreignKeyName: "workflow_instance_step_items_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      workflow_instance_steps: {
+        Row: {
+          created_at: string
+          description: string | null
+          id: string
+          instance_id: string
+          name: string
+          sort_order: number
+          source_step_id: string | null
+          tenant_id: string
+        }
+        Insert: {
+          created_at?: string
+          description?: string | null
+          id?: string
+          instance_id: string
+          name: string
+          sort_order: number
+          source_step_id?: string | null
+          tenant_id: string
+        }
+        Update: {
+          created_at?: string
+          description?: string | null
+          id?: string
+          instance_id?: string
+          name?: string
+          sort_order?: number
+          source_step_id?: string | null
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fk_workflow_instance_steps_instance"
+            columns: ["tenant_id", "instance_id"]
+            isOneToOne: false
+            referencedRelation: "workflow_instances"
+            referencedColumns: ["tenant_id", "id"]
+          },
+          {
+            foreignKeyName: "workflow_instance_steps_tenant_id_fkey"
             columns: ["tenant_id"]
             isOneToOne: false
             referencedRelation: "tenants"

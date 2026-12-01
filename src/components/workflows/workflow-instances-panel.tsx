@@ -51,7 +51,8 @@ import type { Tables } from "@/integrations/supabase/types";
 
 type Template = Tables<"workflow_templates">;
 type TemplateStep = Tables<"workflow_template_steps">;
-type TemplateStepItem = Tables<"workflow_template_step_items">;
+type InstanceStep = Tables<"workflow_instance_steps">;
+type InstanceStepItem = Tables<"workflow_instance_step_items">;
 type Instance = Tables<"workflow_instances">;
 type ItemCheck = Tables<"workflow_instance_item_checks">;
 type EventRow = Tables<"workflow_instance_events">;
@@ -60,7 +61,8 @@ interface Props {
   tenantId: string;
   templates: Template[];
   stepsByTemplate: Map<string, TemplateStep[]>;
-  itemsByStep: Map<string, TemplateStepItem[]>;
+  instanceStepsByInstance: Map<string, InstanceStep[]>;
+  instanceItemsByStep: Map<string, InstanceStepItem[]>;
   instances: Instance[];
   checks: ItemCheck[];
   loading: boolean;
@@ -109,7 +111,8 @@ export function WorkflowInstancesPanel({
   tenantId,
   templates,
   stepsByTemplate,
-  itemsByStep,
+  instanceStepsByInstance,
+  instanceItemsByStep,
   instances,
   checks,
   loading,
@@ -426,7 +429,7 @@ export function WorkflowInstancesPanel({
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {instances.map((instance) => {
-            const passos = stepsByTemplate.get(instance.template_id) ?? [];
+            const passos = instanceStepsByInstance.get(instance.id) ?? [];
             const total = Math.max(passos.length, 1);
             const indice = Math.min(instance.current_step_order, total - 1);
             const passoAtual = passos[indice]?.name ?? "Etapa";
@@ -435,7 +438,7 @@ export function WorkflowInstancesPanel({
             const atrasado =
               emAndamento && Boolean(instance.due_date) && instance.due_date! < hojeISO();
             const passo = passos[indice];
-            const itensChecklist = passo ? (itemsByStep.get(passo.id) ?? []) : [];
+            const itensChecklist = passo ? (instanceItemsByStep.get(passo.id) ?? []) : [];
             const marcados = checksPorInstancia.get(instance.id) ?? new Set<string>();
             const itensMarcados = itensChecklist.filter((item) => marcados.has(item.id)).length;
             const pendentes = itensChecklist.filter(
@@ -872,11 +875,11 @@ export function WorkflowInstancesPanel({
           </DialogHeader>
           {(() => {
             if (!checklistInstancia) return null;
-            const passos = stepsByTemplate.get(checklistInstancia.template_id) ?? [];
+            const passos = instanceStepsByInstance.get(checklistInstancia.id) ?? [];
             const total = Math.max(passos.length, 1);
             const indice = Math.min(checklistInstancia.current_step_order, total - 1);
             const passo = passos[indice];
-            const itens = passo ? (itemsByStep.get(passo.id) ?? []) : [];
+            const itens = passo ? (instanceItemsByStep.get(passo.id) ?? []) : [];
             const marcados = checksPorInstancia.get(checklistInstancia.id) ?? new Set<string>();
             const editavel =
               canOperate && checklistInstancia.status === "em_andamento" && Boolean(passo);
