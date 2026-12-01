@@ -196,9 +196,9 @@ function Processos() {
     destino: EtapaId;
   } | null>(null);
   const acaoLockRef = useRef(false);
-  const etapaOriginalRef = useRef<Map<string, { responsible_name: string | null; due_date: string | null }>>(
-    new Map(),
-  );
+  const etapaOriginalRef = useRef<
+    Map<string, { responsible_name: string | null; due_date: string | null }>
+  >(new Map());
   const members = useAssignees(abertoId || novo ? selecionado?.id : undefined);
   useEffect(() => {
     const url = new URL(window.location.href);
@@ -530,9 +530,7 @@ function Processos() {
       }
       setItens((s) =>
         s.map((x) =>
-          x.id === item.id
-            ? { ...x, responsible_user_id: userId, responsible_name: meuNome }
-            : x,
+          x.id === item.id ? { ...x, responsible_user_id: userId, responsible_name: meuNome } : x,
         ),
       );
       toast.success("Item do checklist assumido.");
@@ -544,10 +542,7 @@ function Processos() {
   async function sincronizarDocsComChecklist(processId: string) {
     if (!selecionado?.id || !docCaps.can_update || acaoLockRef.current) return;
     const alvos = itens.filter(
-      (i) =>
-        i.process_id === processId &&
-        !i.is_done &&
-        docsAssinadosStages.includes(i.stage),
+      (i) => i.process_id === processId && !i.is_done && docsAssinadosStages.includes(i.stage),
     );
     if (alvos.length === 0) return;
     acaoLockRef.current = true;
@@ -563,9 +558,7 @@ function Processos() {
         return;
       }
       const idSet = new Set(ids);
-      setItens((s) =>
-        s.map((x) => (idSet.has(x.id) ? { ...x, is_done: true } : x)),
-      );
+      setItens((s) => s.map((x) => (idSet.has(x.id) ? { ...x, is_done: true } : x)));
       toast.success(
         `${alvos.length} item(ns) concluído(s) automaticamente via documento(s) assinado(s).`,
       );
@@ -1036,7 +1029,9 @@ function Processos() {
                                 onCheckedChange={() => void alternarItem(i)}
                                 aria-label={`Concluir: ${i.title}`}
                               />
-                              <span className={i.is_done ? "text-muted-foreground line-through" : ""}>
+                              <span
+                                className={i.is_done ? "text-muted-foreground line-through" : ""}
+                              >
                                 {i.title}
                               </span>
                             </label>
@@ -1201,17 +1196,13 @@ function Processos() {
         </DialogContent>
       </Dialog>
 
-      <Dialog
-        open={!!devolvendoProcesso}
-        onOpenChange={(o) => !o && setDevolvendoProcesso(null)}
-      >
+      <Dialog open={!!devolvendoProcesso} onOpenChange={(o) => !o && setDevolvendoProcesso(null)}>
         <DialogContent className="sm:max-w-[420px]">
           <DialogHeader>
             <DialogTitle>Confirmar devolução de etapa</DialogTitle>
           </DialogHeader>
           <p className="text-sm text-muted-foreground">
-            Deseja retornar o processo{" "}
-            <strong>{devolvendoProcesso?.processo.number}</strong> para{" "}
+            Deseja retornar o processo <strong>{devolvendoProcesso?.processo.number}</strong> para{" "}
             <strong>
               {ETAPAS.find((e) => e.id === devolvendoProcesso?.destino)?.nome ??
                 devolvendoProcesso?.destino}
@@ -1318,7 +1309,15 @@ const ROTULOS_TIPO_DOCUMENTO: Record<string, string> = {
 
 type ModeloProcesso = Pick<
   Tables<"document_templates">,
-  "id" | "title" | "description" | "content" | "template_type" | "legal_basis" | "is_active" | "availability_scopes" | "process_stages"
+  | "id"
+  | "title"
+  | "description"
+  | "content"
+  | "template_type"
+  | "legal_basis"
+  | "is_active"
+  | "availability_scopes"
+  | "process_stages"
 >;
 
 function DocumentosVinculados(props: {
@@ -1428,40 +1427,40 @@ function DocumentosVinculados(props: {
           <div className="flex flex-wrap gap-2">
             {modelosFiltrados.length > 0
               ? modelosFiltrados.map((modelo) => (
-                <Button
-                  key={modelo.id}
-                  asChild
-                  size="sm"
-                  variant={modelo.recommendedForStage ? "secondary" : "outline"}
-                  className="min-h-9"
-                >
-                  <Link
-                    to="/documentos"
-                    search={{ processo: props.processId, modeloId: modelo.id } as never}
-                    aria-label={`Gerar ${modelo.title} para este processo`}
+                  <Button
+                    key={modelo.id}
+                    asChild
+                    size="sm"
+                    variant={modelo.recommendedForStage ? "secondary" : "outline"}
+                    className="min-h-9"
                   >
-                    <Plus className="h-3.5 w-3.5" aria-hidden />
-                    {modelo.title}
-                    {modelo.recommendedForStage && (
-                      <Badge variant="outline" className="ml-1 text-[10px]">
-                        Etapa atual
-                      </Badge>
-                    )}
-                  </Link>
-                </Button>
-              ))
+                    <Link
+                      to="/documentos"
+                      search={{ processo: props.processId, modeloId: modelo.id } as never}
+                      aria-label={`Gerar ${modelo.title} para este processo`}
+                    >
+                      <Plus className="h-3.5 w-3.5" aria-hidden />
+                      {modelo.title}
+                      {modelo.recommendedForStage && (
+                        <Badge variant="outline" className="ml-1 text-[10px]">
+                          Etapa atual
+                        </Badge>
+                      )}
+                    </Link>
+                  </Button>
+                ))
               : TIPOS_DOCUMENTO_PROCESSO.map((tipo) => (
-                <Button key={tipo.value} asChild size="sm" variant="outline" className="min-h-9">
-                  <Link
-                    to="/documentos"
-                    search={{ processo: props.processId, tipo: tipo.value } as never}
-                    aria-label={`Gerar ${tipo.label} para este processo`}
-                  >
-                    <Plus className="h-3.5 w-3.5" aria-hidden />
-                    {tipo.label}
-                  </Link>
-                </Button>
-              ))}
+                  <Button key={tipo.value} asChild size="sm" variant="outline" className="min-h-9">
+                    <Link
+                      to="/documentos"
+                      search={{ processo: props.processId, tipo: tipo.value } as never}
+                      aria-label={`Gerar ${tipo.label} para este processo`}
+                    >
+                      <Plus className="h-3.5 w-3.5" aria-hidden />
+                      {tipo.label}
+                    </Link>
+                  </Button>
+                ))}
           </div>
           <p className="text-xs text-muted-foreground">
             A geração exige que o modelo correspondente esteja instalado na Biblioteca-base desta
@@ -2394,8 +2393,8 @@ function DadosEstruturados(props: {
             `Amostras consideradas na aprovação: ${approval.sample_count}`,
             ...(approval.exceptional_justification
               ? [
-                `Justificativa excepcional para menos de três preços: ${clean(approval.exceptional_justification)}`,
-              ]
+                  `Justificativa excepcional para menos de três preços: ${clean(approval.exceptional_justification)}`,
+                ]
               : []),
           );
         } else {
@@ -2549,17 +2548,17 @@ function DadosEstruturados(props: {
               quote.source_contact_email ?? supplier?.contact_email,
               quote.source_contact_phone ?? supplier?.contact_phone,
               quote.source_address ??
-              [
-                supplier?.street,
-                supplier?.street_number,
-                supplier?.complement,
-                supplier?.neighborhood,
-                supplier?.city,
-                supplier?.state,
-                supplier?.postal_code,
-              ]
-                .filter(Boolean)
-                .join(", "),
+                [
+                  supplier?.street,
+                  supplier?.street_number,
+                  supplier?.complement,
+                  supplier?.neighborhood,
+                  supplier?.city,
+                  supplier?.state,
+                  supplier?.postal_code,
+                ]
+                  .filter(Boolean)
+                  .join(", "),
             ]
               .map(clean)
               .join("\t"),
@@ -2647,13 +2646,13 @@ function DadosEstruturados(props: {
         formato === "docx"
           ? generated.bytes
           : await renderPdf(
-            { ...(await docxToModel(generated.bytes)), footerText: [] },
-            {
-              branding,
-              title: mapaPronto ? "Mapa comparativo" : "Rascunho — mapa comparativo",
-              useTemplatePageSize: true,
-            },
-          );
+              { ...(await docxToModel(generated.bytes)), footerText: [] },
+              {
+                branding,
+                title: mapaPronto ? "Mapa comparativo" : "Rascunho — mapa comparativo",
+                useTemplatePageSize: true,
+              },
+            );
       const url = URL.createObjectURL(
         new Blob([new Uint8Array(bytes)], {
           type:
@@ -2792,7 +2791,7 @@ function DadosEstruturados(props: {
         entry.totalQuotedValue +=
           Number(
             q.total_price ??
-            Number(q.quantity) * Number(q.unit_price) + Number(q.delivery_cost || 0),
+              Number(q.quantity) * Number(q.unit_price) + Number(q.delivery_cost || 0),
           ) || 0;
       }
 
@@ -3245,9 +3244,9 @@ function DadosEstruturados(props: {
 
   const singleItemTotal = itemForm.estimated_unit_price.trim()
     ? calculateItemTotal(
-      numeroDecimal(itemForm.quantity),
-      numeroDecimal(itemForm.estimated_unit_price),
-    )
+        numeroDecimal(itemForm.quantity),
+        numeroDecimal(itemForm.estimated_unit_price),
+      )
     : null;
   if (!props.aberto) return null;
 
@@ -3589,16 +3588,30 @@ function DadosEstruturados(props: {
                                           current.source_type === "fornecedor"
                                             ? "painel_precos"
                                             : current.source_type,
-                                        source_name: current.supplier_id !== "sem_fornecedor" ? "" : current.source_name,
-                                        source_tax_id: current.supplier_id !== "sem_fornecedor" ? "" : current.source_tax_id,
+                                        source_name:
+                                          current.supplier_id !== "sem_fornecedor"
+                                            ? ""
+                                            : current.source_name,
+                                        source_tax_id:
+                                          current.supplier_id !== "sem_fornecedor"
+                                            ? ""
+                                            : current.source_tax_id,
                                         source_contact_name:
-                                          current.supplier_id !== "sem_fornecedor" ? "" : current.source_contact_name,
+                                          current.supplier_id !== "sem_fornecedor"
+                                            ? ""
+                                            : current.source_contact_name,
                                         source_contact_email:
-                                          current.supplier_id !== "sem_fornecedor" ? "" : current.source_contact_email,
+                                          current.supplier_id !== "sem_fornecedor"
+                                            ? ""
+                                            : current.source_contact_email,
                                         source_contact_phone:
-                                          current.supplier_id !== "sem_fornecedor" ? "" : current.source_contact_phone,
+                                          current.supplier_id !== "sem_fornecedor"
+                                            ? ""
+                                            : current.source_contact_phone,
                                         source_address:
-                                          current.supplier_id !== "sem_fornecedor" ? "" : current.source_address,
+                                          current.supplier_id !== "sem_fornecedor"
+                                            ? ""
+                                            : current.source_address,
                                       }));
                                       return;
                                     }
@@ -3619,16 +3632,16 @@ function DadosEstruturados(props: {
                                         : current.source_contact_phone,
                                       source_address: supplier
                                         ? [
-                                          supplier.street,
-                                          supplier.street_number,
-                                          supplier.complement,
-                                          supplier.neighborhood,
-                                          supplier.city,
-                                          supplier.state,
-                                          supplier.postal_code,
-                                        ]
-                                          .filter(Boolean)
-                                          .join(", ")
+                                            supplier.street,
+                                            supplier.street_number,
+                                            supplier.complement,
+                                            supplier.neighborhood,
+                                            supplier.city,
+                                            supplier.state,
+                                            supplier.postal_code,
+                                          ]
+                                            .filter(Boolean)
+                                            .join(", ")
                                         : current.source_address,
                                     }));
                                   }}
@@ -4451,24 +4464,24 @@ function DadosEstruturados(props: {
                             quote.source_type,
                           ),
                       ) && (
-                          <div className="space-y-1 sm:col-span-2">
-                            <Label>
-                              Justificativa para não priorizar fontes públicas prioritárias *
-                            </Label>
-                            <Textarea
-                              rows={2}
-                              minLength={20}
-                              value={complianceForm.priority_sources_justification}
-                              onChange={(event) =>
-                                setComplianceForm((current) => ({
-                                  ...current,
-                                  priority_sources_justification: event.target.value,
-                                }))
-                              }
-                              placeholder="Explique por que não foi possível utilizar Painel de Preços, Banco de Preços em Saúde ou contratações públicas similares (art. 5º, § 1º, IN 65/2021)."
-                            />
-                          </div>
-                        )}
+                        <div className="space-y-1 sm:col-span-2">
+                          <Label>
+                            Justificativa para não priorizar fontes públicas prioritárias *
+                          </Label>
+                          <Textarea
+                            rows={2}
+                            minLength={20}
+                            value={complianceForm.priority_sources_justification}
+                            onChange={(event) =>
+                              setComplianceForm((current) => ({
+                                ...current,
+                                priority_sources_justification: event.target.value,
+                              }))
+                            }
+                            placeholder="Explique por que não foi possível utilizar Painel de Preços, Banco de Preços em Saúde ou contratações públicas similares (art. 5º, § 1º, IN 65/2021)."
+                          />
+                        </div>
+                      )}
                       <div className="space-y-1 sm:col-span-2">
                         <Label>
                           Fornecedores consultados que não apresentaram proposta (ou declaração de
@@ -4759,8 +4772,8 @@ function DadosEstruturados(props: {
                                           · Resposta até:{" "}
                                           {q.supplier_consultation_response_deadline
                                             ? formatarData(
-                                              q.supplier_consultation_response_deadline,
-                                            )
+                                                q.supplier_consultation_response_deadline,
+                                              )
                                             : "Não informado"}
                                         </p>
                                       )}
@@ -4873,8 +4886,8 @@ function DadosEstruturados(props: {
                       )}
                       {validadeCotacoes.expiradas.length > 0 && (
                         <p className="rounded border border-amber-400/60 bg-amber-50 p-2 text-xs text-amber-950">
-                          {validadeCotacoes.expiradas.length} cotação(ões) ultrapassa(m) o prazo
-                          da IN SEGES/ME nº 65/2021 (12 meses para painéis/NFs ou 6 meses para
+                          {validadeCotacoes.expiradas.length} cotação(ões) ultrapassa(m) o prazo da
+                          IN SEGES/ME nº 65/2021 (12 meses para painéis/NFs ou 6 meses para
                           fornecedor/mídia):{" "}
                           {validadeCotacoes.expiradas
                             .map((item) => `${item.sourceName} (${formatarData(item.quotedAt)})`)
@@ -5038,8 +5051,8 @@ function DadosEstruturados(props: {
                             {resumo.coeficienteVariacao === null
                               ? "Não calculável"
                               : new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 }).format(
-                                resumo.coeficienteVariacao,
-                              ) + "%"}
+                                  resumo.coeficienteVariacao,
+                                ) + "%"}
                           </dd>
                         </div>
                       </dl>

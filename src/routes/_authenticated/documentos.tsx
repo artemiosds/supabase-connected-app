@@ -724,7 +724,8 @@ function Documentos() {
     const q = buscaVencimento.trim().toLocaleLowerCase("pt-BR");
     return documentos.filter((row) => {
       if (supplierFilter && row.supplier_id !== supplierFilter) return false;
-      if (tipoVencimentoFiltro !== "todos" && row.document_type !== tipoVencimentoFiltro) return false;
+      if (tipoVencimentoFiltro !== "todos" && row.document_type !== tipoVencimentoFiltro)
+        return false;
       if (situacaoVencimentoFiltro !== "todos") {
         const sit = situacaoVencimento(row.expires_at);
         if (situacaoVencimentoFiltro === "vencidos" && sit.label !== "Vencido") return false;
@@ -1111,7 +1112,12 @@ function Documentos() {
   }
 
   async function confirmarExcluirModelo() {
-    if (!selecionado || !modeloExcluindo || !capacidades.can_manage_templates || processandoExclusaoModelo)
+    if (
+      !selecionado ||
+      !modeloExcluindo ||
+      !capacidades.can_manage_templates ||
+      processandoExclusaoModelo
+    )
       return;
     const tenantId = selecionado.id;
     const target = modeloExcluindo;
@@ -1868,10 +1874,7 @@ function Documentos() {
       .filter((m) => m.catalog_template_id && m.is_active)
       .map((m) => m.catalog_template_id as string),
   );
-  const modelosAtivosCount = useMemo(
-    () => modelos.filter((m) => m.is_active).length,
-    [modelos],
-  );
+  const modelosAtivosCount = useMemo(() => modelos.filter((m) => m.is_active).length, [modelos]);
   const geradosPorModeloCount = useMemo(() => {
     const counts = new Map<string, number>();
     for (const item of gerados) {
@@ -1891,7 +1894,8 @@ function Documentos() {
         status: statusModeloFiltro,
         includeOutOfScope: escopoModeloFiltro === "todos",
       }).filter(
-        (m) => fluxoModeloFiltro === "todos" || classificarEtapaFluxoModelo(m) === fluxoModeloFiltro,
+        (m) =>
+          fluxoModeloFiltro === "todos" || classificarEtapaFluxoModelo(m) === fluxoModeloFiltro,
       ),
     [
       modelos,
@@ -1938,7 +1942,15 @@ function Documentos() {
       }
       return true;
     });
-  }, [gerados, buscaGerado, statusGeradoFiltro, fluxoPorDocumento, fornecedorPorId, contratoPorId, processos]);
+  }, [
+    gerados,
+    buscaGerado,
+    statusGeradoFiltro,
+    fluxoPorDocumento,
+    fornecedorPorId,
+    contratoPorId,
+    processos,
+  ]);
 
   const previaEditorResultado = useMemo(() => {
     if (!dialogModelo) return null;
@@ -1966,14 +1978,14 @@ function Documentos() {
     if (!modeloPrevia) return null;
     const proc =
       previaModo === "real" && previaProcessoId
-        ? processos.find((item) => item.id === previaProcessoId) ?? null
+        ? (processos.find((item) => item.id === previaProcessoId) ?? null)
         : null;
     const cont =
       previaModo === "real" && previaContratoId
-        ? contratos.find((item) => item.id === previaContratoId) ?? null
+        ? (contratos.find((item) => item.id === previaContratoId) ?? null)
         : null;
     const fornId = cont?.supplier_id ?? (previaModo === "real" ? previaFornecedorId : "");
-    const forn = fornId ? fornecedorPorId.get(fornId) ?? null : null;
+    const forn = fornId ? (fornecedorPorId.get(fornId) ?? null) : null;
 
     const context = buildSamplePreviewContext({
       tenantName: selecionado?.nome ?? null,
@@ -2797,7 +2809,8 @@ function Documentos() {
                                     </Button>
                                   )}
                                   {capacidades.can_create &&
-                                    (status.label === "Vencido" || status.variant === "secondary") && (
+                                    (status.label === "Vencido" ||
+                                      status.variant === "secondary") && (
                                       <Button
                                         size="sm"
                                         variant="outline"
@@ -2810,7 +2823,10 @@ function Documentos() {
                                           if (notifModel) {
                                             setModeloSelecionado(notifModel.id);
                                             setTituloGerado(
-                                              `Notificação de vencimento — ${d.title}`.slice(0, 180),
+                                              `Notificação de vencimento — ${d.title}`.slice(
+                                                0,
+                                                180,
+                                              ),
                                             );
                                             setConteudoGerado(notifModel.content);
                                           } else {
@@ -2981,7 +2997,9 @@ function Documentos() {
                             <div className="min-w-0 flex-1">
                               <CardTitle className="text-base">{m.title}</CardTitle>
                               {m.description && (
-                                <p className="mt-1 text-sm text-muted-foreground">{m.description}</p>
+                                <p className="mt-1 text-sm text-muted-foreground">
+                                  {m.description}
+                                </p>
                               )}
                             </div>
                             <Badge variant={m.is_active ? "secondary" : "outline"}>
@@ -3002,9 +3020,7 @@ function Documentos() {
                           </div>
                           <div className="mt-2.5 space-y-1 text-xs">
                             <div className="flex flex-wrap items-center gap-1">
-                              <span className="font-medium text-foreground">
-                                Disponível em:
-                              </span>
+                              <span className="font-medium text-foreground">Disponível em:</span>
                               {m.scopesResolved.map((scope) => (
                                 <Badge key={scope} variant="outline" className="text-[11px]">
                                   {ROTULOS_ESCOPO_MODELO[scope] ?? scope}
@@ -3424,7 +3440,8 @@ function Documentos() {
                                               </Button>
                                               {optIntegrations.govbr_configured && (
                                                 <Badge variant="outline" className="text-[11px]">
-                                                  Gov.br ({optIntegrations.govbr_environment}) pronto
+                                                  Gov.br ({optIntegrations.govbr_environment})
+                                                  pronto
                                                 </Badge>
                                               )}
                                             </>
@@ -3722,8 +3739,8 @@ function Documentos() {
                         Etapas do Fluxo de Processo onde é recomendado (opcional)
                       </Label>
                       <p className="text-xs text-muted-foreground">
-                        Quando selecionadas, o sistema destaca este modelo automaticamente dentro dos
-                        processos que estiverem nessas etapas.
+                        Quando selecionadas, o sistema destaca este modelo automaticamente dentro
+                        dos processos que estiverem nessas etapas.
                       </p>
                       <div className="flex flex-wrap gap-1.5">
                         {ETAPAS.map((etapa) => {
@@ -3796,7 +3813,9 @@ function Documentos() {
                     novamente para preservar sua formatação. Também é possível copiar e colar texto.
                   </p>
                   {arquivoOriginalModelo && (
-                    <p className="text-xs text-primary">Word original: {arquivoOriginalModelo.name}</p>
+                    <p className="text-xs text-primary">
+                      Word original: {arquivoOriginalModelo.name}
+                    </p>
                   )}
                   {avisosModeloDocx.length > 0 && (
                     <Alert>
@@ -3808,8 +3827,8 @@ function Documentos() {
                             <li key={warning.code}>{warning.message}</li>
                           ))}
                         </ul>
-                        O Word original mantém esses recursos. A exportação PDF será bloqueada quando
-                        eles puderem causar perda de conteúdo ou paginação incorreta.
+                        O Word original mantém esses recursos. A exportação PDF será bloqueada
+                        quando eles puderem causar perda de conteúdo ou paginação incorreta.
                       </AlertDescription>
                     </Alert>
                   )}
@@ -3827,10 +3846,10 @@ function Documentos() {
                       <AlertCircle className="h-4 w-4" />
                       <AlertTitle>Word original vinculado</AlertTitle>
                       <AlertDescription>
-                        O arquivo original será preservado se o texto permanecer sem alterações. Esta
-                        caixa é um editor textual; ao editar o texto ou inserir campos, o vínculo com
-                        o Word será removido. Para manter estilos e tabelas, ajuste o arquivo no Word
-                        e importe novamente.
+                        O arquivo original será preservado se o texto permanecer sem alterações.
+                        Esta caixa é um editor textual; ao editar o texto ou inserir campos, o
+                        vínculo com o Word será removido. Para manter estilos e tabelas, ajuste o
+                        arquivo no Word e importe novamente.
                       </AlertDescription>
                     </Alert>
                   )}
@@ -3880,9 +3899,9 @@ function Documentos() {
 
               <TabsContent value="previa" className="mt-4 space-y-3">
                 <div className="rounded-md border bg-muted/30 p-3 text-xs text-muted-foreground">
-                  Esta prévia simula como o documento ficará ao ser gerado com os dados cadastrais da
-                  Secretaria ({selecionado?.nome}) e um contexto ilustrativo de processo, contrato e
-                  fornecedor.
+                  Esta prévia simula como o documento ficará ao ser gerado com os dados cadastrais
+                  da Secretaria ({selecionado?.nome}) e um contexto ilustrativo de processo,
+                  contrato e fornecedor.
                 </div>
                 {conteudoModelo.trim() ? (
                   <div className="max-h-[55vh] overflow-y-auto rounded-lg border bg-white p-6 text-sm leading-6 text-slate-900 shadow-inner dark:bg-slate-950 dark:text-slate-100">
@@ -3898,7 +3917,8 @@ function Documentos() {
                   </div>
                 ) : (
                   <p className="rounded-md border border-dashed p-8 text-center text-sm text-muted-foreground">
-                    Digite ou importe um texto na aba “Configuração e Texto” para visualizar a prévia.
+                    Digite ou importe um texto na aba “Configuração e Texto” para visualizar a
+                    prévia.
                   </p>
                 )}
               </TabsContent>
@@ -4073,9 +4093,7 @@ function Documentos() {
               )}
               <div className="space-y-2 sm:col-span-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <Label>
-                    Modelo ({ROTULOS_ESCOPO_MODELO[escopoGerador] ?? escopoGerador})
-                  </Label>
+                  <Label>Modelo ({ROTULOS_ESCOPO_MODELO[escopoGerador] ?? escopoGerador})</Label>
                   <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
                     <input
                       type="checkbox"
@@ -4457,9 +4475,10 @@ function Documentos() {
                     <AlertCircle className="h-4 w-4" />
                     <AlertTitle>Campos complementares ou sem correspondência automática</AlertTitle>
                     <AlertDescription className="text-xs">
-                      {[...previaModalResultado.missingKeys, ...previaModalResultado.unknownKeys].join(
-                        ", ",
-                      )}{" "}
+                      {[
+                        ...previaModalResultado.missingKeys,
+                        ...previaModalResultado.unknownKeys,
+                      ].join(", ")}{" "}
                       — serão solicitados ou preenchidos durante a geração do documento.
                     </AlertDescription>
                   </Alert>
@@ -4497,10 +4516,10 @@ function Documentos() {
               <AlertCircle className="h-4 w-4" />
               <AlertTitle>Exclusão definitiva bloqueada por rastreabilidade</AlertTitle>
               <AlertDescription className="text-sm">
-                Este modelo possui{" "}
-                <strong>{geradosPorModeloCount.get(modeloExcluindo.id)}</strong> documento(s)
-                gerado(s) vinculado(s). Para não perder o vínculo histórico exigido por auditorias,
-                você pode <strong>Inativar</strong> o modelo para removê-lo da lista ativa.
+                Este modelo possui <strong>{geradosPorModeloCount.get(modeloExcluindo.id)}</strong>{" "}
+                documento(s) gerado(s) vinculado(s). Para não perder o vínculo histórico exigido por
+                auditorias, você pode <strong>Inativar</strong> o modelo para removê-lo da lista
+                ativa.
               </AlertDescription>
             </Alert>
           ) : (
