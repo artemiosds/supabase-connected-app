@@ -224,6 +224,20 @@ function FluxosPage() {
     }
 
     const etapasNormalizadas = normalizarEtapasFluxo(etapas);
+
+    if (editando && instancias.some((instancia) => instancia.template_id === editando.id)) {
+      const chave = (etapa: { name: string; description?: string | null; sort_order: number }) =>
+        `${etapa.name}::${etapa.description ?? ""}::${etapa.sort_order}`;
+      const atuais = (etapasPorTemplate.get(editando.id) ?? []).map(chave).join("|");
+      const novas = etapasNormalizadas.map(chave).join("|");
+      if (atuais !== novas) {
+        toast.error(
+          "Este fluxo já possui acompanhamentos. Para alterar as etapas, crie um novo modelo.",
+        );
+        return;
+      }
+    }
+
     setSalvando(true);
     try {
       if (editando) {
