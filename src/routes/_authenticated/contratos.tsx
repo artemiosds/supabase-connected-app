@@ -97,6 +97,10 @@ export const Route = createFileRoute("/_authenticated/contratos")({
     ],
   }),
   component: Contratos,
+  validateSearch: (search: Record<string, unknown>) =>
+    typeof search["contrato"] === "string" && search["contrato"].length > 0
+      ? { contrato: search["contrato"] }
+      : {},
 });
 
 type Contrato = {
@@ -1251,9 +1255,7 @@ function Contratos() {
           aditivoDe ? aditivosAtuais.filter((item) => item.contract_id === aditivoDe.id) : []
         }
         fichaFornecedor={
-          aditivoDe?.supplier_id
-            ? (fichaPorFornecedor.get(aditivoDe.supplier_id) ?? null)
-            : null
+          aditivoDe?.supplier_id ? (fichaPorFornecedor.get(aditivoDe.supplier_id) ?? null) : null
         }
         onFechar={() => setAditivoDe(null)}
         tenantId={selecionado.id}
@@ -1317,23 +1319,23 @@ function NovoContrato(props: {
     setF(
       contrato
         ? {
-          number: contrato.number,
-          object: contrato.object,
-          supplier_id: contrato.supplier_id ?? "",
-          process_id: contrato.process_id ?? "",
-          modality: contrato.modality,
-          instrument_type: contrato.instrument_type,
-          total_value: String(Number(contrato.total_value)),
-          start_date: contrato.start_date,
-          end_date: contrato.end_date,
-          manager_name: contrato.manager_name ?? "",
-          manager_user_id: contrato.manager_user_id ?? "",
-          inspector_name: contrato.inspector_name ?? "",
-          inspector_user_id: contrato.inspector_user_id ?? "",
-          ordinance: contrato.ordinance ?? "",
-          status: contrato.status,
-          notes: contrato.notes ?? "",
-        }
+            number: contrato.number,
+            object: contrato.object,
+            supplier_id: contrato.supplier_id ?? "",
+            process_id: contrato.process_id ?? "",
+            modality: contrato.modality,
+            instrument_type: contrato.instrument_type,
+            total_value: String(Number(contrato.total_value)),
+            start_date: contrato.start_date,
+            end_date: contrato.end_date,
+            manager_name: contrato.manager_name ?? "",
+            manager_user_id: contrato.manager_user_id ?? "",
+            inspector_name: contrato.inspector_name ?? "",
+            inspector_user_id: contrato.inspector_user_id ?? "",
+            ordinance: contrato.ordinance ?? "",
+            status: contrato.status,
+            notes: contrato.notes ?? "",
+          }
         : CONTRATO_FORM_VAZIO,
     );
   }, [props.aberto, props.contrato]);
@@ -1719,10 +1721,10 @@ function NovoAditivo(props: {
   const valorNumerico = valor.trim() ? numeroDecimal(valor) : Number.NaN;
   const limites = props.contrato
     ? calcularLimitesArt125({
-      valorVigenteAtual: Number(props.contrato.total_value),
-      aditivos: props.aditivosContrato,
-      isReformaEdificioOuEquipamento: isReforma,
-    })
+        valorVigenteAtual: Number(props.contrato.total_value),
+        aditivos: props.aditivosContrato,
+        isReformaEdificioOuEquipamento: isReforma,
+      })
     : null;
   const limiteVigencia = props.contrato
     ? calcularLimiteVigenciaInstrumento(props.contrato.start_date, props.contrato.instrument_type)
@@ -1837,7 +1839,8 @@ function NovoAditivo(props: {
             <div className="space-y-1.5 rounded-md border bg-muted/30 p-3 text-sm">
               <div className="flex flex-wrap justify-between gap-2">
                 <span>
-                  Valor vigente: <strong>{formatarMoeda(Number(props.contrato.total_value))}</strong>
+                  Valor vigente:{" "}
+                  <strong>{formatarMoeda(Number(props.contrato.total_value))}</strong>
                 </span>
                 <span>
                   Vigência atual: <strong>{formatarData(props.contrato.end_date)}</strong>
@@ -1876,8 +1879,13 @@ function NovoAditivo(props: {
               {isArp && (
                 <p className="border-t pt-1.5 text-xs text-muted-foreground">
                   Ata de Registro de Preços: limite máximo de vigência de{" "}
-                  <strong>{limiteVigencia?.limiteData ? formatarData(limiteVigencia.limiteData) : "24 meses"}</strong>{" "}
-                  (art. 84) e vedação de acréscimo de quantitativos (Decreto nº 11.462/2023, art. 23).
+                  <strong>
+                    {limiteVigencia?.limiteData
+                      ? formatarData(limiteVigencia.limiteData)
+                      : "24 meses"}
+                  </strong>{" "}
+                  (art. 84) e vedação de acréscimo de quantitativos (Decreto nº 11.462/2023, art.
+                  23).
                 </p>
               )}
               {precisaValor && Number.isFinite(valorNumerico) && valorNumerico > 0 && (
@@ -1886,7 +1894,7 @@ function NovoAditivo(props: {
                   <strong>
                     {formatarMoeda(
                       Number(props.contrato.total_value) +
-                      (tipo === "supressao" ? -1 : 1) * valorNumerico,
+                        (tipo === "supressao" ? -1 : 1) * valorNumerico,
                     )}
                   </strong>
                 </p>
@@ -1973,8 +1981,9 @@ function NovoAditivo(props: {
                 className="mt-0.5"
               />
               <span>
-                O objeto refere-se especificamente a <strong>reforma de edifício ou equipamento</strong>{" "}
-                (aplica o teto excepcional de 50% do art. 125 da Lei nº 14.133/2021).
+                O objeto refere-se especificamente a{" "}
+                <strong>reforma de edifício ou equipamento</strong> (aplica o teto excepcional de
+                50% do art. 125 da Lei nº 14.133/2021).
               </span>
             </label>
           )}

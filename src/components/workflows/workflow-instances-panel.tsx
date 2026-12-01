@@ -99,7 +99,7 @@ function rotaVinculo(instance: Instance): { to: string; search?: Record<string, 
     case "documento":
       return { to: "/documentos", search: { documento: instance.entity_id } };
     case "contrato":
-      return { to: "/contratos" };
+      return { to: "/contratos", search: { contrato: instance.entity_id } };
     default:
       return null;
   }
