@@ -18,6 +18,10 @@ verify_jwt = true
 # GitHub Actions authenticates this endpoint with x-expiry-alert-secret.
 verify_jwt = false
 
+[functions.send-workflow-due-digest]
+# GitHub Actions authenticates this endpoint with x-workflow-digest-secret.
+verify_jwt = false
+
 [functions.tenant-integration-settings]
 verify_jwt = true
 

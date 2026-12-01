@@ -1,0 +1,75 @@
+name: Send workflow due digest
+
+on:
+  schedule:
+    # Daily at 09:00 in Brasília time (UTC-3).
+    - cron: "0 12 * * *"
+  workflow_dispatch:
+    inputs:
+      confirm_send:
+        description: "Confirm real email delivery. Leave unchecked for a safe dry-run."
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: send-workflow-due-digest
+  cancel-in-progress: false
+
+jobs:
+  send:
+    if: ${{ (github.event_name == 'schedule' && vars.WORKFLOW_DIGEST_ENABLED == 'true') || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Validate digest secrets
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          WORKFLOW_DIGEST_SECRET: ${{ secrets.WORKFLOW_DIGEST_SECRET }}
+        run: |
+          set -euo pipefail
+          test -n "$SUPABASE_URL" || { echo "::error::Missing SUPABASE_URL secret."; exit 1; }
+          test -n "$SUPABASE_ANON_KEY" || { echo "::error::Missing SUPABASE_ANON_KEY secret."; exit 1; }
+          test -n "$WORKFLOW_DIGEST_SECRET" || { echo "::error::Missing WORKFLOW_DIGEST_SECRET secret."; exit 1; }
+
+      - name: Send digest
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          WORKFLOW_DIGEST_SECRET: ${{ secrets.WORKFLOW_DIGEST_SECRET }}
+        run: |
+          set -euo pipefail
+          endpoint="${SUPABASE_URL%/}/functions/v1/send-workflow-due-digest"
+          dry_run=true
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ] || [ "${{ inputs.confirm_send }}" = "true" ]; then
+            dry_run=false
+          fi
+
+          if [ "$dry_run" = "true" ]; then
+            echo "Manual dry-run selected: no email will be sent."
+          else
+            echo "Real digest delivery enabled by schedule/explicit confirmation."
+          fi
+
+          body="$(jq -n --argjson dry_run "$dry_run" '{dry_run:$dry_run,days:3}')"
+          response="$(curl --silent --show-error --fail-with-body \
+            --request POST "$endpoint" \
+            --header "apikey: $SUPABASE_ANON_KEY" \
+            --header "Authorization: Bearer $SUPABASE_ANON_KEY" \
+            --header "x-workflow-digest-secret: $WORKFLOW_DIGEST_SECRET" \
+            --header "Content-Type: application/json" \
+            --data "$body")"
+
+          echo "$response" | jq -c '{status,date,window_until,candidates,sent,skipped,failed}'
+          expected_status="processed"
+          if [ "$dry_run" = "true" ]; then
+            expected_status="dry_run"
+          fi
+          if ! echo "$response" | jq -e --arg expected_status "$expected_status" '.status == $expected_status and .failed == 0' >/dev/null; then
+            echo "::error::Workflow digest failed or requires manual reconciliation."
+            exit 1
+          fi
