@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Activity, Filter, Loader2, ShieldCheck } from "lucide-react";
+import { Activity, Filter, History, RotateCcw, Search, ShieldCheck } from "lucide-react";
 import { carregarTodasAsPaginas, db } from "@/lib/db";
 import { useTenant } from "@/hooks/use-tenant";
 import { isCommercialModuleEnabled } from "@/lib/commercial-access";
@@ -14,6 +14,8 @@ import { ReportExportActions } from "@/components/reports/report-export-actions"
 import type { CsvColumn } from "@/lib/csv-export";
 import { dataHojeLocalISO } from "@/lib/contratacao";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Skeleton } from "@/components/ui/skeleton";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -164,10 +166,7 @@ function Historico() {
       header: "Detalhes",
       value: (e) => {
         const { destaques, camposAlterados } = resumirDetalhesAuditoria(e.details);
-        return [
-          ...destaques,
-          camposAlterados.length ? `Campos: ${camposAlterados.join(", ")}` : "",
-        ]
+        return [...destaques, camposAlterados.length ? `Campos: ${camposAlterados.join(", ")}` : ""]
           .filter(Boolean)
           .join(" | ");
       },
@@ -210,7 +209,7 @@ function Historico() {
         />
       </div>
 
-      <Card>
+      <Card className="rounded-2xl border-border/70 bg-card/90 shadow-2xs">
         <CardHeader className="space-y-3 pb-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <CardTitle className="flex items-center gap-2 text-base">
@@ -297,8 +296,23 @@ function Historico() {
         </CardHeader>
         <CardContent>
           {loading ? (
-            <div className="flex h-32 items-center justify-center">
-              <Loader2 className="h-6 w-6 animate-spin" />
+            <div className="space-y-3 py-2" aria-busy="true">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <div
+                  key={i}
+                  className="flex flex-col gap-2 rounded-xl border border-border/50 bg-muted/20 p-3.5 sm:flex-row sm:items-start sm:justify-between"
+                >
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-2">
+                      <Skeleton className="h-5 w-32 rounded-md" />
+                      <Skeleton className="h-4 w-24 rounded" />
+                    </div>
+                    <Skeleton className="h-3.5 w-64 rounded" />
+                    <Skeleton className="h-3 w-44 rounded" />
+                  </div>
+                  <Skeleton className="h-3.5 w-32 shrink-0 rounded" />
+                </div>
+              ))}
             </div>
           ) : erro ? (
             <Alert variant="destructive">
@@ -310,8 +324,36 @@ function Historico() {
               </AlertDescription>
             </Alert>
           ) : eventosFiltrados.length === 0 ? (
-            <div className="py-10 text-center text-sm text-muted-foreground">
-              Nenhum evento encontrado com os filtros aplicados.
+            <div className="py-6">
+              <EmptyState
+                icon={eventos.length === 0 ? History : Search}
+                title={
+                  eventos.length === 0 ? "Nenhuma atividade registrada" : "Nenhum evento encontrado"
+                }
+                description={
+                  eventos.length === 0
+                    ? "As operações realizadas no sistema (criação, edição e exclusão de processos, contratos e documentos) serão registradas nesta trilha de conformidade."
+                    : "Nenhum registro de auditoria corresponde aos termos de busca ou filtros selecionados."
+                }
+                {...(eventos.length > 0 &&
+                (busca ||
+                  filtroEntidade !== "todas" ||
+                  filtroAcao !== "todas" ||
+                  filtroPeriodo !== "30d")
+                  ? {
+                      action: {
+                        label: "Limpar filtros",
+                        onClick: () => {
+                          setBusca("");
+                          setFiltroEntidade("todas");
+                          setFiltroAcao("todas");
+                          setFiltroPeriodo("30d");
+                        },
+                        icon: RotateCcw,
+                      },
+                    }
+                  : {})}
+              />
             </div>
           ) : (
             <div className="divide-y">
@@ -323,7 +365,7 @@ function Historico() {
                 return (
                   <div
                     key={e.id}
-                    className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between"
+                    className="group flex flex-col gap-2 rounded-xl p-3 transition-colors hover:bg-muted/40 sm:flex-row sm:items-start sm:justify-between"
                   >
                     <div className="min-w-0 space-y-1">
                       <p className="font-medium">
