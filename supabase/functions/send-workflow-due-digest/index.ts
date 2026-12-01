@@ -73,22 +73,33 @@ function todayISODate(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
+function json(payload: Record<string, unknown>, status = 200) {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: {
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store, max-age=0",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
+}
+
 Deno.serve(async (request: Request) => {
   if (request.method !== "POST") {
-    return Response.json({ error: "method_not_allowed" }, { status: 405 });
+    return json({ error: "method_not_allowed" }, 405);
   }
 
   const expected = Deno.env.get("WORKFLOW_DIGEST_SECRET") ?? "";
   const supplied = request.headers.get("x-workflow-digest-secret") ?? "";
   if (expected.length < 16 || supplied !== expected) {
-    return Response.json({ error: "unauthorized" }, { status: 401 });
+    return json({ error: "unauthorized" }, 401);
   }
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
   const appUrl = Deno.env.get("APP_URL") ?? "";
   if (!supabaseUrl || !serviceKey) {
-    return Response.json({ error: "server_not_configured" }, { status: 500 });
+    return json({ error: "server_not_configured" }, 500);
   }
 
   let body: { dry_run?: boolean; days?: number } = {};
@@ -115,7 +126,7 @@ Deno.serve(async (request: Request) => {
     )
     .not("email_from_address", "is", null);
   if (settingsError) {
-    return Response.json({ error: "settings_query_failed" }, { status: 500 });
+    return json({ error: "settings_query_failed" }, 500);
   }
 
   let candidates = 0;
@@ -213,7 +224,7 @@ Deno.serve(async (request: Request) => {
     }
   }
 
-  return Response.json({
+  return json({
     status: dryRun ? "dry_run" : "processed",
     date: digestDate,
     window_until: limitISO,
