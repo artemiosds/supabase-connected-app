@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
-import { Loader2, Plus } from "lucide-react";
+import { Building2, Check, Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { db, bancoNaoConfigurado } from "@/lib/db";
 import { useTenant } from "@/hooks/use-tenant";
@@ -10,6 +10,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Skeleton } from "@/components/ui/skeleton";
+import { EmptyState } from "@/components/ui/empty-state";
 import {
   Dialog,
   DialogContent,
@@ -421,7 +423,7 @@ function Organizacoes() {
       )}
 
       {!bancoPendente && !erro && (
-        <div className="rounded-lg border bg-card">
+        <div className="overflow-hidden rounded-2xl border border-border/70 bg-card/90 shadow-2xs">
           <Table>
             <TableHeader>
               <TableRow>
@@ -433,28 +435,48 @@ function Organizacoes() {
             </TableHeader>
             <TableBody>
               {loading ? (
-                <TableRow>
-                  <TableCell colSpan={4} className="py-10 text-center">
-                    <Loader2
-                      className="mx-auto h-5 w-5 animate-spin text-muted-foreground"
-                      aria-hidden
-                    />
-                  </TableCell>
-                </TableRow>
+                Array.from({ length: 3 }).map((_, i) => (
+                  <TableRow key={i} aria-busy="true">
+                    <TableCell>
+                      <Skeleton className="h-4 w-52 rounded" />
+                    </TableCell>
+                    <TableCell className="hidden sm:table-cell">
+                      <Skeleton className="h-3.5 w-28 rounded" />
+                    </TableCell>
+                    <TableCell>
+                      <Skeleton className="h-5 w-16 rounded-full" />
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Skeleton className="ml-auto h-8 w-24 rounded-md" />
+                    </TableCell>
+                  </TableRow>
+                ))
               ) : tenants.length === 0 ? (
                 <TableRow>
-                  <TableCell
-                    colSpan={4}
-                    className="py-10 text-center text-sm text-muted-foreground"
-                  >
-                    {isPlatformAdmin
-                      ? "Nenhuma organização ainda. Crie a primeira para começar."
-                      : "Você ainda não possui uma organização vinculada."}
+                  <TableCell colSpan={4} className="py-8">
+                    <EmptyState
+                      icon={Building2}
+                      title="Nenhuma organização vinculada"
+                      description={
+                        isPlatformAdmin
+                          ? "Nenhuma organização cadastrada ainda. Crie a primeira Secretaria para começar a operar."
+                          : "Sua conta ainda não possui vínculo ativo com nenhuma Secretaria ou Órgão público."
+                      }
+                      {...(isPlatformAdmin
+                        ? {
+                            action: {
+                              label: "Nova organização",
+                              onClick: () => setAberto(true),
+                              icon: Plus,
+                            },
+                          }
+                        : {})}
+                    />
                   </TableCell>
                 </TableRow>
               ) : (
                 tenants.map((t) => (
-                  <TableRow key={t.id}>
+                  <TableRow key={t.id} className="transition-colors hover:bg-muted/40">
                     <TableCell className="font-medium text-foreground">{t.nome}</TableCell>
                     <TableCell className="hidden text-muted-foreground sm:table-cell">
                       {t.slug}
@@ -479,7 +501,13 @@ function Organizacoes() {
                     </TableCell>
                     <TableCell className="text-right">
                       {selecionado?.id === t.id ? (
-                        <span className="text-sm text-muted-foreground">Selecionada</span>
+                        <Badge
+                          variant="secondary"
+                          className="gap-1 border-primary/20 bg-primary/10 text-primary"
+                        >
+                          <Check className="h-3 w-3" />
+                          Selecionada
+                        </Badge>
                       ) : (
                         <Button variant="outline" size="sm" onClick={() => selecionar(t.id)}>
                           Selecionar
