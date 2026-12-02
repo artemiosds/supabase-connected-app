@@ -16,6 +16,7 @@ import { AssistantComposer } from "@/components/ai/assistant-composer";
 import { useAuth } from "@/hooks/use-auth";
 import { useTenant } from "@/hooks/use-tenant";
 import { AI_FEATURES, type AiFeatureKey } from "@/lib/ai-capabilities";
+import { loadAiForActiveMembership } from "@/lib/ai-tenant-access";
 import { db } from "@/lib/db";
 
 type Message = { role: "user" | "assistant"; content: string };
@@ -182,7 +183,7 @@ export function PrimusAiAssistant() {
   }, [sending]);
   const requestGeneration = useRef(0);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
-  const contextKey = `${selecionado?.id ?? ""}|${feature}|${recordId}|${open}`;
+  const contextKey = `${session?.user.id ?? ""}|${selecionado?.id ?? ""}|${feature}|${recordId}|${open}`;
   const currentContextKey = useRef(contextKey);
   currentContextKey.current = contextKey;
 
@@ -194,7 +195,14 @@ export function PrimusAiAssistant() {
   const isUnavailableDuringSupport = Boolean(supportAccess?.session_id);
 
   useEffect(() => {
-    if (!open || !selecionado?.id || !session?.access_token) return;
+    if (
+      !open ||
+      !selecionado?.id ||
+      !session?.access_token ||
+      tenantLoading ||
+      isUnavailableDuringSupport
+    )
+      return;
     let cancelled = false;
     setLoadingCapabilities(true);
     setCapabilityError("");
@@ -203,14 +211,34 @@ export function PrimusAiAssistant() {
     setRecordId("");
     setChoices([]);
     setMessages([]);
-    void db.functions
-      .invoke<Capabilities>("primus-ai", {
-        body: { action: "capabilities", tenant_id: selecionado.id },
-      })
-      .then(async ({ data, error }) => {
+    void loadAiForActiveMembership({
+      tenantId: selecionado.id,
+      userId: session.user.id,
+      checkMembership: () =>
+        db
+          .from("tenant_memberships")
+          .select("tenant_id,user_id,status")
+          .eq("tenant_id", selecionado.id)
+          .eq("user_id", session.user.id)
+          .eq("status", "active")
+          .maybeSingle(),
+      isCurrent: () => !cancelled,
+      invoke: () =>
+        db.functions.invoke<Capabilities>("primus-ai", {
+          body: { action: "capabilities", tenant_id: selecionado.id },
+          headers: { Authorization: `Bearer ${session.access_token}` },
+        }),
+    })
+      .then(async (access) => {
         if (cancelled) return;
+        if (!access.allowed) {
+          setCapabilityError(access.reason);
+          return;
+        }
+        const { data, error } = access.result;
         if (error) {
-          setCapabilityError(await readFunctionError(error));
+          const message = await readFunctionError(error);
+          if (!cancelled) setCapabilityError(message);
           return;
         }
         const safeFeatures = Array.isArray(data?.features)
@@ -227,16 +255,25 @@ export function PrimusAiAssistant() {
               : "A IA ainda não está habilitada para esta Secretaria. Solicite ao Administrador Master a liberação dos recursos.",
           );
       })
-      .catch(() =>
-        setCapabilityError("Não foi possível verificar as permissões da IA nesta Secretaria."),
-      )
+      .catch(() => {
+        if (!cancelled)
+          setCapabilityError("Não foi possível verificar as permissões da IA nesta Secretaria.");
+      })
       .finally(() => {
         if (!cancelled) setLoadingCapabilities(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [open, selecionado?.id, session?.access_token, capabilityRevision]);
+  }, [
+    open,
+    selecionado?.id,
+    session?.access_token,
+    session?.user.id,
+    capabilityRevision,
+    tenantLoading,
+    isUnavailableDuringSupport,
+  ]);
 
   useEffect(() => {
     if (!open || !selecionado?.id || !feature || !NEEDS_RECORD.has(feature)) {
@@ -303,7 +340,18 @@ export function PrimusAiAssistant() {
 
   async function sendMessage(rawText: string) {
     const text = rawText.trim();
-    if (!text || !feature || !selecionado?.id || sending) return;
+    if (
+      !text ||
+      !feature ||
+      !selecionado?.id ||
+      sending ||
+      !capabilities?.enabled ||
+      loadingCapabilities ||
+      tenantLoading ||
+      isUnavailableDuringSupport ||
+      !session?.access_token
+    )
+      return;
     if (NEEDS_RECORD.has(feature) && !recordId) {
       toast.error("Selecione o registro que deseja analisar.");
       return;
@@ -324,6 +372,7 @@ export function PrimusAiAssistant() {
     const requestId = ++requestGeneration.current;
     try {
       const { data, error } = await db.functions.invoke<{ text?: string }>("primus-ai", {
+        headers: { Authorization: `Bearer ${session.access_token}` },
         body: {
           action: "assist",
           tenant_id: selecionado.id,
@@ -339,7 +388,8 @@ export function PrimusAiAssistant() {
         return;
       if (error) throw new Error(await readFunctionError(error));
       if (!data?.text) throw new Error("A IA não retornou uma resposta válida.");
-      setMessages((current) => [...current, { role: "assistant", content: data.text! }]);
+      const responseText = data.text;
+      setMessages((current) => [...current, { role: "assistant", content: responseText }]);
     } catch (cause) {
       if (
         requestId !== requestGeneration.current ||

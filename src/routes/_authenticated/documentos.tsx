@@ -109,7 +109,22 @@ import {
 
 export const Route = createFileRoute("/_authenticated/documentos")({
   head: () => ({
-    meta: [{ title: "Documentos e vencimentos — Gestão de Fornecedores da Saúde" }],
+    meta: [
+      { title: "Documentos e vencimentos — Primus Gestão" },
+      {
+        name: "description",
+        content:
+          "Gestão de documentos oficiais e acompanhamento de vencimentos da Secretaria no Primus Gestão.",
+      },
+      { property: "og:title", content: "Documentos e vencimentos — Primus Gestão" },
+      {
+        property: "og:description",
+        content:
+          "Gestão de documentos oficiais e acompanhamento de vencimentos da Secretaria no Primus Gestão.",
+      },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
   }),
   component: Documentos,
   validateSearch: (search: Record<string, unknown>) =>
@@ -1453,7 +1468,7 @@ function Documentos() {
       variables_schema: buildDocumentTemplateSchema(
         conteudoModelo.trim(),
         modeloAtual?.variables_schema,
-      ) as Json,
+      ) as NonNullable<Json>,
       change_summary:
         resumoModelo.trim() ||
         (modeloAtual ? "Modelo editado pela Secretaria." : "Modelo criado pela Secretaria."),
@@ -1761,7 +1776,7 @@ function Documentos() {
         status: "draft",
         document_type: modeloDoGerador?.template_type ?? "custom",
         template_version: modeloDoGerador?.version ?? null,
-        variables_snapshot: valoresCompletosGeracao as unknown as Json,
+        variables_snapshot: valoresCompletosGeracao as unknown as NonNullable<Json>,
       });
       setSalvandoGerado(false);
       if (insertError) {

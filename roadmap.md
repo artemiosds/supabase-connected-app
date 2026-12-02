@@ -1,4 +1,9 @@
 > **Estado consolidado em 16/11/2026.** O diagnóstico operacional detalhado está em [docs/GO-LIVE-CHECKLIST.md](docs/GO-LIVE-CHECKLIST.md).
+
+## Correção do acesso ao assistente — 02/12/2026
+
+- [x] Tratar ausência de vínculo municipal no painel antes da chamada de capacidades da IA, sem alterar RLS, dados, RPCs ou permissões.
+- [ ] Validar abertura e conversa com conta municipal real: bloqueado pela indisponibilidade de sessão autenticada do Supabase externo nesta ferramenta.
 >
 > - Repositório: `artemiosds/supabase-connected-app`, branch `main`. HEAD de aplicação: `44578d5aba8b58737c6705001b9cb6f880e5498e`; commit documental mais recente: `617cda12a97dcb17ef541a7e15f5eee4c9ba0c0e`.
 > - SMS2: 91 migrations aplicadas; repositório: 91 arquivos SQL, todos reconciliados por prefixo. Não reaplicar nem executar `db push` sem reconciliação.
