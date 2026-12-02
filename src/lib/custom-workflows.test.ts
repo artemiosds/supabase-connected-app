@@ -303,3 +303,21 @@ describe("anotações do checklist", () => {
     expect(bloco).toBe("• Certidão: Documento correto");
   });
 });
+
+describe("SLA com data real de entrada na etapa", () => {
+  it("prioriza entered_at sobre updated_at", () => {
+    const sla = calcularSlaInstancia(
+      {
+        status: "em_andamento",
+        due_date: "2026-12-20",
+        updated_at: "2026-12-01T10:00:00Z",
+        started_at: "2026-11-01T10:00:00Z",
+      },
+      "2026-12-02",
+      5,
+      "2026-11-20T09:00:00Z",
+    );
+    expect(sla.diasNaEtapa).toBe(12);
+    expect(sla.alertaGargalo).toBe(true);
+  });
+});

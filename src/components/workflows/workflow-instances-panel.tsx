@@ -661,7 +661,12 @@ export function WorkflowInstancesPanel({
               const passoAtual = passos[indice]?.name ?? "Etapa";
               const percentual = Math.round(((indice + 1) / total) * 100);
               const emAndamento = instance.status === "em_andamento";
-              const sla = calcularSlaInstancia(instance, hoje);
+              const sla = calcularSlaInstancia(
+                instance,
+                hoje,
+                5,
+                passos[indice]?.entered_at ?? null,
+              );
               const passo = passos[indice];
               const itensChecklist = passo ? (instanceItemsByStep.get(passo.id) ?? []) : [];
               const marcados = checksPorInstancia.get(instance.id) ?? new Set<string>();

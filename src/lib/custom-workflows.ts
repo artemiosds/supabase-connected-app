@@ -96,12 +96,13 @@ export function calcularSlaInstancia(
   },
   hojeISO: string,
   limiteDiasGargalo = 5,
+  entradaEtapaISO?: string | null,
 ): StatusSlaFluxo {
   const emAndamento = instancia.status === "em_andamento";
   const refHoje = Date.parse(`${hojeISO}T00:00:00Z`);
 
   let diasNaEtapa = 0;
-  const dataReferenciaEtapa = instancia.updated_at ?? instancia.started_at;
+  const dataReferenciaEtapa = entradaEtapaISO ?? instancia.updated_at ?? instancia.started_at;
   if (dataReferenciaEtapa) {
     const dataIsoEtapa = dataReferenciaEtapa.slice(0, 10);
     const msEtapa = Date.parse(`${dataIsoEtapa}T00:00:00Z`);
