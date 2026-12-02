@@ -6,6 +6,7 @@
 import { describe, it, expect } from "vitest";
 import {
   calcularDistribuicaoInstrumentos,
+  calcularEvolucaoMensalConsumo,
   calcularMetricasBI,
   type ContratoResumo,
   type MovimentoOFResumo,
@@ -164,5 +165,86 @@ describe("reports-metrics-helper: calcularDistribuicaoInstrumentos", () => {
 
   it("retorna array vazio para lista vazia sem divisão por zero", () => {
     expect(calcularDistribuicaoInstrumentos([])).toEqual([]);
+  });
+});
+
+describe("reports-metrics-helper: calcularEvolucaoMensalConsumo", () => {
+  it("calcula consumo líquido mensal e acumulado com estorno em múltiplos meses", () => {
+    const movimentos: MovimentoOFResumo[] = [
+      {
+        contract_id: "c1",
+        quantity: 10,
+        unit_price: 1000,
+        movement_type: "consumption",
+        created_at: "2026-01-10T10:00:00Z",
+      },
+      {
+        contract_id: "c1",
+        total_value: 20_000,
+        movement_type: "consumption",
+        created_at: "2026-02-05T12:00:00Z",
+      },
+      {
+        contract_id: "c1",
+        total_value: 5_000,
+        movement_type: "reversal",
+        created_at: "2026-02-15T15:00:00Z",
+      },
+    ];
+
+    const resultado = calcularEvolucaoMensalConsumo(movimentos, 6);
+
+    expect(resultado).toEqual([
+      {
+        mesAno: "2026-01",
+        rotulo: "Jan/26",
+        consumoLiquido: 10_000,
+        acumulado: 10_000,
+      },
+      {
+        mesAno: "2026-02",
+        rotulo: "Fev/26",
+        consumoLiquido: 15_000,
+        acumulado: 25_000,
+      },
+    ]);
+  });
+
+  it("ignora movimentos com data nula ou inválida sem quebrar", () => {
+    const movimentos: MovimentoOFResumo[] = [
+      {
+        contract_id: "c1",
+        total_value: 4_000,
+        movement_type: "consumption",
+        created_at: null,
+      },
+      {
+        contract_id: "c1",
+        total_value: 2_000,
+        movement_type: "consumption",
+        created_at: "data-invalida",
+      },
+      {
+        contract_id: "c1",
+        total_value: 3_000,
+        movement_type: "consumption",
+        created_at: "2026-05-20T09:00:00Z",
+      },
+    ];
+
+    const resultado = calcularEvolucaoMensalConsumo(movimentos);
+
+    expect(resultado).toEqual([
+      {
+        mesAno: "2026-05",
+        rotulo: "Mai/26",
+        consumoLiquido: 3_000,
+        acumulado: 3_000,
+      },
+    ]);
+  });
+
+  it("retorna array vazio para lista vazia sem erros", () => {
+    expect(calcularEvolucaoMensalConsumo([])).toEqual([]);
   });
 });

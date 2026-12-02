@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Activity,
   AlertTriangle,
   ArrowUpRight,
   BarChart3,
@@ -17,6 +18,8 @@ import {
   Truck,
 } from "lucide-react";
 import {
+  Area,
+  AreaChart,
   Bar,
   BarChart,
   CartesianGrid,
@@ -61,9 +64,11 @@ import type { CsvColumn } from "@/lib/csv-export";
 import { bancoNaoConfigurado, carregarTodasAsPaginas, db } from "@/lib/db";
 import {
   calcularDistribuicaoInstrumentos,
+  calcularEvolucaoMensalConsumo,
   calcularMetricasBI,
   type ContratoResumo,
   type DistribuicaoInstrumento,
+  type EvolucaoMensalConsumo,
   type MetricasBI,
   type MovimentoOFResumo,
 } from "@/lib/reports-metrics-helper";
@@ -326,6 +331,7 @@ function RelatoriosPage() {
         contract_id: itemToContractMap.get(m.contract_item_id) || "",
         quantity: Number(m.quantity) || 0,
         unit_price: Number(m.unit_value_snapshot) || 0,
+        created_at: m.created_at,
         movement_type:
           m.movement_type === "consumption"
             ? "consumption"
@@ -399,6 +405,10 @@ function RelatoriosPage() {
   const dadosDistribuicaoInstrumentos: DistribuicaoInstrumento[] = useMemo(() => {
     return calcularDistribuicaoInstrumentos(contratosFiltrados);
   }, [contratosFiltrados]);
+
+  const dadosEvolucaoMensal: EvolucaoMensalConsumo[] = useMemo(() => {
+    return calcularEvolucaoMensalConsumo(movimentosFiltrados, 6);
+  }, [movimentosFiltrados]);
 
   const dadosGraficoDonut = useMemo(() => {
     return dadosDistribuicaoInstrumentos.map((item, index) => ({
@@ -1177,6 +1187,75 @@ function RelatoriosPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Evolução Mensal de Consumo de Ordens de Fornecimento */}
+      <Card className="rounded-2xl border border-border/70 bg-card/90 shadow-2xs">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Activity className="h-4 w-4 text-primary" />
+            Evolução Mensal de Execução de Ordens de Fornecimento
+          </CardTitle>
+          <CardDescription className="text-xs">
+            Histórico cronológico de consumo líquido de materiais e serviços via OFs nos últimos
+            meses.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {loading ? (
+            <div
+              className="flex h-[260px] flex-col justify-end gap-3 pt-4"
+              aria-busy="true"
+              aria-label="Carregando evolução mensal de consumo"
+            >
+              <Skeleton className="h-48 w-full rounded-xl" />
+              <Skeleton className="h-4 w-full rounded-sm" />
+            </div>
+          ) : dadosEvolucaoMensal.length === 0 ? (
+            <EmptyState
+              icon={Activity}
+              title="Sem movimentações registradas no período"
+              description="Nenhuma ordem de fornecimento ou consumo com data válida foi localizado no recorte selecionado."
+            />
+          ) : (
+            <ResponsiveContainer width="100%" height={260}>
+              <AreaChart
+                data={dadosEvolucaoMensal}
+                margin={{ top: 10, right: 10, left: 10, bottom: 0 }}
+              >
+                <defs>
+                  <linearGradient id="corConsumo" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#0f766e" stopOpacity={0.4} />
+                    <stop offset="95%" stopColor="#0f766e" stopOpacity={0.0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} opacity={0.3} />
+                <XAxis dataKey="rotulo" tick={{ fontSize: 11 }} />
+                <YAxis
+                  tickFormatter={(val: number) => `R$ ${(val / 1000).toFixed(0)}k`}
+                  tick={{ fontSize: 11 }}
+                />
+                <Tooltip
+                  formatter={(val: number) => [formatarMoeda(val), "Consumo no Mês"]}
+                  contentStyle={{
+                    backgroundColor: "var(--background)",
+                    borderColor: "var(--border)",
+                    fontSize: "12px",
+                    borderRadius: "8px",
+                  }}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="consumoLiquido"
+                  stroke="#0f766e"
+                  strokeWidth={2}
+                  fillOpacity={1}
+                  fill="url(#corConsumo)"
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Tabela Sintética: 5 Maiores Contratos Vigentes */}
       <Card className="rounded-2xl border border-border/70 bg-card/90 shadow-2xs">

@@ -29,6 +29,7 @@ export interface MovimentoOFResumo {
   total_value?: number | null;
   movement_type: "consumption" | "reversal" | "adjustment";
   notes?: string | null;
+  created_at?: string | null;
 }
 
 export interface MetricasBI {
@@ -162,4 +163,99 @@ export function calcularDistribuicaoInstrumentos(
         totalQtdGeral > 0 ? Number(((dados.quantidade / totalQtdGeral) * 100).toFixed(1)) : 0,
     }))
     .sort((a, b) => b.valorTotal - a.valorTotal);
+}
+
+export interface EvolucaoMensalConsumo {
+  mesAno: string; // Formato "2026-05"
+  rotulo: string; // Formato "Mai/26"
+  consumoLiquido: number;
+  acumulado: number;
+}
+
+const MESES_PT_ABREV = [
+  "Jan",
+  "Fev",
+  "Mar",
+  "Abr",
+  "Mai",
+  "Jun",
+  "Jul",
+  "Ago",
+  "Set",
+  "Out",
+  "Nov",
+  "Dez",
+] as const;
+
+function extrairMesAno(raw: string | null | undefined): string | null {
+  if (!raw || typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) return null;
+
+  const isoPrefix = /^(\d{4})-(\d{2})/.exec(trimmed);
+  if (isoPrefix) {
+    const monthNum = Number(isoPrefix[2]);
+    if (monthNum >= 1 && monthNum <= 12) {
+      return `${isoPrefix[1]}-${isoPrefix[2]}`;
+    }
+  }
+
+  const year = parsed.getUTCFullYear();
+  const month = String(parsed.getUTCMonth() + 1).padStart(2, "0");
+  return `${year}-${month}`;
+}
+
+function formatarRotuloMesAno(mesAno: string): string {
+  const [anoStr, mesStr] = mesAno.split("-");
+  const mesIdx = Number(mesStr) - 1;
+  const mesNome = MESES_PT_ABREV[mesIdx] ?? mesStr;
+  const anoCurto = (anoStr ?? "").slice(-2);
+  return `${mesNome}/${anoCurto}`;
+}
+
+export function calcularEvolucaoMensalConsumo(
+  movimentos: MovimentoOFResumo[],
+  limiteMeses: number = 6,
+): EvolucaoMensalConsumo[] {
+  if (movimentos.length === 0) return [];
+
+  const porMes = new Map<string, number>();
+
+  for (const m of movimentos) {
+    const mesAno = extrairMesAno(m.created_at);
+    if (!mesAno) continue;
+
+    const subtotal =
+      m.total_value != null
+        ? Number(m.total_value) || 0
+        : (Number(m.quantity) || 0) * (Number(m.unit_price) || 0);
+    if (!Number.isFinite(subtotal)) continue;
+
+    const atual = porMes.get(mesAno) ?? 0;
+    if (m.movement_type === "consumption" || m.movement_type === "adjustment") {
+      porMes.set(mesAno, roundMoney(atual + subtotal));
+    } else if (m.movement_type === "reversal") {
+      porMes.set(mesAno, roundMoney(atual - subtotal));
+    }
+  }
+
+  if (porMes.size === 0) return [];
+
+  const mesesOrdenados = Array.from(porMes.keys()).sort((a, b) => a.localeCompare(b));
+  const limite = Math.max(1, Math.trunc(limiteMeses));
+  const recorte = mesesOrdenados.slice(-limite);
+
+  let acumulado = 0;
+  return recorte.map((mesAno) => {
+    const consumoLiquido = porMes.get(mesAno) ?? 0;
+    acumulado = roundMoney(Math.max(0, acumulado + consumoLiquido));
+    return {
+      mesAno,
+      rotulo: formatarRotuloMesAno(mesAno),
+      consumoLiquido,
+      acumulado,
+    };
+  });
 }
