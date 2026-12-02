@@ -62,6 +62,7 @@ import {
   type MetricasBI,
   type MovimentoOFResumo,
 } from "@/lib/reports-metrics-helper";
+import type { ExecutiveReportPayload } from "@/lib/executive-report-pdf-helper";
 
 export const Route = createFileRoute("/_authenticated/relatorios")({
   head: () => ({ meta: [{ title: "Relatórios Executivos & BI — Primus Gestão" }] }),
@@ -140,6 +141,7 @@ function RelatoriosPage() {
     : false;
 
   const [loading, setLoading] = useState(true);
+  const [gerandoPdfOficial, setGerandoPdfOficial] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [periodo, setPeriodo] = useState<"todos" | "ano_atual" | "12m">("todos");
   const [busca, setBusca] = useState("");
@@ -472,6 +474,104 @@ function RelatoriosPage() {
     { header: "Status", value: (r) => r.status },
   ];
 
+  async function exportarPdfOficial() {
+    if (!tenantId || !selecionado || gerandoPdfOficial) return;
+
+    const periodoRotulo =
+      periodo === "ano_atual"
+        ? `Exercício Atual (${new Date().getFullYear()})`
+        : periodo === "12m"
+          ? "Últimos 12 Meses"
+          : "Todo o Histórico";
+
+    const payload: ExecutiveReportPayload = {
+      tenantName: selecionado.nome,
+      periodoRotulo,
+      kpis: {
+        totalContratado: metricasBI.totalContratado,
+        totalConsumido: metricasBI.totalExecutadoOF,
+        saldoRestante: metricasBI.saldoRestante,
+        percentualConsumo: metricasBI.percentualExecucao,
+        totalContratos: contratosFiltrados.length,
+        contratosVigentes: metricasBI.totalContratosAtivos,
+      },
+      governanca: {
+        aderenciaPcaPercent: governanca?.pcaPercentual ?? 0,
+        totalDemandasPca: governanca?.pcaAprovadas ?? 0,
+        demandasConvertidas: governanca?.pcaConvertidas ?? 0,
+        limiteDispensaObras: LIMITES_LEI_14133.dispensaObrasEngenharia,
+        consumoDispensaObras: 0,
+        limiteDispensaCompras: LIMITES_LEI_14133.dispensaComprasServicos,
+        consumoDispensaCompras: governanca?.valorEmTramitacao ?? 0,
+      },
+      topFornecedores: metricasBI.rankingFornecedores.slice(0, 5).map((f) => ({
+        name: f.fornecedor,
+        total: f.valorTotal,
+        percentual:
+          metricasBI.totalContratado > 0 ? (f.valorTotal / metricasBI.totalContratado) * 100 : 0,
+      })),
+      contratos: contratosFiltrados.map((c) => {
+        const consumido = consumoPorContrato.get(c.id) || 0;
+        const saldo = Math.max(0, c.total_value - consumido);
+        const percentual = c.total_value > 0 ? (consumido / c.total_value) * 100 : 0;
+        return {
+          numero: c.number,
+          tipo: c.instrument_type
+            ? (INSTRUMENTO_ROTULOS[c.instrument_type] ?? c.instrument_type)
+            : "Contrato",
+          fornecedor: c.supplier_name,
+          objeto: c.object || "Não especificado",
+          total: c.total_value,
+          consumido,
+          saldo,
+          percentual,
+          status: STATUS_CONTRATO_ROTULOS[c.status] ?? c.status,
+          vigenciaFim: c.end_date ? formatarData(c.end_date) : null,
+        };
+      }),
+      generatedBy: "Gestão Municipal",
+      generatedAt: new Date(),
+    };
+
+    setGerandoPdfOficial(true);
+    try {
+      const { buildExecutiveReportDocumentText } = await import("@/lib/executive-report-pdf-helper");
+      const [{ carregarTimbradoSecretaria }, { buildDocxFromText, docxToModel, renderPdf }] =
+        await Promise.all([import("@/lib/document-branding"), import("@/lib/docx-engine")]);
+
+      const branding = await carregarTimbradoSecretaria(tenantId, selecionado.nome);
+      const documentText = buildExecutiveReportDocumentText(payload);
+      const title = `Relatório Executivo Oficial — ${selecionado.nome}`;
+
+      // Gerar em formato paisagem (landscape) para ampla legibilidade da tabela
+      const docxBytes = await buildDocxFromText(documentText, title, "landscape");
+      const model = await docxToModel(docxBytes);
+      const pdfBytes = await renderPdf(model, {
+        branding,
+        title,
+        useTemplatePageSize: true,
+      });
+
+      const blob = new Blob([pdfBytes.slice().buffer as ArrayBuffer], {
+        type: "application/pdf",
+      });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `relatorio-executivo-oficial-${dataHojeLocalISO()}.pdf`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+      toast.success("Relatório Executivo Oficial gerado em PDF com sucesso!");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Erro ao gerar PDF oficial.");
+    } finally {
+      setGerandoPdfOficial(false);
+    }
+  }
+
   if (carregandoTenant) {
     return (
       <div className="flex h-64 items-center justify-center">
@@ -558,6 +658,9 @@ function RelatoriosPage() {
             columns={colunasExportacao}
             rows={linhasExportacao}
             disabled={loading}
+            onExportPdfOfficial={exportarPdfOficial}
+            gerandoPdfOfficial={gerandoPdfOficial}
+            pdfOfficialLabel="Baixar PDF Oficial"
           />
         </div>
       </div>
