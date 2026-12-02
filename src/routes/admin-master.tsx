@@ -72,6 +72,24 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
+const ABAS_MASTER = [
+  "visao-geral",
+  "clientes",
+  "planos",
+  "cobranca",
+  "ia",
+  "configuracoes",
+  "auditoria",
+  "equipe-interna",
+  "suporte",
+] as const;
+
+type AbaMaster = (typeof ABAS_MASTER)[number];
+
+function isAbaMaster(value: string): value is AbaMaster {
+  return (ABAS_MASTER as readonly string[]).includes(value);
+}
+
 export const Route = createFileRoute("/admin-master")({
   head: () => ({
     meta: [
@@ -82,6 +100,10 @@ export const Route = createFileRoute("/admin-master")({
       },
     ],
   }),
+  validateSearch: (search: Record<string, unknown>) => {
+    const aba = typeof search["aba"] === "string" ? search["aba"] : "";
+    return isAbaMaster(aba) ? { aba } : {};
+  },
   component: AdminMasterPage,
 });
 
@@ -261,7 +283,16 @@ function AdminMaster() {
     saveTenantAiLimits,
   } = usePlatformAdmin();
 
-  const [tab, setTab] = useState("visao-geral");
+  const { aba } = Route.useSearch();
+  const tab: AbaMaster = aba ?? "visao-geral";
+  function setTab(value: string) {
+    const destino = isAbaMaster(value) ? value : "visao-geral";
+    void navigate({
+      to: "/admin-master",
+      search: destino === "visao-geral" ? {} : { aba: destino },
+      replace: true,
+    });
+  }
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<MasterTenant | null>(null);
