@@ -129,6 +129,19 @@ Deno.serve(async (request: Request) => {
     auth: { persistSession: false },
   }) as AdminClient;
 
+  async function registrarEvento(
+    tipo: "notificado" | "notificacao_falhou",
+    nota: string,
+  ): Promise<void> {
+    await admin.from("workflow_instance_events").insert({
+      tenant_id: tenantId,
+      instance_id: instanceId,
+      event_type: tipo,
+      note: nota,
+      actor_id: null,
+    });
+  }
+
   const { data: settings, error: settingsError } = await admin
     .from("tenant_integration_settings")
     .select(
@@ -140,6 +153,10 @@ Deno.serve(async (request: Request) => {
     return json({ error: "settings_query_failed" }, 500);
   }
   if (!settings?.email_from_address) {
+    await registrarEvento(
+      "notificacao_falhou",
+      "E-mail institucional não configurado; gestor não notificado.",
+    );
     return json({ status: "skipped", reason: "email_not_configured" });
   }
 
@@ -147,12 +164,17 @@ Deno.serve(async (request: Request) => {
   try {
     sender = await resolveSender(settings as TenantEmailSettings);
   } catch {
+    await registrarEvento(
+      "notificacao_falhou",
+      "Credencial de e-mail indisponível; gestor não notificado.",
+    );
     return json({ status: "skipped", reason: "email_not_configured" });
   }
 
   const { data: managerResult } = await admin.auth.admin.getUserById(instance.escalated_to);
   const email = managerResult?.user?.email ?? "";
   if (!email) {
+    await registrarEvento("notificacao_falhou", "Gestor sem e-mail cadastrado.");
     return json({ status: "skipped", reason: "manager_without_email" });
   }
 
@@ -185,8 +207,10 @@ Deno.serve(async (request: Request) => {
   });
 
   if (result.status !== "accepted" && result.status !== "sent") {
+    await registrarEvento("notificacao_falhou", "Falha no envio do e-mail ao gestor.");
     return json({ status: "failed" }, 502);
   }
 
+  await registrarEvento("notificado", "Notificação por e-mail enviada ao gestor.");
   return json({ status: "sent" });
 });

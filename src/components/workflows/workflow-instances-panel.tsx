@@ -105,6 +105,9 @@ const ROTULO_EVENTO: Record<string, string> = {
   concluido: "Fluxo concluído",
   cancelado: "Fluxo cancelado",
   nota: "Observação",
+  escalado: "Fluxo escalado ao gestor",
+  notificado: "Gestor notificado por e-mail",
+  notificacao_falhou: "Falha ao notificar o gestor",
 };
 
 const SLA_CLASSES: Record<NivelSlaFluxo, string> = {
@@ -1190,7 +1193,7 @@ export function WorkflowInstancesPanel({
                     </span>
                   </div>
                   <p className="mt-1 text-muted-foreground">
-                    {nomeMembro(evento.actor_id)}
+                    {evento.actor_id ? nomeMembro(evento.actor_id) : "Sistema"}
                     {evento.from_step_order !== null && evento.to_step_order !== null
                       ? ` · etapa ${evento.from_step_order + 1} → ${evento.to_step_order + 1}`
                       : ""}
