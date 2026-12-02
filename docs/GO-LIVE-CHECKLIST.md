@@ -1,5 +1,15 @@
 # Checklist GO / NO-GO — Gestão de Fornecedores da Saúde
 
+## Status de finalização técnica — 02/12/2026
+
+**Resultado: NO-GO para liberação pública; GO para piloto interno controlado.**
+
+- **Código:** `main` sincronizada; build de produção (`vite build`) OK; `tsc --noEmit` OK; **87 arquivos / 495 testes verdes**.
+- **Banco:** 163 migrations locais, **0 pendentes** no SMS2 (verificado em 02/12/2026).
+- **Módulo de Fluxos personalizados concluído:** modelos com etapas e checklist, snapshot por instância, SLA com `entered_at`, alerta de gargalo, escalonamento manual com notificação por e-mail e histórico imutável.
+- **Edge Functions:** `send-workflow-due-digest` e `notify-workflow-escalation` publicadas; digest protegido por segredo e escalonamento autenticado por JWT.
+- **Pendências humanas obrigatórias:** (1) conferir brasão/identidade e emitir DOCX/PDF de teste; (2) teste real de SMTP com SPF/DKIM/DMARC; (3) cadastrar e testar a chave de IA em Admin Master; (4) prova de restauração de backup; (5) validação visual/E2E autenticado com dois perfis; (6) limpar dados de teste antes da operação real; (7) ativar o agendamento do digest (segredo no GitHub + `WORKFLOW_DIGEST_ENABLED=true`), se desejado.
+
 ## Preparação do Assistente de IA por Secretaria — 22/11/2026
 
 - Implementação integrada à `main` no commit `b50245ff96e94b035e66bf175524d0290f6a2a36`. O Administrador Master ativo (`platform_admins`) é o único perfil autorizado a configurar o provedor global e habilitar capacidades por Secretaria.
