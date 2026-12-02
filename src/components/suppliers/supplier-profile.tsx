@@ -278,6 +278,8 @@ export function FichaFornecedor({
   const [dados, setDados] = useState<FichaDados | null>(null);
   const [recarregar, setRecarregar] = useState(0);
   const [dossierModalOpen, setDossierModalOpen] = useState(false);
+  const [abaAtiva, setAbaAtiva] = useState("documentos");
+  const [promptIa, setPromptIa] = useState<string | undefined>(undefined);
   const open = fornecedor !== null;
   const supplierId = fornecedor?.id ?? null;
   const documentosEnabled = enabledModules["documentos"] === true;
@@ -691,7 +693,7 @@ export function FichaFornecedor({
                   </div>
                 ) : null}
 
-                <Tabs defaultValue="documentos" className="space-y-3">
+                <Tabs value={abaAtiva} onValueChange={setAbaAtiva} className="space-y-3">
                   <TabsList className="h-auto w-full flex-wrap justify-start">
                     <TabsTrigger value="documentos">Documentos</TabsTrigger>
                     <TabsTrigger value="homologacao">Homologação e Habilitação</TabsTrigger>
@@ -780,6 +782,10 @@ export function FichaFornecedor({
                       supplierId={fornecedor.id}
                       supplierCnpj={fornecedor.cnpj}
                       canEdit={true}
+                      onSolicitarAnaliseIa={(p) => {
+                        setPromptIa(p);
+                        setAbaAtiva("ia");
+                      }}
                     />
                   </TabsContent>
 
@@ -789,6 +795,7 @@ export function FichaFornecedor({
                       supplierId={fornecedor.id}
                       supplierName={fornecedor.legal_name}
                       supplierCategory={fornecedor.category}
+                      initialPrompt={promptIa}
                     />
                   </TabsContent>
 

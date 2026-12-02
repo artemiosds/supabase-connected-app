@@ -66,6 +66,7 @@ interface SupplierRegularityPanelProps {
   supplierId: string;
   supplierCnpj: string;
   canEdit?: boolean;
+  onSolicitarAnaliseIa?: ((prompt: string) => void) | undefined;
 }
 
 export function SupplierRegularityPanel({
@@ -73,6 +74,7 @@ export function SupplierRegularityPanel({
   supplierId,
   supplierCnpj,
   canEdit = true,
+  onSolicitarAnaliseIa,
 }: SupplierRegularityPanelProps) {
   const [verificacoes, setVerificacoes] = useState<SupplierRegularityCheck[]>([]);
   const [loading, setLoading] = useState(true);
@@ -324,6 +326,22 @@ export function SupplierRegularityPanel({
                 >
                   <FileCheck className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
                   Consultar Certidões Oficiais
+                </Button>
+              )}
+              {onSolicitarAnaliseIa && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    onSolicitarAnaliseIa(
+                      "Audite a regularidade fiscal deste fornecedor com base nas certidões e consultas oficiais cadastradas. Aponte se há pendências no TST/CNDT, FGTS, RFB ou SEFAZ e emita parecer com fundamento no art. 68 da Lei 14.133/2021.",
+                    )
+                  }
+                  className="h-8 gap-1.5 text-xs text-primary border-primary/30 hover:bg-primary/5"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  <span>Auditar com IA</span>
                 </Button>
               )}
               {canEdit && (

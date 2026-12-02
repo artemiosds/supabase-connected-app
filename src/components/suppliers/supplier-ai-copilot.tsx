@@ -9,6 +9,7 @@ import {
   FileCheck2,
   Mail,
   ShieldAlert,
+  ShieldCheck,
   Bot,
   User,
   RefreshCw,
@@ -25,6 +26,7 @@ interface SupplierAiCopilotProps {
   supplierId: string;
   supplierName: string;
   supplierCategory: string;
+  initialPrompt?: string | undefined;
 }
 
 type ChatMessage = {
@@ -61,6 +63,13 @@ const ACOES_RAPIDAS = [
     prompt:
       "Identifique os principais riscos operacionais e jurídicos relacionados a este fornecedor com base nas consultas oficiais e certidões registradas na Secretaria.",
   },
+  {
+    id: "regularidade_fiscal",
+    label: "Auditoria Fiscal e Trabalhista (Art. 68)",
+    icon: ShieldCheck,
+    prompt:
+      "Realize uma auditoria detalhada da habilitação fiscal, social e trabalhista deste fornecedor nos termos do art. 68 da Lei 14.133/2021. Avalie as certidões registradas (CNDT, FGTS, Certidão Federal/PGFN, Estadual/SINTEGRA) e consultas oficiais, verificando validades, autenticidade, pendências apontadas e se há impedimento para contratação ou liquidação de despesa.",
+  },
 ];
 
 export function SupplierAiCopilot({
@@ -68,6 +77,7 @@ export function SupplierAiCopilot({
   supplierId,
   supplierName,
   supplierCategory,
+  initialPrompt,
 }: SupplierAiCopilotProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
@@ -75,6 +85,12 @@ export function SupplierAiCopilot({
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (initialPrompt && initialPrompt.trim()) {
+      setInput(initialPrompt);
+    }
+  }, [initialPrompt]);
 
   useEffect(() => {
     if (scrollRef.current) {
