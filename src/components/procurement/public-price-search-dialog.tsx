@@ -7,6 +7,7 @@ import {
   Database,
   ExternalLink,
   Loader2,
+  Pill,
   Search,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -38,8 +39,10 @@ import { db } from "@/lib/db";
 import { normalizeHealthUnit } from "@/lib/procurement-items-parser";
 import {
   calcularEstatisticasPrecosPublicos,
+  consultarMedicamentoAnvisa,
   consultarPrecosPublicos,
   montarPayloadCotacaoPublica,
+  type AnvisaMedicamentoRecord,
   type PublicPriceSearchMode,
   type PublicPriceSearchResult,
 } from "@/lib/public-prices";
@@ -116,6 +119,9 @@ export function PublicPriceSearchDialog({
   const [result, setResult] = useState<PublicPriceSearchResult | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const importLockRef = useRef(false);
+  const [anvisaQuery, setAnvisaQuery] = useState("");
+  const [anvisaLoading, setAnvisaLoading] = useState(false);
+  const [anvisaRecords, setAnvisaRecords] = useState<AnvisaMedicamentoRecord[] | null>(null);
 
   useEffect(() => {
     if (!targetItemId && activeItems[0]) {
@@ -140,8 +146,14 @@ export function PublicPriceSearchDialog({
       toast.error("A sessão ou a Secretaria mudou. Reabra o processo.");
       return;
     }
+    const trimmed = code.trim();
     const cleanCode = code.replace(/\D/g, "");
-    if (!cleanCode) {
+    if (mode === "bps") {
+      if (trimmed.length < 2) {
+        toast.error("Informe o código BR/CATMAT ou o nome do medicamento para buscar no BPS.");
+        return;
+      }
+    } else if (!cleanCode) {
       toast.error("Informe o código numérico CATMAT, PDM ou CATSER.");
       return;
     }
@@ -152,7 +164,8 @@ export function PublicPriceSearchDialog({
       const data = await consultarPrecosPublicos({
         tenantId,
         mode,
-        code: cleanCode,
+        code: mode === "bps" ? trimmed : cleanCode,
+        ...(mode === "bps" ? { query: trimmed } : {}),
         ...(uf === "ALL" ? {} : { uf }),
         months: Number(months) as 6 | 12 | 24,
         page: requestedPage,
@@ -165,10 +178,37 @@ export function PublicPriceSearchDialog({
       }
     } catch (err) {
       toast.error(
-        err instanceof Error ? err.message : "Erro ao consultar o portal Compras.gov.br.",
+        err instanceof Error
+          ? err.message
+          : "Erro ao consultar a base pública de preços.",
       );
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function handleSearchAnvisa() {
+    if (!inScope()) {
+      toast.error("A sessão ou a Secretaria mudou. Reabra o processo.");
+      return;
+    }
+    const q = anvisaQuery.trim();
+    if (q.length < 2) {
+      toast.error("Informe o nome do medicamento para conferir o registro na ANVISA.");
+      return;
+    }
+    setAnvisaLoading(true);
+    try {
+      const data = await consultarMedicamentoAnvisa({ tenantId, query: q });
+      if (!inScope()) return;
+      setAnvisaRecords(data.anvisaRecords);
+      if (data.anvisaRecords.length === 0) {
+        toast.info("Nenhum registro encontrado no Bulário Eletrônico da ANVISA para essa busca.");
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Falha ao consultar o portal da ANVISA.");
+    } finally {
+      setAnvisaLoading(false);
     }
   }
 
@@ -299,6 +339,7 @@ export function PublicPriceSearchDialog({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="catmat">CATMAT (Material)</SelectItem>
+                  <SelectItem value="bps">BPS / Saúde (MS)</SelectItem>
                   <SelectItem value="pdm">PDM (Grupo Material)</SelectItem>
                   <SelectItem value="catser">CATSER (Serviço)</SelectItem>
                 </SelectContent>
@@ -306,11 +347,17 @@ export function PublicPriceSearchDialog({
             </div>
 
             <div className="space-y-1 sm:col-span-3">
-              <Label>Código oficial *</Label>
+              <Label>{mode === "bps" ? "Código BR ou medicamento *" : "Código oficial *"}</Label>
               <Input
-                inputMode="numeric"
+                inputMode={mode === "bps" ? "text" : "numeric"}
                 placeholder={
-                  mode === "pdm" ? "Ex: 17708" : mode === "catser" ? "Ex: 5380" : "Ex: 267203"
+                  mode === "bps"
+                    ? "Ex: DIPIRONA ou 267203"
+                    : mode === "pdm"
+                      ? "Ex: 17708"
+                      : mode === "catser"
+                        ? "Ex: 5380"
+                        : "Ex: 267203"
                 }
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
@@ -571,6 +618,82 @@ export function PublicPriceSearchDialog({
               )}
             </div>
           )}
+
+          <div className="rounded-lg border bg-muted/15 p-3">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+              <div className="flex-1 space-y-1">
+                <Label htmlFor="anvisa-busca" className="flex items-center gap-1.5 text-xs">
+                  <Pill className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                  Conferência rápida de Registro ANVISA (Medicamentos)
+                </Label>
+                <Input
+                  id="anvisa-busca"
+                  placeholder="Ex: DIPIRONA, AMOXICILINA, PARACETAMOL..."
+                  value={anvisaQuery}
+                  onChange={(e) => setAnvisaQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      void handleSearchAnvisa();
+                    }
+                  }}
+                />
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={anvisaLoading}
+                onClick={() => void handleSearchAnvisa()}
+              >
+                {anvisaLoading ? (
+                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Pill className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                Conferir ANVISA
+              </Button>
+            </div>
+
+            {anvisaRecords && anvisaRecords.length > 0 && (
+              <div className="mt-3 max-h-44 overflow-auto rounded-md border bg-background">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b bg-muted/40 text-[11px] uppercase text-muted-foreground">
+                    <tr>
+                      <th className="p-2">Medicamento / Princípio Ativo</th>
+                      <th className="p-2">Detentor</th>
+                      <th className="p-2">Registro ANVISA</th>
+                      <th className="p-2">Vencimento</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {anvisaRecords.map((med) => (
+                      <tr key={med.idProduto || med.numeroRegistro} className="border-b last:border-b-0">
+                        <td className="p-2">
+                          <span className="font-medium">{med.nomeProduto}</span>
+                          {med.principioAtivo && (
+                            <span className="block text-[11px] text-muted-foreground">
+                              {med.principioAtivo}
+                              {med.categoriaRegulatoria ? ` · ${med.categoriaRegulatoria}` : ""}
+                            </span>
+                          )}
+                        </td>
+                        <td className="p-2 text-[11px] text-muted-foreground">
+                          {med.razaoSocial || "—"}
+                        </td>
+                        <td className="p-2 font-mono text-[11px]">
+                          {med.numeroRegistro || "—"}
+                        </td>
+                        <td className="p-2 text-[11px]">
+                          {med.dataVencimentoRegistro || "—"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
 
           <DialogFooter className="gap-2">
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>

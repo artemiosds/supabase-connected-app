@@ -74,4 +74,47 @@ describe("public-prices: consulta oficial Compras.gov.br / PNCP", () => {
     expect(payload.brand_model).toBe("PRATI-DONADUZZI");
     expect(payload.notes).toContain("BELÉM/PA");
   });
+
+  it("gera payload com source_type banco_precos_saude e registro ANVISA quando origem é BPS/MS", () => {
+    const bpsRecord: PublicPriceRecord = {
+      id: "bps-0-1-267203",
+      idCompra: "BPS-267203",
+      numeroItemCompra: 1,
+      codigoItemCatalogo: "267203",
+      description: "DIPIRONA SODICA 500 MG",
+      unit: "COMPRIMIDO",
+      quantity: 50000,
+      unitPrice: 0.14,
+      brand: "MEDLEY",
+      supplierName: "DIST SAUDE LTDA",
+      supplierCnpj: "11.222.333/0001-81",
+      organName: "SMS CURITIBA",
+      uasgCode: "76417005000100",
+      uasgName: "SMS CURITIBA",
+      uf: "PR",
+      municipio: "CURITIBA",
+      esfera: "SUS / BPS",
+      poder: "Executivo",
+      purchaseDate: "2026-10-15",
+      objectSummary: "Pregão Eletrônico · Reg. ANVISA: 101810345",
+      referenceIdentifier: "BPS/MS · BR 267203 · ANVISA 101810345",
+      referenceUrl: "https://apidadosabertos.saude.gov.br/economia-da-saude/bps",
+      anvisaNumber: "101810345",
+      sourcePortal: "bps_ms",
+    };
+
+    const payload = montarPayloadCotacaoPublica({
+      tenantId: "tenant-1",
+      procurementItemId: "item-1",
+      itemQuantity: 500,
+      userId: "user-1",
+      queriedAt: "2026-12-02T17:00:00.000Z",
+      record: bpsRecord,
+    });
+
+    expect(payload.source_type).toBe("banco_precos_saude");
+    expect(payload.notes).toContain("BPS — Banco de Preços em Saúde");
+    expect(payload.notes).toContain("Registro ANVISA: 101810345");
+    expect(payload.reference_identifier).toContain("BPS/MS");
+  });
 });

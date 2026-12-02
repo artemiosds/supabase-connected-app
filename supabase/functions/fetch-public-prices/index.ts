@@ -5,8 +5,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NUMERIC_CODE = /^\d{1,12}$/;
 const UF_CODE = /^[A-Z]{2}$/;
 const COMPRAS_GOV_BASE = "https://dadosabertos.compras.gov.br";
+const BPS_MS_URL = "https://apidadosabertos.saude.gov.br/economia-da-saude/bps";
+const ANVISA_BULARIO_URL = "https://consultas.anvisa.gov.br/api/consulta/bulario";
+const BPS_MUNICIPIO_KEY = `nome_do_munica\u00adpio_da_instituicao`;
 
-type SearchMode = "catmat" | "pdm" | "catser";
+type SearchMode = "catmat" | "pdm" | "catser" | "bps" | "anvisa";
 
 function response(payload: Record<string, unknown>, status: number, origin: string) {
   return new Response(JSON.stringify(payload), {
@@ -127,7 +130,10 @@ Deno.serve(async (request: Request) => {
 
   const tenantId = typeof body.tenant_id === "string" ? body.tenant_id.trim() : "";
   const modeRaw = typeof body.mode === "string" ? body.mode.trim() : "";
-  const code = typeof body.code === "string" ? body.code.replace(/\D/g, "") : "";
+  const queryText = typeof body.query === "string" ? body.query.trim() : "";
+  const codeRaw = typeof body.code === "string" ? body.code.trim() : "";
+  const code = (codeRaw || queryText).replace(/\D/g, "");
+  const bpsSearchText = (queryText || codeRaw).trim();
   const ufRaw = typeof body.uf === "string" ? body.uf.trim().toUpperCase() : "";
   const monthsRaw = typeof body.months === "number" ? body.months : 12;
   const pageRaw = typeof body.page === "number" ? Math.trunc(body.page) : 1;
@@ -136,12 +142,35 @@ Deno.serve(async (request: Request) => {
   if (!UUID.test(tenantId)) {
     return response({ error: "Secretaria inválida para consulta." }, 400, origin);
   }
-  if (modeRaw !== "catmat" && modeRaw !== "pdm" && modeRaw !== "catser") {
-    return response({ error: "Modo de busca inválido. Use catmat, pdm ou catser." }, 400, origin);
+  if (
+    modeRaw !== "catmat" &&
+    modeRaw !== "pdm" &&
+    modeRaw !== "catser" &&
+    modeRaw !== "bps" &&
+    modeRaw !== "anvisa"
+  ) {
+    return response(
+      { error: "Modo de busca inválido. Use catmat, pdm, catser, bps ou anvisa." },
+      400,
+      origin,
+    );
   }
   const mode: SearchMode = modeRaw;
 
-  if (!NUMERIC_CODE.test(code)) {
+  if (mode === "bps" || mode === "anvisa") {
+    if (bpsSearchText.length < 2) {
+      return response(
+        {
+          error:
+            mode === "anvisa"
+              ? "Informe o nome do medicamento ou princípio ativo (mínimo 2 caracteres)."
+              : "Informe o código BR/CATMAT ou nome do medicamento para buscar no BPS.",
+        },
+        400,
+        origin,
+      );
+    }
+  } else if (!NUMERIC_CODE.test(code)) {
     return response({ error: "Informe um código numérico CATMAT, PDM ou CATSER válido." }, 400, origin);
   }
   if (ufRaw && !UF_CODE.test(ufRaw)) {
@@ -172,6 +201,190 @@ Deno.serve(async (request: Request) => {
 
   const dataFim = new Date().toISOString().slice(0, 10);
   const dataInicio = isoDateDaysAgo(months * 30);
+
+  if (mode === "anvisa") {
+    const anvisaUrl = new URL(ANVISA_BULARIO_URL);
+    anvisaUrl.searchParams.set("nome", bpsSearchText);
+    anvisaUrl.searchParams.set("pagina", String(page));
+    anvisaUrl.searchParams.set("limit", String(Math.min(pageSize, 20)));
+    try {
+      const aResp = await fetch(anvisaUrl.href, {
+        headers: { Accept: "application/json", "User-Agent": "PrimusGestao/1.0" },
+        signal: AbortSignal.timeout(12_000),
+      });
+      if (!aResp.ok) {
+        return response(
+          { error: `Portal ANVISA respondeu HTTP ${aResp.status}. Tente novamente.` },
+          502,
+          origin,
+        );
+      }
+      const rawAnvisa = (await aResp.json().catch(() => null)) as Record<string, unknown> | null;
+      const content = Array.isArray(rawAnvisa?.content) ? rawAnvisa.content : [];
+      const anvisaRecords = content
+        .map((entry: unknown) => {
+          if (!entry || typeof entry !== "object") return null;
+          const item = entry as Record<string, unknown>;
+          return {
+            idProduto: String(item.idProduto ?? ""),
+            nomeProduto: normalizeText(item.nomeProduto),
+            principioAtivo: normalizeText(item.principioAtivo) || null,
+            razaoSocial: normalizeText(item.razaoSocial) || null,
+            cnpj: item.cnpj ? formatCnpj(String(item.cnpj)) : null,
+            numeroRegistro: normalizeText(item.numeroRegistro) || null,
+            dataVencimentoRegistro: normalizeText(item.dataVencimentoRegistro) || null,
+            categoriaRegulatoria: normalizeText(item.categoriaRegulatoria) || null,
+            numeroProcesso: normalizeText(item.numeroProcesso) || null,
+          };
+        })
+        .filter((r): r is NonNullable<typeof r> => r !== null && Boolean(r.nomeProduto));
+
+      return response(
+        {
+          queriedAt: new Date().toISOString(),
+          sourceUrl: anvisaUrl.href,
+          mode,
+          code: bpsSearchText,
+          catalogItem: null,
+          records: [],
+          anvisaRecords,
+          stats: computeStats([]),
+          totalRegistros: toFiniteNumber(rawAnvisa?.totalElements) ?? anvisaRecords.length,
+          totalPaginas: toFiniteNumber(rawAnvisa?.totalPages) ?? 1,
+          pagina: page,
+        },
+        200,
+        origin,
+      );
+    } catch {
+      return response(
+        { error: "O portal ANVISA não respondeu dentro do tempo limite. Tente novamente." },
+        504,
+        origin,
+      );
+    }
+  }
+
+  if (mode === "bps") {
+    const offset = (page - 1) * 1000;
+    const bpsUrl = new URL(BPS_MS_URL);
+    bpsUrl.searchParams.set("limit", "1000");
+    bpsUrl.searchParams.set("offset", String(offset));
+
+    let bpsResp: Response;
+    try {
+      bpsResp = await fetch(bpsUrl.href, {
+        headers: { Accept: "application/json", "User-Agent": "PrimusGestao/1.0" },
+        signal: AbortSignal.timeout(15_000),
+      });
+    } catch {
+      return response(
+        { error: "O portal BPS (Ministério da Saúde) não respondeu a tempo. Tente novamente." },
+        504,
+        origin,
+      );
+    }
+
+    if (!bpsResp.ok) {
+      return response(
+        { error: `Falha ao consultar o BPS / Ministério da Saúde (HTTP ${bpsResp.status}).` },
+        502,
+        origin,
+      );
+    }
+
+    const rawBps = (await bpsResp.json().catch(() => null)) as
+      | Record<string, unknown>
+      | unknown[]
+      | null;
+    const rawItems = Array.isArray(rawBps)
+      ? rawBps
+      : Array.isArray((rawBps as Record<string, unknown> | null)?.bps)
+        ? ((rawBps as Record<string, unknown>).bps as unknown[])
+        : [];
+
+    const searchUpper = bpsSearchText.toUpperCase();
+    const isNumericSearch = /^\d+$/.test(bpsSearchText);
+
+    const records = rawItems
+      .map((entry: unknown, idx: number) => {
+        if (!entry || typeof entry !== "object") return null;
+        const item = entry as Record<string, unknown>;
+        const codigoBr = normalizeText(item.codigo_br) || String(item.codigo_br ?? "");
+        const desc = normalizeText(item.descricao_catmat);
+        const ufItem = normalizeText(item.uf_da_instituicao).toUpperCase();
+
+        if (ufRaw && ufItem !== ufRaw) return null;
+        if (isNumericSearch) {
+          if (codigoBr !== bpsSearchText) return null;
+        } else {
+          if (!desc.toUpperCase().includes(searchUpper) && codigoBr !== bpsSearchText) return null;
+        }
+
+        const unitPrice = toFiniteNumber(item.preco_unitario);
+        if (unitPrice === null || unitPrice <= 0) return null;
+
+        const rawDate = normalizeText(item.data_da_compra) || dataFim;
+        const purchaseDate = /^\d{4}-\d{2}-\d{2}/.test(rawDate)
+          ? rawDate.slice(0, 10)
+          : dataFim;
+        const clampedDate = purchaseDate > dataFim ? dataFim : purchaseDate;
+
+        const municipio =
+          normalizeText(item[BPS_MUNICIPIO_KEY]) ||
+          normalizeText(item.nome_do_municipio_da_instituicao);
+        const anvisaNum = normalizeText(item.anvisa) || null;
+        const fabricante = normalizeText(item.fabricante) || null;
+        const supplierCnpjRaw = normalizeText(item.cnpj_do_fornecedor);
+        const organName = normalizeText(item.nome_da_instituicao) || "Secretaria / Órgão SUS";
+
+        return {
+          id: `bps-${offset}-${idx}-${codigoBr}`,
+          idCompra: `BPS-${codigoBr || idx}`,
+          numeroItemCompra: idx + 1,
+          codigoItemCatalogo: codigoBr || bpsSearchText,
+          description: desc || "Item cadastrado no BPS",
+          unit: normalizeText(item.unidade_de_fornecimento) || "UN",
+          quantity: toFiniteNumber(item.quantidade_itens_comprados) ?? 1,
+          unitPrice,
+          brand: fabricante,
+          supplierName: normalizeText(item.fornecedor) || null,
+          supplierCnpj: supplierCnpjRaw ? formatCnpj(supplierCnpjRaw) : null,
+          organName,
+          uasgCode: normalizeText(item.cnpj_da_instituicao),
+          uasgName: organName,
+          uf: ufItem,
+          municipio,
+          esfera: "SUS / BPS",
+          poder: "Executivo",
+          purchaseDate: clampedDate,
+          objectSummary: `${normalizeText(item.modalidade_da_compra) || "Compra Saúde"}${anvisaNum ? ` · Reg. ANVISA: ${anvisaNum}` : ""}`,
+          referenceIdentifier: `BPS/MS · BR ${codigoBr || bpsSearchText}${anvisaNum ? ` · ANVISA ${anvisaNum}` : ""}`,
+          referenceUrl: BPS_MS_URL,
+          anvisaNumber: anvisaNum,
+          sourcePortal: "bps_ms" as const,
+        };
+      })
+      .filter((row): row is NonNullable<typeof row> => row !== null);
+
+    const sliced = records.slice(0, pageSize);
+    return response(
+      {
+        queriedAt: new Date().toISOString(),
+        sourceUrl: bpsUrl.href,
+        mode,
+        code: bpsSearchText,
+        catalogItem: null,
+        records: sliced,
+        stats: computeStats(sliced.map((r) => r.unitPrice)),
+        totalRegistros: records.length,
+        totalPaginas: rawItems.length === 1000 ? page + 1 : page,
+        pagina: page,
+      },
+      200,
+      origin,
+    );
+  }
 
   const priceUrl =
     mode === "catser"

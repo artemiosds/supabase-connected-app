@@ -1,7 +1,7 @@
 import type { TablesInsert } from "@/integrations/supabase/types";
 import { supabase } from "@/integrations/supabase/client";
 
-export type PublicPriceSearchMode = "catmat" | "pdm" | "catser";
+export type PublicPriceSearchMode = "catmat" | "pdm" | "catser" | "bps";
 
 export type PublicPriceRecord = {
   id: string;
@@ -26,6 +26,20 @@ export type PublicPriceRecord = {
   objectSummary: string;
   referenceIdentifier: string;
   referenceUrl: string;
+  anvisaNumber?: string | null;
+  sourcePortal?: "compras_gov" | "bps_ms";
+};
+
+export type AnvisaMedicamentoRecord = {
+  idProduto: string;
+  nomeProduto: string;
+  principioAtivo: string | null;
+  razaoSocial: string | null;
+  cnpj: string | null;
+  numeroRegistro: string | null;
+  dataVencimentoRegistro: string | null;
+  categoriaRegulatoria: string | null;
+  numeroProcesso: string | null;
 };
 
 export type PublicPriceStats = {
@@ -95,10 +109,14 @@ export function montarPayloadCotacaoPublica(params: {
   record: PublicPriceRecord;
 }): TablesInsert<"procurement_price_quotes"> {
   const { record } = params;
+  const isBps = record.sourcePortal === "bps_ms";
   const localidade = [record.municipio, record.uf].filter(Boolean).join("/");
   const sourceName = record.uf ? `${record.organName} (${record.uf})` : record.organName;
   const noteParts = [
-    `Consulta oficial Dados Abertos Compras.gov.br (${record.codigoItemCatalogo})`,
+    isBps
+      ? `Consulta oficial BPS — Banco de Preços em Saúde / MS (${record.codigoItemCatalogo})`
+      : `Consulta oficial Dados Abertos Compras.gov.br (${record.codigoItemCatalogo})`,
+    record.anvisaNumber ? `Registro ANVISA: ${record.anvisaNumber}` : null,
     localidade ? `Localidade: ${localidade}` : null,
     record.unit ? `Unidade na compra: ${record.unit}` : null,
     record.supplierName ? `Fornecedor vencedor: ${record.supplierName}` : null,
@@ -108,7 +126,7 @@ export function montarPayloadCotacaoPublica(params: {
   return {
     tenant_id: params.tenantId,
     procurement_item_id: params.procurementItemId,
-    source_type: "painel_precos",
+    source_type: isBps ? "banco_precos_saude" : "painel_precos",
     source_name: sourceName.slice(0, 200),
     source_tax_id: record.supplierCnpj,
     reference_identifier: record.referenceIdentifier,
@@ -129,18 +147,22 @@ export async function consultarPrecosPublicos(params: {
   tenantId: string;
   mode: PublicPriceSearchMode;
   code: string;
+  query?: string;
   uf?: string;
   months?: 6 | 12 | 24;
   page?: number;
   pageSize?: number;
 }): Promise<PublicPriceSearchResult> {
+  const cleanCode = params.code.replace(/\D/g, "");
+  const cleanQuery = (params.query ?? params.code).trim();
   const { data, error } = await supabase.functions.invoke<
     PublicPriceSearchResult & { error?: string }
   >("fetch-public-prices", {
     body: {
       tenant_id: params.tenantId,
       mode: params.mode,
-      code: params.code.replace(/\D/g, ""),
+      code: params.mode === "bps" ? cleanQuery : cleanCode,
+      ...(params.mode === "bps" ? { query: cleanQuery } : {}),
       ...(params.uf?.trim() ? { uf: params.uf.trim().toUpperCase() } : {}),
       months: params.months ?? 12,
       page: params.page ?? 1,
@@ -167,4 +189,53 @@ export async function consultarPrecosPublicos(params: {
     throw new Error(data.error);
   }
   return data;
+}
+
+export async function consultarMedicamentoAnvisa(params: {
+  tenantId: string;
+  query: string;
+  page?: number;
+}): Promise<{
+  queriedAt: string;
+  anvisaRecords: AnvisaMedicamentoRecord[];
+  totalRegistros: number;
+}> {
+  const cleanQuery = params.query.trim();
+  const { data, error } = await supabase.functions.invoke<{
+    queriedAt: string;
+    anvisaRecords?: AnvisaMedicamentoRecord[];
+    totalRegistros?: number;
+    error?: string;
+  }>("fetch-public-prices", {
+    body: {
+      tenant_id: params.tenantId,
+      mode: "anvisa",
+      query: cleanQuery,
+      page: params.page ?? 1,
+    },
+  });
+
+  if (error) {
+    let message = error.message || "Falha ao consultar o Bulário Eletrônico da ANVISA.";
+    const ctx = (error as { context?: Response }).context;
+    if (ctx && typeof ctx.json === "function") {
+      const errBody = (await ctx.json().catch(() => null)) as Record<string, unknown> | null;
+      if (errBody && typeof errBody["error"] === "string") {
+        message = errBody["error"];
+      }
+    }
+    throw new Error(message);
+  }
+
+  if (!data || typeof data !== "object") {
+    throw new Error("Resposta inválida do serviço ANVISA.");
+  }
+  if (data.error) {
+    throw new Error(data.error);
+  }
+  return {
+    queriedAt: data.queriedAt,
+    anvisaRecords: data.anvisaRecords ?? [],
+    totalRegistros: data.totalRegistros ?? 0,
+  };
 }
