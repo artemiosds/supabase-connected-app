@@ -1,40 +1,21 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
-  Activity,
   AlertCircle,
-  BarChart3,
   Building2,
-  CalendarClock,
-  CircleDollarSign,
   CreditCard,
-  Clock3,
-  Download,
   FileClock,
-  FileText,
   LayoutDashboard,
   Loader2,
   LockKeyhole,
-  Plus,
   RefreshCw,
-  Search,
   Sparkles,
   ShieldCheck,
   Settings2,
   Users,
   Wallet,
-  XCircle,
 } from "lucide-react";
-import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  CartesianGrid,
-  Cell,
-} from "recharts";
+
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/use-auth";
 import { exportToXlsx } from "@/lib/xlsx-export";
@@ -52,12 +33,14 @@ import {
 } from "@/lib/admin-master-helper";
 import { MasterBillingSettings } from "@/components/admin-master-billing";
 import { AdminMasterOverview } from "@/components/admin-master-overview";
+import { AdminMasterClients } from "@/components/admin-master-clients";
+import { AdminMasterPlans } from "@/components/admin-master-plans";
+import { AdminMasterAudit } from "@/components/admin-master-audit";
 import { AdminMasterSupport } from "@/components/admin-master-support";
 import { AdminMasterStaff } from "@/components/admin-master-staff";
 import { AdminMasterConfiguration } from "@/components/admin-master-configuration";
 import { AdminMasterAi } from "@/components/admin-master-ai";
 import { PlatformStaffWorkspace } from "@/components/platform-staff-workspace";
-import { AdminMasterSecurityMonitor } from "@/components/admin-master-security-monitor";
 import { MasterMfaGate } from "@/components/master-mfa-gate";
 import { TenantProvider } from "@/hooks/use-tenant";
 import {
@@ -91,14 +74,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 
 export const Route = createFileRoute("/admin-master")({
   head: () => ({
@@ -257,13 +232,6 @@ function dataCurta(value: string | null | undefined): string {
   if (!value) return "—";
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "—" : new Intl.DateTimeFormat("pt-BR").format(date);
-}
-
-function statusVariant(status: string): "default" | "secondary" | "destructive" | "outline" {
-  if (status === "active") return "default";
-  if (status === "trial") return "secondary";
-  if (status === "blocked_billing" || status === "cancelled") return "destructive";
-  return "outline";
 }
 
 function AdminMaster() {
@@ -1005,358 +973,45 @@ function AdminMaster() {
 
               {/* 2. CLIENTES E SECRETARIAS */}
               <TabsContent value="clientes" className="mt-0 space-y-6">
-                <div className="flex flex-wrap items-end justify-between gap-3">
-                  <div>
-                    <h2 className="text-2xl font-semibold tracking-tight">
-                      Clientes e secretarias
-                    </h2>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      Controle institucional, comercial, usuários ativos, IA e módulos contratados.
-                    </p>
-                  </div>
-                  <Button onClick={abrirNovoCliente}>
-                    <Plus className="mr-2 h-4 w-4" aria-hidden />
-                    Novo cliente
-                  </Button>
-                </div>
-
-                {/* Barra de busca e filtros */}
-                <div className="flex flex-col gap-3 rounded-xl border bg-card p-3 sm:flex-row sm:items-center">
-                  <div className="relative flex-1">
-                    <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-                    <Input
-                      value={clienteBusca}
-                      onChange={(e) => setClienteBusca(e.target.value)}
-                      placeholder="Buscar por Secretaria, município, UF ou CNPJ..."
-                      className="pl-9"
-                    />
-                  </div>
-                  <Select value={clienteStatusFiltro} onValueChange={setClienteStatusFiltro}>
-                    <SelectTrigger className="w-full sm:w-[190px]">
-                      <SelectValue placeholder="Situação comercial" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="todos">Todas as situações</SelectItem>
-                      {Object.entries(STATUS_LABELS).map(([k, v]) => (
-                        <SelectItem key={k} value={k}>
-                          {v}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <Select value={clientePlanoFiltro} onValueChange={setClientePlanoFiltro}>
-                    <SelectTrigger className="w-full sm:w-[160px]">
-                      <SelectValue placeholder="Plano" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="todos">Todos os planos</SelectItem>
-                      {Object.entries(PLAN_LABELS).map(([k, v]) => (
-                        <SelectItem key={k} value={k}>
-                          {v}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="overflow-hidden rounded-xl border bg-card">
-                  <div className="overflow-x-auto">
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead>Secretaria</TableHead>
-                          <TableHead>Plano</TableHead>
-                          <TableHead>Situação</TableHead>
-                          <TableHead>Usuários</TableHead>
-                          <TableHead>IA</TableHead>
-                          <TableHead>Mensalidade</TableHead>
-                          <TableHead>Trial</TableHead>
-                          <TableHead className="text-right">Ações</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {clientesFiltrados.length === 0 ? (
-                          <TableRow>
-                            <TableCell
-                              colSpan={8}
-                              className="py-10 text-center text-muted-foreground"
-                            >
-                              {tenants.length === 0
-                                ? "Nenhum cliente cadastrado. Cadastre a primeira Secretaria para iniciar a operação comercial."
-                                : "Nenhuma Secretaria encontrada para os filtros aplicados."}
-                            </TableCell>
-                          </TableRow>
-                        ) : (
-                          clientesFiltrados.map((tenant) => {
-                            const activeCount = activeUsersByTenant[tenant.id] ?? 0;
-                            const aiStatus = aiEnabledByTenant[tenant.id];
-                            const nearLimit =
-                              tenant.max_users > 0 && activeCount >= tenant.max_users;
-
-                            return (
-                              <TableRow key={tenant.id}>
-                                <TableCell className="min-w-[210px]">
-                                  <p className="font-medium">{tenant.trade_name || tenant.name}</p>
-                                  <p className="text-xs text-muted-foreground">
-                                    {tenant.municipality || "Município não informado"}
-                                    {tenant.state ? ` / ${tenant.state}` : ""}
-                                    {tenant.cnpj ? ` · ${formatarCnpj(tenant.cnpj)}` : ""}
-                                  </p>
-                                </TableCell>
-                                <TableCell>
-                                  {PLAN_LABELS[tenant.plan_tier as PlanTier] ?? tenant.plan_tier}
-                                </TableCell>
-                                <TableCell>
-                                  <Badge variant={statusVariant(tenant.commercial_status)}>
-                                    {STATUS_LABELS[tenant.commercial_status as CommercialStatus] ??
-                                      tenant.commercial_status}
-                                  </Badge>
-                                </TableCell>
-                                <TableCell className="whitespace-nowrap">
-                                  <Badge
-                                    variant={nearLimit ? "destructive" : "outline"}
-                                    className="tabular-nums"
-                                  >
-                                    {activeCount} / {tenant.max_users}
-                                  </Badge>
-                                </TableCell>
-                                <TableCell className="whitespace-nowrap">
-                                  {(() => {
-                                    const aiUsage = aiUsageByTenant[tenant.id];
-                                    const aiQuota = aiLimitsByTenant[tenant.id];
-                                    const quotaStatus = avaliarCotaIa(
-                                      aiUsage?.costUsd ?? 0,
-                                      aiUsage?.tokens ?? 0,
-                                      aiQuota?.monthly_budget_usd,
-                                      aiQuota?.monthly_token_limit,
-                                    );
-                                    return (
-                                      <div className="space-y-1">
-                                        <button
-                                          type="button"
-                                          onClick={() => setTab("ia")}
-                                          title="Gerenciar Inteligência Artificial"
-                                          className="inline-flex items-center"
-                                        >
-                                          <Badge
-                                            variant={aiStatus?.enabled ? "default" : "secondary"}
-                                          >
-                                            <Sparkles className="mr-1 h-3 w-3" aria-hidden />
-                                            {aiStatus?.enabled ? "Ativa" : "Inativa"}
-                                          </Badge>
-                                        </button>
-                                        {(aiUsage?.requests ||
-                                          aiQuota?.monthly_budget_usd != null) && (
-                                          <p className="text-[11px] tabular-nums text-muted-foreground">
-                                            US$ {(aiUsage?.costUsd ?? 0).toFixed(2)}
-                                            {aiQuota?.monthly_budget_usd != null
-                                              ? ` / US$ ${aiQuota.monthly_budget_usd.toFixed(0)}`
-                                              : ""}
-                                            {quotaStatus.exceeded && (
-                                              <span className="ml-1 font-semibold text-destructive">
-                                                · Cota atingida
-                                              </span>
-                                            )}
-                                            {quotaStatus.nearLimit && (
-                                              <span className="ml-1 font-medium text-amber-600">
-                                                · 80%+
-                                              </span>
-                                            )}
-                                          </p>
-                                        )}
-                                      </div>
-                                    );
-                                  })()}
-                                </TableCell>
-                                <TableCell>{money(Number(tenant.monthly_fee ?? 0))}</TableCell>
-                                <TableCell className="whitespace-nowrap">
-                                  {tenant.commercial_status === "trial"
-                                    ? dataCurta(tenant.trial_ends_at)
-                                    : "—"}
-                                </TableCell>
-                                <TableCell>
-                                  <div className="flex justify-end gap-1">
-                                    <Button
-                                      variant="outline"
-                                      size="sm"
-                                      onClick={() => abrirEdicao(tenant)}
-                                    >
-                                      Configurar
-                                    </Button>
-                                    {tenant.commercial_status === "blocked_billing" ||
-                                    tenant.commercial_status === "suspended" ? (
-                                      <Button
-                                        size="sm"
-                                        onClick={() => void atualizarStatus(tenant, "active")}
-                                      >
-                                        Reativar
-                                      </Button>
-                                    ) : tenant.commercial_status !== "cancelled" ? (
-                                      <Button
-                                        variant="destructive"
-                                        size="sm"
-                                        onClick={() =>
-                                          void atualizarStatus(tenant, "blocked_billing")
-                                        }
-                                      >
-                                        Bloquear
-                                      </Button>
-                                    ) : null}
-                                    <Select
-                                      onValueChange={(value) =>
-                                        void prorrogarTrial(tenant, Number(value))
-                                      }
-                                    >
-                                      <SelectTrigger
-                                        className="h-9 w-[110px]"
-                                        aria-label={`Prorrogar demonstração de ${tenant.name}`}
-                                      >
-                                        <SelectValue placeholder="Trial" />
-                                      </SelectTrigger>
-                                      <SelectContent>
-                                        <SelectItem value="7">+7 dias</SelectItem>
-                                        <SelectItem value="15">+15 dias</SelectItem>
-                                        <SelectItem value="30">+30 dias</SelectItem>
-                                      </SelectContent>
-                                    </Select>
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      onClick={() => abrirProvisionamento(tenant)}
-                                    >
-                                      <Users className="h-4 w-4" aria-hidden />
-                                      <span className="sr-only">Adicionar administrador</span>
-                                    </Button>
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      disabled={onboardingTenantId === tenant.id}
-                                      title="Aplicar papéis padrão (Pregoeiro, Fiscal, Controle Interno) e 6 modelos oficiais"
-                                      onClick={() => void aplicarOnboardingPadrao(tenant)}
-                                    >
-                                      {onboardingTenantId === tenant.id ? (
-                                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                                      ) : (
-                                        <Sparkles className="h-4 w-4" aria-hidden />
-                                      )}
-                                      <span className="sr-only">Aplicar onboarding padrão</span>
-                                    </Button>
-                                  </div>
-                                </TableCell>
-                              </TableRow>
-                            );
-                          })
-                        )}
-                      </TableBody>
-                    </Table>
-                  </div>
-                </div>
+                <AdminMasterClients
+                  tenants={tenants}
+                  clientesFiltrados={clientesFiltrados}
+                  clienteBusca={clienteBusca}
+                  setClienteBusca={setClienteBusca}
+                  clienteStatusFiltro={clienteStatusFiltro}
+                  setClienteStatusFiltro={setClienteStatusFiltro}
+                  clientePlanoFiltro={clientePlanoFiltro}
+                  setClientePlanoFiltro={setClientePlanoFiltro}
+                  activeUsersByTenant={activeUsersByTenant}
+                  aiEnabledByTenant={aiEnabledByTenant}
+                  aiUsageByTenant={aiUsageByTenant}
+                  aiLimitsByTenant={aiLimitsByTenant}
+                  onboardingTenantId={onboardingTenantId}
+                  statusLabels={STATUS_LABELS}
+                  planLabels={PLAN_LABELS}
+                  money={money}
+                  dataCurta={dataCurta}
+                  setTab={setTab}
+                  abrirNovoCliente={abrirNovoCliente}
+                  abrirEdicao={abrirEdicao}
+                  atualizarStatus={atualizarStatus}
+                  prorrogarTrial={prorrogarTrial}
+                  abrirProvisionamento={abrirProvisionamento}
+                  aplicarOnboardingPadrao={aplicarOnboardingPadrao}
+                />
               </TabsContent>
 
               {/* 3. PLANOS COMERCIAIS */}
               <TabsContent value="planos" className="mt-0 space-y-6">
-                <div className="flex flex-wrap items-end justify-between gap-3">
-                  <div>
-                    <h2 className="text-2xl font-semibold tracking-tight">Planos comerciais</h2>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      Configure preços padrão, limites de usuários, cotas de IA e pacotes de módulos
-                      aplicados automaticamente ao cadastrar novas Secretarias.
-                    </p>
-                  </div>
-                  <Badge variant={plansBackedByDatabase ? "default" : "secondary"}>
-                    {plansBackedByDatabase ? "Catálogo sincronizado no banco" : "Padrão local"}
-                  </Badge>
-                </div>
-                {!plansBackedByDatabase && (
-                  <Alert>
-                    <AlertCircle className="h-4 w-4" aria-hidden />
-                    <AlertTitle>Aguardando migration do catálogo de planos no banco</AlertTitle>
-                    <AlertDescription>
-                      Os valores padrão abaixo já preenchem novos cadastros automaticamente. Para
-                      persistir alterações no catálogo, aplique a migration SQL{" "}
-                      <code>20261124130000_platform_plans_modules_ai_quota.sql</code> no Supabase.
-                    </AlertDescription>
-                  </Alert>
-                )}
-                <div className="grid gap-4 md:grid-cols-2">
-                  {plans.map((plan) => {
-                    const mrrPlano = dadosGraficoPlano.find((p) => p.plano === plan.id)?.mrr ?? 0;
-                    const activeModules = MODULES.filter(
-                      (m) => plan.default_modules[m.key] === true,
-                    );
-                    return (
-                      <Card key={plan.id} className="flex flex-col justify-between">
-                        <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0">
-                          <div>
-                            <div className="flex items-center gap-2">
-                              <CardTitle className="text-lg">{plan.name}</CardTitle>
-                              <Badge variant={plan.is_active ? "outline" : "secondary"}>
-                                {plan.is_active ? "Ativo" : "Oculto"}
-                              </Badge>
-                            </div>
-                            <p className="mt-1 text-xs text-muted-foreground">{plan.description}</p>
-                          </div>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            disabled={!plansBackedByDatabase}
-                            onClick={() => abrirEdicaoPlano(plan)}
-                          >
-                            <Settings2 className="mr-1.5 h-3.5 w-3.5" aria-hidden />
-                            Editar padrão
-                          </Button>
-                        </CardHeader>
-                        <CardContent className="space-y-4">
-                          <div className="grid grid-cols-2 gap-3 rounded-lg bg-muted/40 p-3 text-xs sm:grid-cols-4">
-                            <div>
-                              <p className="text-muted-foreground">Mensalidade</p>
-                              <p className="mt-0.5 font-semibold">
-                                {money(plan.default_monthly_fee)}
-                              </p>
-                            </div>
-                            <div>
-                              <p className="text-muted-foreground">Usuários padrão</p>
-                              <p className="mt-0.5 font-semibold">{plan.default_max_users}</p>
-                            </div>
-                            <div>
-                              <p className="text-muted-foreground">Cota IA / mês</p>
-                              <p className="mt-0.5 font-semibold">
-                                {plan.default_ai_monthly_budget_usd != null
-                                  ? `US$ ${plan.default_ai_monthly_budget_usd.toFixed(0)}`
-                                  : "Livre"}
-                              </p>
-                            </div>
-                            <div>
-                              <p className="text-muted-foreground">Clientes (MRR)</p>
-                              <p className="mt-0.5 font-semibold text-primary">
-                                {planCounts[plan.id]} ({money(mrrPlano)})
-                              </p>
-                            </div>
-                          </div>
-                          <div>
-                            <p className="mb-1.5 text-xs font-medium text-muted-foreground">
-                              Módulos inclusos ({activeModules.length}/{MODULES.length})
-                            </p>
-                            <div className="flex flex-wrap gap-1.5">
-                              {MODULES.map((module) => {
-                                const included = plan.default_modules[module.key] === true;
-                                return (
-                                  <Badge
-                                    key={module.key}
-                                    variant={included ? "secondary" : "outline"}
-                                    className={included ? "" : "opacity-45"}
-                                  >
-                                    {module.label}
-                                  </Badge>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        </CardContent>
-                      </Card>
-                    );
-                  })}
-                </div>
+                <AdminMasterPlans
+                  plans={plans}
+                  plansBackedByDatabase={plansBackedByDatabase}
+                  planosMrr={dadosGraficoPlano}
+                  modules={MODULES}
+                  planCounts={planCounts}
+                  money={money}
+                  abrirEdicaoPlano={abrirEdicaoPlano}
+                />
               </TabsContent>
 
               {/* 4. COBRANÇA */}
@@ -1376,132 +1031,19 @@ function AdminMaster() {
 
               {/* 7. AUDITORIA GLOBAL */}
               <TabsContent value="auditoria" className="mt-0 space-y-6">
-                <AdminMasterSecurityMonitor />
-                <div className="flex flex-wrap items-end justify-between gap-3">
-                  <div>
-                    <h2 className="text-2xl font-semibold tracking-tight">Auditoria global</h2>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      Eventos recentes registrados pela plataforma ({auditoriaFiltrada.length}{" "}
-                      exibidos).
-                    </p>
-                  </div>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => void exportarAuditoriaXlsx()}
-                    disabled={auditoriaFiltrada.length === 0}
-                  >
-                    <Download className="mr-2 h-4 w-4" aria-hidden />
-                    Exportar XLSX
-                  </Button>
-                </div>
-
-                <div className="flex flex-col gap-3 rounded-xl border bg-card p-3 sm:flex-row sm:items-center">
-                  <div className="relative flex-1">
-                    <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-                    <Input
-                      value={auditoriaBusca}
-                      onChange={(e) => setAuditoriaBusca(e.target.value)}
-                      placeholder="Filtrar por ação, entidade, ID ou ator..."
-                      className="pl-9"
-                    />
-                  </div>
-                  <Select value={auditoriaAcaoFiltro} onValueChange={setAuditoriaAcaoFiltro}>
-                    <SelectTrigger className="w-full sm:w-[220px]">
-                      <SelectValue placeholder="Ação" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="todas">Todas as ações</SelectItem>
-                      {acoesAuditoria.map((a) => (
-                        <SelectItem key={a} value={a}>
-                          {a}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <Select
-                    value={auditoriaEntidadeFiltro}
-                    onValueChange={setAuditoriaEntidadeFiltro}
-                  >
-                    <SelectTrigger className="w-full sm:w-[200px]">
-                      <SelectValue placeholder="Entidade" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="todas">Todas as entidades</SelectItem>
-                      {entidadesAuditoria.map((ent) => (
-                        <SelectItem key={ent} value={ent}>
-                          {ent}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="overflow-hidden rounded-xl border bg-card">
-                  <div className="overflow-x-auto">
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead>Data</TableHead>
-                          <TableHead>Evento</TableHead>
-                          <TableHead>Entidade</TableHead>
-                          <TableHead>Secretaria</TableHead>
-                          <TableHead>Identificador</TableHead>
-                          <TableHead>Ator</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {auditoriaFiltrada.length === 0 ? (
-                          <TableRow>
-                            <TableCell
-                              colSpan={6}
-                              className="py-10 text-center text-muted-foreground"
-                            >
-                              Nenhum evento encontrado para os filtros aplicados.
-                            </TableCell>
-                          </TableRow>
-                        ) : (
-                          auditoriaFiltrada.map((event) => (
-                            <TableRow key={event.id}>
-                              <TableCell className="whitespace-nowrap">
-                                {(() => {
-                                  const d = new Date(event.created_at);
-                                  return Number.isNaN(d.getTime())
-                                    ? "—"
-                                    : new Intl.DateTimeFormat("pt-BR", {
-                                        dateStyle: "short",
-                                        timeStyle: "short",
-                                      }).format(d);
-                                })()}
-                              </TableCell>
-                              <TableCell>
-                                <Badge
-                                  variant={
-                                    event.action === "ACCESS_DENIED" ? "destructive" : "outline"
-                                  }
-                                >
-                                  {event.action}
-                                </Badge>
-                              </TableCell>
-                              <TableCell>{event.entity}</TableCell>
-                              <TableCell className="max-w-[180px] truncate text-xs text-muted-foreground">
-                                {event.tenant_id
-                                  ? (tenantNameById.get(event.tenant_id) ?? event.tenant_id)
-                                  : "Global"}
-                              </TableCell>
-                              <TableCell className="max-w-[180px] truncate">
-                                {event.entity_id ?? "—"}
-                              </TableCell>
-                              <TableCell className="max-w-[160px] truncate">
-                                {event.actor_id ?? "Sistema"}
-                              </TableCell>
-                            </TableRow>
-                          ))
-                        )}
-                      </TableBody>
-                    </Table>
-                  </div>
-                </div>
+                <AdminMasterAudit
+                  auditoriaFiltrada={auditoriaFiltrada}
+                  auditoriaBusca={auditoriaBusca}
+                  setAuditoriaBusca={setAuditoriaBusca}
+                  auditoriaAcaoFiltro={auditoriaAcaoFiltro}
+                  setAuditoriaAcaoFiltro={setAuditoriaAcaoFiltro}
+                  auditoriaEntidadeFiltro={auditoriaEntidadeFiltro}
+                  setAuditoriaEntidadeFiltro={setAuditoriaEntidadeFiltro}
+                  acoesAuditoria={acoesAuditoria}
+                  entidadesAuditoria={entidadesAuditoria}
+                  tenantNameById={tenantNameById}
+                  exportarAuditoriaXlsx={exportarAuditoriaXlsx}
+                />
               </TabsContent>
 
               {/* 8. EQUIPE INTERNA */}
