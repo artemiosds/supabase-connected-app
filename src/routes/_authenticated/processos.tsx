@@ -721,7 +721,12 @@ function Processos() {
       </div>
 
       <div className="grid gap-3 sm:grid-cols-3">
-        <div className="group flex items-center justify-between rounded-2xl border border-border/70 bg-card/90 p-4 shadow-2xs transition-all duration-200 hover:border-primary/40 hover:shadow-xs">
+        <button
+          type="button"
+          onClick={() => setFiltroStatus("todos")}
+          aria-pressed={filtroStatus === "todos"}
+          className={`group flex w-full items-center justify-between rounded-2xl border border-border/70 bg-card/90 p-4 text-left shadow-2xs transition-all duration-200 hover:border-primary/40 hover:shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${filtroStatus === "todos" ? "ring-2 ring-primary/40" : ""}`}
+        >
           <div>
             <p className="text-xs font-medium text-muted-foreground">Total de Processos</p>
             <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-foreground">
@@ -731,9 +736,16 @@ function Processos() {
           <div className="flex size-10 items-center justify-center rounded-xl border border-primary/20 bg-primary/5 text-primary">
             <FileText className="size-5" aria-hidden="true" />
           </div>
-        </div>
+        </button>
 
-        <div className="group flex items-center justify-between rounded-2xl border border-border/70 bg-card/90 p-4 shadow-2xs transition-all duration-200 hover:border-amber-500/40 hover:shadow-xs">
+        <button
+          type="button"
+          onClick={() =>
+            setFiltroStatus(filtroStatus === "em_andamento" ? "todos" : "em_andamento")
+          }
+          aria-pressed={filtroStatus === "em_andamento"}
+          className={`group flex w-full items-center justify-between rounded-2xl border border-border/70 bg-card/90 p-4 text-left shadow-2xs transition-all duration-200 hover:border-amber-500/40 hover:shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${filtroStatus === "em_andamento" ? "ring-2 ring-amber-500/40" : ""}`}
+        >
           <div>
             <p className="text-xs font-medium text-muted-foreground">Em Andamento</p>
             <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-amber-600 dark:text-amber-400">
@@ -743,9 +755,14 @@ function Processos() {
           <div className="flex size-10 items-center justify-center rounded-xl border border-amber-500/20 bg-amber-500/10 text-amber-600 dark:text-amber-400">
             <Clock className="size-5" aria-hidden="true" />
           </div>
-        </div>
+        </button>
 
-        <div className="group flex items-center justify-between rounded-2xl border border-border/70 bg-card/90 p-4 shadow-2xs transition-all duration-200 hover:border-emerald-500/40 hover:shadow-xs">
+        <button
+          type="button"
+          onClick={() => setFiltroStatus(filtroStatus === "concluido" ? "todos" : "concluido")}
+          aria-pressed={filtroStatus === "concluido"}
+          className={`group flex w-full items-center justify-between rounded-2xl border border-border/70 bg-card/90 p-4 text-left shadow-2xs transition-all duration-200 hover:border-emerald-500/40 hover:shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${filtroStatus === "concluido" ? "ring-2 ring-emerald-500/40" : ""}`}
+        >
           <div>
             <p className="text-xs font-medium text-muted-foreground">Processos Concluídos</p>
             <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-emerald-600 dark:text-emerald-400">
@@ -755,7 +772,7 @@ function Processos() {
           <div className="flex size-10 items-center justify-center rounded-xl border border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
             <CheckCircle2 className="size-5" aria-hidden="true" />
           </div>
-        </div>
+        </button>
       </div>
 
       {pendente && (

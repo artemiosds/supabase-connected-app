@@ -800,6 +800,8 @@ function Usuarios() {
                     note="Com acesso habilitado"
                     tone="green"
                     icon={UserCheck}
+                    onClick={() => setFiltroStatus(filtroStatus === "active" ? "todos" : "active")}
+                    active={filtroStatus === "active"}
                   />
                   <Metric
                     title="Suspensos"
@@ -807,6 +809,10 @@ function Usuarios() {
                     note="Sem acesso no momento"
                     tone="amber"
                     icon={UserX}
+                    onClick={() =>
+                      setFiltroStatus(filtroStatus === "suspended" ? "todos" : "suspended")
+                    }
+                    active={filtroStatus === "suspended"}
                   />
                   <Metric
                     title="Convites pendentes"
@@ -1854,15 +1860,19 @@ function Metric({
   note,
   tone = "default",
   icon: Icon,
+  onClick,
+  active = false,
 }: {
   title: string;
   value: number;
   note: string;
   tone?: "default" | "green" | "amber";
   icon?: typeof UserRound;
+  onClick?: () => void;
+  active?: boolean;
 }) {
-  return (
-    <div className="group flex items-center justify-between rounded-2xl border border-border/70 bg-card/90 p-4 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-xs">
+  const conteudo = (
+    <>
       <div>
         <p className="text-xs font-medium text-muted-foreground">{title}</p>
         <p
@@ -1891,6 +1901,23 @@ function Metric({
           <Icon className="size-5" />
         </div>
       )}
-    </div>
+    </>
   );
+
+  const classes = `group flex w-full items-center justify-between rounded-2xl border border-border/70 bg-card/90 p-4 text-left shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-xs ${active ? "ring-2 ring-primary/40" : ""}`;
+
+  if (onClick) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        aria-pressed={active}
+        className={`${classes} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}
+      >
+        {conteudo}
+      </button>
+    );
+  }
+
+  return <div className={classes}>{conteudo}</div>;
 }

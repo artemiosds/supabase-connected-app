@@ -1043,7 +1043,12 @@ function Fornecedores() {
               </div>
             </div>
 
-            <div className="group flex items-center justify-between rounded-2xl border border-border/70 bg-card/90 p-4 shadow-2xs transition-all duration-200 hover:border-emerald-500/40 hover:shadow-xs">
+            <button
+              type="button"
+              onClick={() => setFiltroStatus(filtroStatus === "active" ? "todos" : "active")}
+              aria-pressed={filtroStatus === "active"}
+              className={`group flex w-full items-center justify-between rounded-2xl border border-border/70 bg-card/90 p-4 text-left shadow-2xs transition-all duration-200 hover:border-emerald-500/40 hover:shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${filtroStatus === "active" ? "ring-2 ring-emerald-500/40" : ""}`}
+            >
               <div>
                 <p className="text-xs font-medium text-muted-foreground">Cadastros Ativos</p>
                 <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-emerald-600 dark:text-emerald-400">
@@ -1053,9 +1058,14 @@ function Fornecedores() {
               <div className="flex size-10 items-center justify-center rounded-xl border border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
                 <CheckCircle2 className="size-5" aria-hidden="true" />
               </div>
-            </div>
+            </button>
 
-            <div className="group flex items-center justify-between rounded-2xl border border-border/70 bg-card/90 p-4 shadow-2xs transition-all duration-200 hover:border-muted-foreground/40 hover:shadow-xs">
+            <button
+              type="button"
+              onClick={() => setFiltroStatus(filtroStatus === "inactive" ? "todos" : "inactive")}
+              aria-pressed={filtroStatus === "inactive"}
+              className={`group flex w-full items-center justify-between rounded-2xl border border-border/70 bg-card/90 p-4 text-left shadow-2xs transition-all duration-200 hover:border-muted-foreground/40 hover:shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${filtroStatus === "inactive" ? "ring-2 ring-muted-foreground/40" : ""}`}
+            >
               <div>
                 <p className="text-xs font-medium text-muted-foreground">Inativos / Suspensos</p>
                 <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-muted-foreground">
@@ -1065,7 +1075,7 @@ function Fornecedores() {
               <div className="flex size-10 items-center justify-center rounded-xl border border-border bg-muted/40 text-muted-foreground">
                 <AlertCircle className="size-5" aria-hidden="true" />
               </div>
-            </div>
+            </button>
           </div>
 
           <MonitoramentoDocumentalFornecedores
