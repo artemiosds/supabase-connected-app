@@ -22,6 +22,10 @@ verify_jwt = false
 # GitHub Actions authenticates this endpoint with x-workflow-digest-secret.
 verify_jwt = false
 
+[functions.notify-workflow-escalation]
+# Called by the authenticated app right after an escalation (RLS enforced).
+verify_jwt = true
+
 [functions.tenant-integration-settings]
 verify_jwt = true
 

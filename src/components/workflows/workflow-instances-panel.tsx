@@ -520,7 +520,15 @@ export function WorkflowInstancesPanel({
         ...(notaEscalacao.trim() ? { p_note: notaEscalacao.trim() } : {}),
       });
       if (error) throw error;
-      toast.success("Fluxo escalado ao gestor.");
+
+      const { error: notifyError } = await db.functions.invoke("notify-workflow-escalation", {
+        body: { tenant_id: tenantId, instance_id: escalarInstancia.id },
+      });
+      if (notifyError) {
+        toast.warning("Fluxo escalado, mas o e-mail do gestor não foi enviado.");
+      } else {
+        toast.success("Fluxo escalado ao gestor.");
+      }
       setEscalarInstancia(null);
       setGestorEscalacao("");
       setNotaEscalacao("");
