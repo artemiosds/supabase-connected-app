@@ -13,7 +13,9 @@ import { formatarMoeda } from "@/lib/contratacao";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   AlertCircle,
+  AlertTriangle,
   Building2,
+  Check,
   CheckCircle2,
   Download,
   ContactRound,
@@ -37,6 +39,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { OfflineDraftBanner } from "@/components/common/offline-draft-banner";
 import { formatarCnpj, normalizarCnpj, validarCnpj } from "@/lib/cnpj";
+import { validarInscricaoEstadual } from "@/lib/inscricao-estadual";
 import {
   cnpjDivergente,
   mapCnpjProvider,
@@ -124,6 +127,7 @@ type FormularioFornecedor = {
   neighborhood: string;
   city: string;
   state: string;
+  inscricao_estadual: string;
   notes: string;
 };
 
@@ -144,6 +148,7 @@ const FORMULARIO_VAZIO: FormularioFornecedor = {
   neighborhood: "",
   city: "",
   state: "",
+  inscricao_estadual: "",
   notes: "",
 };
 
@@ -435,6 +440,7 @@ function Fornecedores() {
       neighborhood: fornecedor.neighborhood ?? "",
       city: fornecedor.city ?? "",
       state: fornecedor.state ?? "",
+      inscricao_estadual: "",
       notes: parseSupplierVerification(fornecedor.notes).notes,
     });
     setAberto(true);
@@ -1682,6 +1688,41 @@ function Fornecedores() {
                 }}
                 onCity={(value) => atualizarCampo("city", value)}
               />
+
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label htmlFor="fornecedor-ie">Inscrição Estadual (SINTEGRA)</Label>
+                <Input
+                  id="fornecedor-ie"
+                  maxLength={32}
+                  placeholder="Informe a IE ou ISENTO para validação pela UF"
+                  value={formulario.inscricao_estadual}
+                  onChange={(e) => atualizarCampo("inscricao_estadual", e.target.value)}
+                />
+                {formulario.inscricao_estadual.trim() !== "" &&
+                  (() => {
+                    const ieCheck = validarInscricaoEstadual(
+                      formulario.inscricao_estadual,
+                      formulario.state,
+                    );
+                    if (ieCheck.valido) {
+                      const ufLabel = formulario.state.trim().toUpperCase();
+                      return (
+                        <p className="flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                          {formulario.inscricao_estadual.trim().toUpperCase() === "ISENTO"
+                            ? "Contribuinte marcado como ISENTO"
+                            : `IE válida para ${ufLabel}`}
+                        </p>
+                      );
+                    }
+                    return (
+                      <p className="flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-400">
+                        <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+                        {ieCheck.mensagem ?? "Inscrição Estadual inválida para a UF selecionada."}
+                      </p>
+                    );
+                  })()}
+              </div>
 
               <div className="space-y-2 sm:col-span-2">
                 <Label htmlFor="fornecedor-observacoes">Observações internas</Label>
