@@ -16,9 +16,37 @@ export type AutomatedRegularityResult = {
   checkedAt: string;
   cnpj: string;
   razaoSocial: string | null;
+  isMatriz?: boolean | null;
+  matrizCnpj?: string | null;
+  uf?: string | null;
   checks: AutomatedRegularityItem[];
   warnings: string[];
 };
+
+export function ehCnpjFilial(cnpj: string): boolean {
+  const digits = cnpj.replace(/\D/g, "");
+  return digits.length === 14 && digits.slice(8, 12) !== "0001";
+}
+
+export function calcularCnpjMatriz(cnpj: string): string | null {
+  const digits = cnpj.replace(/\D/g, "");
+  if (digits.length !== 14) return null;
+  if (digits.slice(8, 12) === "0001") return digits;
+
+  const base12 = `${digits.slice(0, 8)}0001`;
+  const calcDv = (nums: string, weights: number[]) => {
+    let sum = 0;
+    for (let i = 0; i < weights.length; i += 1) {
+      sum += Number(nums[i]) * weights[i]!;
+    }
+    const r = sum % 11;
+    return r < 2 ? 0 : 11 - r;
+  };
+  const dv1 = calcDv(base12, [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]);
+  const base13 = `${base12}${dv1}`;
+  const dv2 = calcDv(base13, [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]);
+  return `${base13}${dv2}`;
+}
 
 export function mapearSituacaoTcuParaStatus(situacao: string): {
   status: RegularityStatus;

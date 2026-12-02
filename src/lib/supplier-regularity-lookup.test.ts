@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  calcularCnpjMatriz,
+  ehCnpjFilial,
   mapearSituacaoRfbParaStatus,
   mapearSituacaoTcuParaStatus,
 } from "./supplier-regularity-lookup";
@@ -33,5 +35,14 @@ describe("supplier-regularity-lookup: mapeamento TCU / CNJ / CEIS / CNEP e RFB",
       status: "irregular",
       requiresAction: true,
     });
+  });
+
+  it("identifica filial e calcula corretamente o CNPJ da Matriz correspondente", () => {
+    // Matriz real: 00.000.000/0001-91 | Filial 0002 real do mesmo radical: 00.000.000/0002-72
+    expect(ehCnpjFilial("00.000.000/0001-91")).toBe(false);
+    expect(ehCnpjFilial("00.000.000/0002-72")).toBe(true);
+    expect(calcularCnpjMatriz("00.000.000/0002-72")).toBe("00000000000191");
+    expect(calcularCnpjMatriz("00.000.000/0001-91")).toBe("00000000000191");
+    expect(calcularCnpjMatriz("123")).toBeNull();
   });
 });

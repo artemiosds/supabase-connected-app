@@ -781,6 +781,7 @@ export function FichaFornecedor({
                       tenantId={tenantId}
                       supplierId={fornecedor.id}
                       supplierCnpj={fornecedor.cnpj}
+                      supplierName={fornecedor.legal_name}
                       canEdit={true}
                       onSolicitarAnaliseIa={(p) => {
                         setPromptIa(p);

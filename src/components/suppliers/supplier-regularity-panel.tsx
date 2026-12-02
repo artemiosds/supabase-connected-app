@@ -6,8 +6,10 @@ import {
   ExternalLink,
   CheckCircle2,
   AlertTriangle,
+  Building2,
   Download,
   FileCheck,
+  FileText,
   Loader2,
   RefreshCw,
   Search,
@@ -53,18 +55,24 @@ import {
   type RegularitySource,
   type RegularityStatus,
 } from "@/lib/supplier-regularity";
-import { consultarRegularidadeAutomatica } from "@/lib/supplier-regularity-lookup";
+import {
+  calcularCnpjMatriz,
+  consultarRegularidadeAutomatica,
+  ehCnpjFilial,
+} from "@/lib/supplier-regularity-lookup";
 import {
   consultarCertidaoFiscalApi,
   type TipoCertidaoFiscal,
 } from "@/lib/fiscalapi-client";
-import { formatarData } from "@/lib/contratacao";
+import { dataHojeLocalISO, formatarData } from "@/lib/contratacao";
 import { formatarCnpj } from "@/lib/cnpj";
+import { useTenant } from "@/hooks/use-tenant";
 
 interface SupplierRegularityPanelProps {
   tenantId: string;
   supplierId: string;
   supplierCnpj: string;
+  supplierName?: string | undefined;
   canEdit?: boolean;
   onSolicitarAnaliseIa?: ((prompt: string) => void) | undefined;
 }
@@ -73,9 +81,11 @@ export function SupplierRegularityPanel({
   tenantId,
   supplierId,
   supplierCnpj,
+  supplierName,
   canEdit = true,
   onSolicitarAnaliseIa,
 }: SupplierRegularityPanelProps) {
+  const { selecionado } = useTenant();
   const [verificacoes, setVerificacoes] = useState<SupplierRegularityCheck[]>([]);
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
@@ -93,6 +103,10 @@ export function SupplierRegularityPanel({
   const [consultandoAuto, setConsultandoAuto] = useState(false);
   const [modalFiscalAberta, setModalFiscalAberta] = useState(false);
   const [consultandoFiscal, setConsultandoFiscal] = useState(false);
+  const [gerandoCapaPdf, setGerandoCapaPdf] = useState(false);
+
+  const isFilial = ehCnpjFilial(supplierCnpj);
+  const cnpjMatriz = calcularCnpjMatriz(supplierCnpj);
 
   const carregar = useCallback(async () => {
     try {
@@ -260,6 +274,53 @@ export function SupplierRegularityPanel({
     }
   };
 
+  const handleGerarCapaPdf = async () => {
+    if (gerandoCapaPdf || verificacoes.length === 0) return;
+    setGerandoCapaPdf(true);
+    try {
+      const { buildSupplierRegularityCoverText } = await import(
+        "@/lib/supplier-regularity-cover-pdf-helper"
+      );
+      const [{ carregarTimbradoSecretaria }, { buildDocxFromText, docxToModel, renderPdf }] =
+        await Promise.all([import("@/lib/document-branding"), import("@/lib/docx-engine")]);
+
+      const tenantName = selecionado?.nome || "Secretaria Municipal de Saúde";
+      const branding = await carregarTimbradoSecretaria(tenantId, tenantName);
+      const coverText = buildSupplierRegularityCoverText({
+        tenantName,
+        supplierName: supplierName || "Fornecedor Cadastrado",
+        supplierCnpj,
+        checks: verificacoes,
+        generatedAt: new Date(),
+      });
+      const title = `Capa de Regularidade Fiscal — ${formatarCnpj(supplierCnpj)}`;
+      const docxBytes = await buildDocxFromText(coverText, title, "landscape");
+      const model = await docxToModel(docxBytes);
+      const pdfBytes = await renderPdf(model, {
+        branding,
+        title,
+        useTemplatePageSize: true,
+      });
+
+      const blob = new Blob([pdfBytes.slice().buffer as ArrayBuffer], {
+        type: "application/pdf",
+      });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `capa-certidoes-${supplierCnpj.replace(/\D/g, "")}-${dataHojeLocalISO()}.pdf`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      toast.success("Capa consolidada de certidões gerada em PDF timbrado!");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível gerar a capa em PDF.");
+    } finally {
+      setGerandoCapaPdf(false);
+    }
+  };
+
   const temIrregularidade = verificacoes.some((v) => v.status === "irregular" || v.requires_action);
 
   return (
@@ -268,6 +329,21 @@ export function SupplierRegularityPanel({
         <div className="flex items-center gap-2 rounded-md bg-destructive/10 p-3 text-sm text-destructive">
           <AlertTriangle className="h-4 w-4 shrink-0" />
           <span>{erro}</span>
+        </div>
+      )}
+
+      {isFilial && cnpjMatriz && (
+        <div className="flex items-start gap-2 rounded-md border border-blue-300 bg-blue-50 p-3 text-xs text-blue-900 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-200">
+          <Building2 className="mt-0.5 h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
+          <div>
+            <p className="font-semibold">Estabelecimento Filial detectado</p>
+            <p className="mt-0.5 text-blue-800 dark:text-blue-300">
+              Na Receita Federal/PGFN, a Certidão Conjunta Federal (CND) é emitida no CNPJ da{" "}
+              <strong>Matriz ({formatarCnpj(cnpjMatriz)})</strong>, enquanto o CRF/FGTS e as
+              certidões estaduais/municipais devem considerar o CNPJ desta filial (
+              {formatarCnpj(supplierCnpj)}).
+            </p>
+          </div>
         </div>
       )}
 
@@ -342,6 +418,22 @@ export function SupplierRegularityPanel({
                 >
                   <Sparkles className="h-3.5 w-3.5" />
                   <span>Auditar com IA</span>
+                </Button>
+              )}
+              {verificacoes.length > 0 && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void handleGerarCapaPdf()}
+                  disabled={gerandoCapaPdf}
+                >
+                  {gerandoCapaPdf ? (
+                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <FileText className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  Gerar Capa (PDF)
                 </Button>
               )}
               {canEdit && (
