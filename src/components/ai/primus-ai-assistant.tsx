@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Select,
   SelectContent,
@@ -182,6 +181,7 @@ export function PrimusAiAssistant() {
     return () => window.clearInterval(timer);
   }, [sending]);
   const requestGeneration = useRef(0);
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const contextKey = `${selecionado?.id ?? ""}|${feature}|${recordId}|${open}`;
   const currentContextKey = useRef(contextKey);
   currentContextKey.current = contextKey;
@@ -412,6 +412,18 @@ export function PrimusAiAssistant() {
     setPrompt("");
   }
 
+  useEffect(() => {
+    if (!open) return;
+    const reduce =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    messagesEndRef.current?.scrollIntoView({
+      behavior: reduce ? "auto" : "smooth",
+      block: "end",
+    });
+  }, [open, messages, sending]);
+
   if (tenantLoading || !selecionado || !session || isUnavailableDuringSupport) return null;
 
   function toggleAssistant() {
@@ -566,20 +578,25 @@ export function PrimusAiAssistant() {
             </div>
           ) : (
             <>
-              <ScrollArea className="min-h-0 flex-1 p-4">
+              <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
                 <div className="space-y-4">
                   {messages.length === 0 && (
-                    <div className="rounded-lg border border-dashed p-5 text-sm text-muted-foreground">
-                      Pergunte sobre próximos passos, solicite um rascunho de documento, peça uma
-                      leitura de preços ou um resumo de pendências. As respostas usam apenas os
-                      dados autorizados da Secretaria selecionada e o contexto de registro
-                      escolhido.
+                    <div className="rounded-2xl border border-dashed border-border/70 bg-muted/20 p-4 text-sm text-muted-foreground">
+                      <p className="flex items-center gap-2 font-medium text-foreground">
+                        <Sparkles className="size-4 text-primary" aria-hidden="true" />
+                        Como posso ajudar?
+                      </p>
+                      <p className="mt-1 leading-relaxed">
+                        Peça próximos passos, um rascunho de documento, leitura de preços ou um
+                        resumo de pendências. As respostas usam apenas os dados autorizados da
+                        Secretaria e o registro selecionado.
+                      </p>
                     </div>
                   )}
                   {messages.map((message, index) => (
                     <div
                       key={`${index}-${message.role}`}
-                      className={`max-w-[95%] rounded-xl p-3 text-sm ${message.role === "user" ? "ml-auto bg-primary text-primary-foreground" : "mr-auto border bg-muted/50"}`}
+                      className={`max-w-[92%] rounded-2xl p-3 text-sm shadow-2xs ${message.role === "user" ? "ml-auto rounded-br-md bg-primary text-primary-foreground" : "mr-auto rounded-bl-md border border-border/60 bg-muted/40"}`}
                     >
                       <p className="mb-1 text-xs font-medium opacity-70">
                         {message.role === "user" ? "Você" : "Assistente Primus — rascunho"}
@@ -617,7 +634,8 @@ export function PrimusAiAssistant() {
                     </div>
                   )}
                 </div>
-              </ScrollArea>
+                <div ref={messagesEndRef} />
+              </div>
               <div className="space-y-2 border-t px-4 py-2.5 text-xs text-muted-foreground">
                 {feature && ATALHOS_PROMPT[feature]?.length > 0 && (
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -628,7 +646,7 @@ export function PrimusAiAssistant() {
                         type="button"
                         size="sm"
                         variant="secondary"
-                        className="h-6 px-2 text-[11px]"
+                        className="h-6 shrink-0 px-2 text-[11px]"
                         disabled={sending}
                         onClick={() => setPrompt(atalho.prompt)}
                       >
