@@ -1,16 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Download, FileText, Loader2, RefreshCw, Sparkles, Trash2 } from "lucide-react";
+import { Download, FileText, Loader2, RefreshCw, Sparkles, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -41,89 +33,107 @@ const ATALHOS_PROMPT: Record<AiFeatureKey, Array<{ label: string; prompt: string
   assistant: [
     {
       label: "Fluxo Lei 14.133",
-      prompt: "Resuma o fluxo completo da contratação na Lei nº 14.133/2021 e os documentos obrigatórios de cada etapa.",
+      prompt:
+        "Resuma o fluxo completo da contratação na Lei nº 14.133/2021 e os documentos obrigatórios de cada etapa.",
     },
     {
       label: "Ofício formal",
-      prompt: "Redija um ofício administrativo formal da Secretaria Municipal de Saúde pronto para assinatura do Ordenador de Despesas.",
+      prompt:
+        "Redija um ofício administrativo formal da Secretaria Municipal de Saúde pronto para assinatura do Ordenador de Despesas.",
     },
   ],
   documents: [
     {
       label: "Gerar DFD",
-      prompt: "Elabore o Documento de Formalização da Demanda (DFD) completo com base nos dados deste processo, conforme Lei nº 14.133/2021.",
+      prompt:
+        "Elabore o Documento de Formalização da Demanda (DFD) completo com base nos dados deste processo, conforme Lei nº 14.133/2021.",
     },
     {
       label: "Gerar ETP",
-      prompt: "Elabore o Estudo Técnico Preliminar (ETP) completo com justificativa, levantamento de mercado, estimativa e riscos para este processo.",
+      prompt:
+        "Elabore o Estudo Técnico Preliminar (ETP) completo com justificativa, levantamento de mercado, estimativa e riscos para este processo.",
     },
     {
       label: "Gerar TR",
-      prompt: "Elabore a minuta completa do Termo de Referência (TR) com objeto, especificações, obrigações, fiscalização e critérios de pagamento.",
+      prompt:
+        "Elabore a minuta completa do Termo de Referência (TR) com objeto, especificações, obrigações, fiscalização e critérios de pagamento.",
     },
     {
       label: "Dispensa (Art. 75)",
-      prompt: "Redija a justificativa e razão da escolha/preço para contratação direta por dispensa de licitação (Art. 75 da Lei nº 14.133/2021).",
+      prompt:
+        "Redija a justificativa e razão da escolha/preço para contratação direta por dispensa de licitação (Art. 75 da Lei nº 14.133/2021).",
     },
     {
       label: "Mapa de Riscos",
-      prompt: "Monte a Matriz / Mapa de Riscos da contratação com riscos de planejamento, seleção e gestão contratual e medidas mitigadoras.",
+      prompt:
+        "Monte a Matriz / Mapa de Riscos da contratação com riscos de planejamento, seleção e gestão contratual e medidas mitigadoras.",
     },
   ],
   price_research: [
     {
       label: "Analisar cesta",
-      prompt: "Analise as cotações e referências deste processo, aponte possíveis distorções e sugira justificativa conforme IN SEGES/ME nº 65/2021.",
+      prompt:
+        "Analise as cotações e referências deste processo, aponte possíveis distorções e sugira justificativa conforme IN SEGES/ME nº 65/2021.",
     },
     {
       label: "Nota técnica de preços",
-      prompt: "Redija uma nota técnica resumindo a metodologia da pesquisa de preços e a adequação ao valor estimado.",
+      prompt:
+        "Redija uma nota técnica resumindo a metodologia da pesquisa de preços e a adequação ao valor estimado.",
     },
   ],
   supplier_documents: [
     {
       label: "Checar Art. 68",
-      prompt: "Verifique a regularidade fiscal e trabalhista (Art. 68 da Lei nº 14.133/2021) deste fornecedor e liste o que precisa ser regularizado.",
+      prompt:
+        "Verifique a regularidade fiscal e trabalhista (Art. 68 da Lei nº 14.133/2021) deste fornecedor e liste o que precisa ser regularizado.",
     },
     {
       label: "Cobrar certidão",
-      prompt: "Redija uma notificação formal solicitando ao fornecedor a atualização imediata das certidões vencidas ou pendentes.",
+      prompt:
+        "Redija uma notificação formal solicitando ao fornecedor a atualização imediata das certidões vencidas ou pendentes.",
     },
   ],
   contract_monitoring: [
     {
       label: "Prorrogação (Art. 107)",
-      prompt: "Elabore uma minuta de manifestação técnica para prorrogação de vigência contratual (Art. 107 da Lei nº 14.133/2021).",
+      prompt:
+        "Elabore uma minuta de manifestação técnica para prorrogação de vigência contratual (Art. 107 da Lei nº 14.133/2021).",
     },
     {
       label: "Notificar vencimento",
-      prompt: "Redija um ofício ao fornecedor consultando sobre o interesse na renovação do contrato e manutenção das condições vantajosas.",
+      prompt:
+        "Redija um ofício ao fornecedor consultando sobre o interesse na renovação do contrato e manutenção das condições vantajosas.",
     },
   ],
   delivery_receiving: [
     {
       label: "Notificar atraso",
-      prompt: "Redija uma notificação formal ao fornecedor por atraso/inconformidade na entrega da Ordem de Fornecimento, com prazo para regularização.",
+      prompt:
+        "Redija uma notificação formal ao fornecedor por atraso/inconformidade na entrega da Ordem de Fornecimento, com prazo para regularização.",
     },
     {
       label: "Relatório do fiscal",
-      prompt: "Elabore um relatório sucinto de fiscalização contratual (Art. 117) registrando o acompanhamento das entregas.",
+      prompt:
+        "Elabore um relatório sucinto de fiscalização contratual (Art. 117) registrando o acompanhamento das entregas.",
     },
   ],
   tasks: [
     {
       label: "Prioridades de hoje",
-      prompt: "Liste e priorize as pendências mais urgentes da Secretaria para atuação imediata hoje.",
+      prompt:
+        "Liste e priorize as pendências mais urgentes da Secretaria para atuação imediata hoje.",
     },
   ],
   email_alerts: [
     {
       label: "E-mail ao fornecedor",
-      prompt: "Redija um e-mail institucional claro e formal comunicando pendência documental ou prazo contratual ao fornecedor.",
+      prompt:
+        "Redija um e-mail institucional claro e formal comunicando pendência documental ou prazo contratual ao fornecedor.",
     },
     {
       label: "E-mail ao fiscal",
-      prompt: "Redija um e-mail de alerta ao fiscal do contrato sobre vencimento próximo e providências necessárias.",
+      prompt:
+        "Redija um e-mail de alerta ao fiscal do contrato sobre vencimento próximo e providências necessárias.",
     },
   ],
 };
@@ -205,8 +215,8 @@ export function PrimusAiAssistant() {
         }
         const safeFeatures = Array.isArray(data?.features)
           ? data.features.filter((key): key is AiFeatureKey =>
-            AI_FEATURES.some((item) => item.key === key),
-          )
+              AI_FEATURES.some((item) => item.key === key),
+            )
           : [];
         setCapabilities({ enabled: data?.enabled === true, features: safeFeatures });
         setFeature(safeFeatures[0] ?? "");
@@ -301,7 +311,7 @@ export function PrimusAiAssistant() {
     const recentHistory = messages.slice(-8);
     while (
       recentHistory.reduce((total, message) => total + message.content.length, text.length) >
-      24_000 &&
+        24_000 &&
       recentHistory.length
     ) {
       recentHistory.shift();
@@ -404,229 +414,264 @@ export function PrimusAiAssistant() {
 
   if (tenantLoading || !selecionado || !session || isUnavailableDuringSupport) return null;
 
+  function toggleAssistant() {
+    if (open) {
+      requestGeneration.current += 1;
+      setSending(false);
+      setOpen(false);
+      return;
+    }
+    setOpen(true);
+  }
+
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(nextOpen) => {
-        requestGeneration.current += 1;
-        setSending(false);
-        setOpen(nextOpen);
-      }}
-    >
-      <DialogTrigger asChild>
-        <Button
-          variant="outline"
-          size="sm"
-          className="h-9 px-2 sm:px-3"
-          aria-label="Abrir Assistente IA"
+    <>
+      <Button
+        variant="outline"
+        size="sm"
+        className="h-9 px-2 sm:px-3"
+        aria-label="Abrir Assistente IA"
+        aria-expanded={open}
+        aria-controls="primus-ai-panel"
+        onClick={toggleAssistant}
+      >
+        <Sparkles className="h-4 w-4 sm:mr-2" />
+        <span className="hidden sm:inline">Assistente IA</span>
+      </Button>
+      {open && (
+        <aside
+          id="primus-ai-panel"
+          role="complementary"
+          aria-label="Assistente Primus IA"
+          className="fixed inset-y-0 right-0 z-40 flex w-full flex-col border-l border-border bg-background shadow-2xl sm:w-[460px] md:w-[480px]"
         >
-          <Sparkles className="h-4 w-4 sm:mr-2" />
-          <span className="hidden sm:inline">Assistente IA</span>
-        </Button>
-      </DialogTrigger>
-      <DialogContent className="flex max-h-[92vh] w-[calc(100vw-1rem)] max-w-3xl flex-col gap-0 p-0 sm:w-full">
-        <DialogHeader className="border-b p-5 pr-12">
-          <DialogTitle className="flex items-center gap-2">
-            <Sparkles className="h-5 w-5 text-primary" />
-            Assistente Primus
-          </DialogTitle>
-          <DialogDescription>
-            Secretaria ativa: {selecionado.nome}. A IA produz orientação e rascunhos para
-            conferência; não executa ações no sistema.
-          </DialogDescription>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            className="mt-2 w-fit"
-            disabled={loadingCapabilities || sending}
-            onClick={() => setCapabilityRevision((current) => current + 1)}
-          >
-            <RefreshCw className="mr-2 h-4 w-4" />
-            Atualizar permissões
-          </Button>
-        </DialogHeader>
-        <div className="grid gap-4 border-b p-5 sm:grid-cols-2">
-          <div className="space-y-2">
-            <Label>Capacidade</Label>
-            <Select
-              value={feature}
-              onValueChange={(value) => changeFeature(value as AiFeatureKey)}
-              disabled={loadingCapabilities || availableFeatures.length === 0}
-            >
-              <SelectTrigger>
-                <SelectValue
-                  placeholder={
-                    loadingCapabilities ? "Verificando acesso…" : "Selecione a capacidade"
-                  }
-                />
-              </SelectTrigger>
-              <SelectContent>
-                {availableFeatures.map((item) => (
-                  <SelectItem value={item.key} key={item.key}>
-                    {item.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          {feature && NEEDS_RECORD.has(feature) && (
+          <header className="flex items-start justify-between gap-3 border-b p-4">
+            <div className="min-w-0">
+              <h2 className="flex items-center gap-2 text-sm font-semibold">
+                <Sparkles className="size-4 text-primary" aria-hidden="true" />
+                Assistente Primus
+              </h2>
+              <p className="mt-1 truncate text-xs text-muted-foreground">
+                Secretaria: {selecionado.nome} · orientação e rascunhos para conferência.
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-1">
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                className="size-8"
+                disabled={loadingCapabilities || sending}
+                onClick={() => setCapabilityRevision((current) => current + 1)}
+                aria-label="Atualizar permissões"
+                title="Atualizar permissões"
+              >
+                <RefreshCw className="size-4" />
+              </Button>
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                className="size-8"
+                onClick={() => {
+                  requestGeneration.current += 1;
+                  setSending(false);
+                  setOpen(false);
+                }}
+                aria-label="Fechar assistente"
+                title="Fechar assistente"
+              >
+                <X className="size-4" />
+              </Button>
+            </div>
+          </header>
+          <div className="grid gap-3 border-b p-4 sm:grid-cols-2">
             <div className="space-y-2">
-              <Label>Registro</Label>
+              <Label>Capacidade</Label>
               <Select
-                value={recordId}
-                onValueChange={changeRecord}
-                disabled={loadingChoices || choices.length === 0}
+                value={feature}
+                onValueChange={(value) => changeFeature(value as AiFeatureKey)}
+                disabled={loadingCapabilities || availableFeatures.length === 0}
               >
                 <SelectTrigger>
                   <SelectValue
                     placeholder={
-                      loadingChoices
-                        ? "Carregando registros…"
-                        : choices.length
-                          ? "Selecione"
-                          : "Nenhum registro disponível"
+                      loadingCapabilities ? "Verificando acesso…" : "Selecione a capacidade"
                     }
                   />
                 </SelectTrigger>
                 <SelectContent>
-                  {choices.map((choice) => (
-                    <SelectItem value={choice.id} key={choice.id}>
-                      {choice.label}
-                      {choice.secondary ? ` (${choice.secondary})` : ""}
+                  {availableFeatures.map((item) => (
+                    <SelectItem value={item.key} key={item.key}>
+                      {item.label}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
-          )}
-          {currentFeature && (
-            <p className="text-xs text-muted-foreground sm:col-span-2">
-              {currentFeature.description}
-            </p>
-          )}
-          {feature && NEEDS_RECORD.has(feature) && !loadingChoices && choices.length === 0 &&
-            !capabilityError && (
-              <p className="text-xs text-amber-700 sm:col-span-2">
-                Esta capacidade precisa de um registro cadastrado e acessível nesta Secretaria.
-                Cadastre o processo, fornecedor ou contrato correspondente, ou selecione outro recurso.
+            {feature && NEEDS_RECORD.has(feature) && (
+              <div className="space-y-2">
+                <Label>Registro</Label>
+                <Select
+                  value={recordId}
+                  onValueChange={changeRecord}
+                  disabled={loadingChoices || choices.length === 0}
+                >
+                  <SelectTrigger>
+                    <SelectValue
+                      placeholder={
+                        loadingChoices
+                          ? "Carregando registros…"
+                          : choices.length
+                            ? "Selecione"
+                            : "Nenhum registro disponível"
+                      }
+                    />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {choices.map((choice) => (
+                      <SelectItem value={choice.id} key={choice.id}>
+                        {choice.label}
+                        {choice.secondary ? ` (${choice.secondary})` : ""}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+            {currentFeature && (
+              <p className="text-xs text-muted-foreground sm:col-span-2">
+                {currentFeature.description}
               </p>
             )}
-        </div>
-        {loadingCapabilities ? (
-          <div className="flex min-h-64 items-center justify-center">
-            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-          </div>
-        ) : capabilityError ? (
-          <div className="m-5 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
-            {capabilityError}
-          </div>
-        ) : (
-          <>
-            <ScrollArea className="min-h-48 flex-1 p-5">
-              <div className="space-y-4">
-                {messages.length === 0 && (
-                  <div className="rounded-lg border border-dashed p-5 text-sm text-muted-foreground">
-                    Pergunte sobre próximos passos, solicite um rascunho de documento, peça uma
-                    leitura de preços ou um resumo de pendências. As respostas usam apenas os dados
-                    autorizados da Secretaria selecionada e o contexto de registro escolhido.
-                  </div>
-                )}
-                {messages.map((message, index) => (
-                  <div
-                    key={`${index}-${message.role}`}
-                    className={`max-w-[95%] rounded-xl p-3 text-sm ${message.role === "user" ? "ml-auto bg-primary text-primary-foreground" : "mr-auto border bg-muted/50"}`}
-                  >
-                    <p className="mb-1 text-xs font-medium opacity-70">
-                      {message.role === "user" ? "Você" : "Assistente Primus — rascunho"}
-                    </p>
-                    <div className="whitespace-pre-wrap">{message.content}</div>
-                    {message.role === "assistant" && message.content.trim().length > 60 && (
-                      <div className="mt-3 flex flex-wrap gap-2 border-t pt-3">
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          onClick={() => void downloadDocumentDraft(message.content, "docx")}
-                        >
-                          <FileText className="mr-2 h-4 w-4" />
-                          Baixar DOCX timbrado
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          onClick={() => void downloadDocumentDraft(message.content, "pdf")}
-                        >
-                          <Download className="mr-2 h-4 w-4" />
-                          Baixar PDF
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                ))}
-                {sending && (
-                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Preparando resposta com os dados da Secretaria…{" "}
-                    {elapsedSeconds > 0 ? `(${elapsedSeconds}s)` : ""}
-                  </div>
-                )}
-              </div>
-            </ScrollArea>
-            <div className="space-y-2 border-t px-5 py-3 text-xs text-muted-foreground">
-              {feature && ATALHOS_PROMPT[feature]?.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="font-medium text-foreground">Atalhos rápidos:</span>
-                  {ATALHOS_PROMPT[feature].map((atalho) => (
-                    <Button
-                      key={atalho.label}
-                      type="button"
-                      size="sm"
-                      variant="secondary"
-                      className="h-6 px-2 text-[11px]"
-                      disabled={sending}
-                      onClick={() => setPrompt(atalho.prompt)}
-                    >
-                      {atalho.label}
-                    </Button>
-                  ))}
-                </div>
+            {feature &&
+              NEEDS_RECORD.has(feature) &&
+              !loadingChoices &&
+              choices.length === 0 &&
+              !capabilityError && (
+                <p className="text-xs text-amber-700 sm:col-span-2">
+                  Esta capacidade precisa de um registro cadastrado e acessível nesta Secretaria.
+                  Cadastre o processo, fornecedor ou contrato correspondente, ou selecione outro
+                  recurso.
+                </p>
               )}
-              <p>
-                A solicitação e o contexto selecionado são processados pelo provedor configurado.
-                Revise o resultado e confirme normas, valores e dados antes de usar.
-              </p>
+          </div>
+          {loadingCapabilities ? (
+            <div className="flex min-h-64 items-center justify-center">
+              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
             </div>
-            <DialogFooter className="flex-col gap-2 border-t p-4 sm:flex-row sm:items-end sm:justify-between">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={!messages.length || sending}
-                onClick={() => setMessages([])}
-              >
-                <Trash2 className="mr-2 h-4 w-4" />
-                Limpar conversa
-              </Button>
-              <div className="w-full sm:max-w-xl">
-                <AssistantComposer
-                  value={prompt}
-                  onChange={setPrompt}
-                  onSend={(text) => void sendMessage(text)}
-                  busy={sending}
-                  disabled={!feature}
-                  blocked={feature !== "" && NEEDS_RECORD.has(feature) && !recordId}
-                  blockedTitle="Selecione o registro que deseja analisar."
-                  placeholder="Descreva o que precisa ou clique em um atalho acima…"
-                  maxLength={3000}
-                  ariaLabel="Mensagem para o assistente"
-                />
+          ) : capabilityError ? (
+            <div className="m-5 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+              {capabilityError}
+            </div>
+          ) : (
+            <>
+              <ScrollArea className="min-h-0 flex-1 p-4">
+                <div className="space-y-4">
+                  {messages.length === 0 && (
+                    <div className="rounded-lg border border-dashed p-5 text-sm text-muted-foreground">
+                      Pergunte sobre próximos passos, solicite um rascunho de documento, peça uma
+                      leitura de preços ou um resumo de pendências. As respostas usam apenas os
+                      dados autorizados da Secretaria selecionada e o contexto de registro
+                      escolhido.
+                    </div>
+                  )}
+                  {messages.map((message, index) => (
+                    <div
+                      key={`${index}-${message.role}`}
+                      className={`max-w-[95%] rounded-xl p-3 text-sm ${message.role === "user" ? "ml-auto bg-primary text-primary-foreground" : "mr-auto border bg-muted/50"}`}
+                    >
+                      <p className="mb-1 text-xs font-medium opacity-70">
+                        {message.role === "user" ? "Você" : "Assistente Primus — rascunho"}
+                      </p>
+                      <div className="whitespace-pre-wrap">{message.content}</div>
+                      {message.role === "assistant" && message.content.trim().length > 60 && (
+                        <div className="mt-3 flex flex-wrap gap-2 border-t pt-3">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => void downloadDocumentDraft(message.content, "docx")}
+                          >
+                            <FileText className="mr-2 h-4 w-4" />
+                            Baixar DOCX timbrado
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => void downloadDocumentDraft(message.content, "pdf")}
+                          >
+                            <Download className="mr-2 h-4 w-4" />
+                            Baixar PDF
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                  {sending && (
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Preparando resposta com os dados da Secretaria…{" "}
+                      {elapsedSeconds > 0 ? `(${elapsedSeconds}s)` : ""}
+                    </div>
+                  )}
+                </div>
+              </ScrollArea>
+              <div className="space-y-2 border-t px-4 py-2.5 text-xs text-muted-foreground">
+                {feature && ATALHOS_PROMPT[feature]?.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-medium text-foreground">Atalhos rápidos:</span>
+                    {ATALHOS_PROMPT[feature].map((atalho) => (
+                      <Button
+                        key={atalho.label}
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        className="h-6 px-2 text-[11px]"
+                        disabled={sending}
+                        onClick={() => setPrompt(atalho.prompt)}
+                      >
+                        {atalho.label}
+                      </Button>
+                    ))}
+                  </div>
+                )}
+                <p>
+                  A solicitação e o contexto selecionado são processados pelo provedor configurado.
+                  Revise o resultado e confirme normas, valores e dados antes de usar.
+                </p>
               </div>
-            </DialogFooter>
-          </>
-        )}
-      </DialogContent>
-    </Dialog>
+              <div className="flex flex-col gap-2 border-t p-4 sm:flex-row sm:items-end sm:justify-between">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={!messages.length || sending}
+                  onClick={() => setMessages([])}
+                >
+                  <Trash2 className="mr-2 h-4 w-4" />
+                  Limpar conversa
+                </Button>
+                <div className="w-full sm:max-w-xl">
+                  <AssistantComposer
+                    value={prompt}
+                    onChange={setPrompt}
+                    onSend={(text) => void sendMessage(text)}
+                    busy={sending}
+                    disabled={!feature}
+                    blocked={feature !== "" && NEEDS_RECORD.has(feature) && !recordId}
+                    blockedTitle="Selecione o registro que deseja analisar."
+                    placeholder="Descreva o que precisa ou clique em um atalho acima…"
+                    maxLength={3000}
+                    ariaLabel="Mensagem para o assistente"
+                  />
+                </div>
+              </div>
+            </>
+          )}
+        </aside>
+      )}
+    </>
   );
 }
