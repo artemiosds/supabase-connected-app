@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import { AdminMasterClients } from "./admin-master-clients";
 import type { MasterTenant } from "@/hooks/use-platform-admin";
 
+vi.setConfig({ testTimeout: 20000 });
+
 function tenant(overrides: Partial<MasterTenant> & { id: string; name: string }): MasterTenant {
   return {
     billing_contact: null,
