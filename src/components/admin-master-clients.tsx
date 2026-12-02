@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Loader2, Plus, Search, Sparkles, Users } from "lucide-react";
+import { ChevronLeft, ChevronRight, Loader2, Plus, Search, Sparkles, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -79,6 +79,9 @@ export function AdminMasterClients({
   const [clienteBusca, setClienteBusca] = useState("");
   const [clienteStatusFiltro, setClienteStatusFiltro] = useState("todos");
   const [clientePlanoFiltro, setClientePlanoFiltro] = useState("todos");
+  const [paginaClientes, setPaginaClientes] = useState(1);
+
+  const ITENS_POR_PAGINA = 10;
 
   const clientesFiltrados = useMemo(
     () =>
@@ -89,6 +92,12 @@ export function AdminMasterClients({
       }),
     [tenants, clienteBusca, clienteStatusFiltro, clientePlanoFiltro],
   );
+
+  const totalPaginas = Math.max(1, Math.ceil(clientesFiltrados.length / ITENS_POR_PAGINA));
+  const paginaAtual = Math.min(Math.max(1, paginaClientes), totalPaginas);
+  const inicio = (paginaAtual - 1) * ITENS_POR_PAGINA;
+  const clientesPaginados = clientesFiltrados.slice(inicio, inicio + ITENS_POR_PAGINA);
+  const fim = Math.min(inicio + ITENS_POR_PAGINA, clientesFiltrados.length);
 
   return (
     <>
@@ -110,12 +119,21 @@ export function AdminMasterClients({
           <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
           <Input
             value={clienteBusca}
-            onChange={(e) => setClienteBusca(e.target.value)}
+            onChange={(e) => {
+              setClienteBusca(e.target.value);
+              setPaginaClientes(1);
+            }}
             placeholder="Buscar por Secretaria, município, UF ou CNPJ..."
             className="pl-9"
           />
         </div>
-        <Select value={clienteStatusFiltro} onValueChange={setClienteStatusFiltro}>
+        <Select
+          value={clienteStatusFiltro}
+          onValueChange={(valor) => {
+            setClienteStatusFiltro(valor);
+            setPaginaClientes(1);
+          }}
+        >
           <SelectTrigger className="w-full sm:w-[190px]">
             <SelectValue placeholder="Situação comercial" />
           </SelectTrigger>
@@ -128,7 +146,13 @@ export function AdminMasterClients({
             ))}
           </SelectContent>
         </Select>
-        <Select value={clientePlanoFiltro} onValueChange={setClientePlanoFiltro}>
+        <Select
+          value={clientePlanoFiltro}
+          onValueChange={(valor) => {
+            setClientePlanoFiltro(valor);
+            setPaginaClientes(1);
+          }}
+        >
           <SelectTrigger className="w-full sm:w-[160px]">
             <SelectValue placeholder="Plano" />
           </SelectTrigger>
@@ -168,7 +192,7 @@ export function AdminMasterClients({
                   </TableCell>
                 </TableRow>
               ) : (
-                clientesFiltrados.map((tenant) => {
+                clientesPaginados.map((tenant) => {
                   const activeCount = activeUsersByTenant[tenant.id] ?? 0;
                   const aiStatus = aiEnabledByTenant[tenant.id];
                   const nearLimit = tenant.max_users > 0 && activeCount >= tenant.max_users;
@@ -314,6 +338,37 @@ export function AdminMasterClients({
             </TableBody>
           </Table>
         </div>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+        <p className="text-xs text-muted-foreground">
+          Exibindo {clientesFiltrados.length === 0 ? 0 : inicio + 1}–{fim} de{" "}
+          {clientesFiltrados.length} cliente(s)
+          {totalPaginas > 1 ? ` · página ${paginaAtual} de ${totalPaginas}` : ""}
+        </p>
+        {totalPaginas > 1 && (
+          <div className="flex items-center gap-1.5">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={paginaAtual <= 1}
+              onClick={() => setPaginaClientes((atual) => Math.max(1, atual - 1))}
+            >
+              <ChevronLeft className="mr-1 h-3.5 w-3.5" aria-hidden />
+              Anterior
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={paginaAtual >= totalPaginas}
+              onClick={() => setPaginaClientes((atual) => Math.min(totalPaginas, atual + 1))}
+            >
+              Próxima
+              <ChevronRight className="ml-1 h-3.5 w-3.5" aria-hidden />
+            </Button>
+          </div>
+        )}
       </div>
     </>
   );
