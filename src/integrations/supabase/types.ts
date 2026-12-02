@@ -4461,6 +4461,8 @@ export type Database = {
           created_at: string
           current_step_order: number
           due_date: string | null
+          escalated_at: string | null
+          escalated_to: string | null
           entity_id: string | null
           entity_label: string | null
           entity_type: string
@@ -4481,6 +4483,8 @@ export type Database = {
           created_at?: string
           current_step_order?: number
           due_date?: string | null
+          escalated_at?: string | null
+          escalated_to?: string | null
           entity_id?: string | null
           entity_label?: string | null
           entity_type?: string
@@ -4501,6 +4505,8 @@ export type Database = {
           created_at?: string
           current_step_order?: number
           due_date?: string | null
+          escalated_at?: string | null
+          escalated_to?: string | null
           entity_id?: string | null
           entity_label?: string | null
           entity_type?: string
@@ -4866,6 +4872,15 @@ export type Database = {
       }
       end_platform_support_session: {
         Args: { p_session_id: string }
+        Returns: undefined
+      }
+      escalate_workflow_instance: {
+        Args: {
+          p_instance_id: string
+          p_manager_id: string
+          p_note?: string
+          p_tenant_id: string
+        }
         Returns: undefined
       }
       finalize_generated_document_signature: {

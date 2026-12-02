@@ -19,6 +19,7 @@ import {
   Plus,
   Search,
   Send,
+  ShieldAlert,
   Timer,
   Workflow,
   X,
@@ -177,6 +178,11 @@ export function WorkflowInstancesPanel({
   const [anotacoesChecklist, setAnotacoesChecklist] = useState<MapaAnotacoesChecklist>({});
   const [editandoNotaItemId, setEditandoNotaItemId] = useState<string | null>(null);
   const [textoNotaTemp, setTextoNotaTemp] = useState("");
+
+  const [escalarInstancia, setEscalarInstancia] = useState<Instance | null>(null);
+  const [gestorEscalacao, setGestorEscalacao] = useState("");
+  const [notaEscalacao, setNotaEscalacao] = useState("");
+  const [escalando, setEscalando] = useState(false);
 
   const [busca, setBusca] = useState("");
   const [filtroStatus, setFiltroStatus] = useState<FiltroStatusInstancia>("todos");
@@ -503,6 +509,29 @@ export function WorkflowInstancesPanel({
     setProximoResponsavel(instance.assigned_to ?? "");
   }
 
+  async function confirmarEscalacao() {
+    if (!escalarInstancia || !gestorEscalacao || escalando) return;
+    setEscalando(true);
+    try {
+      const { error } = await db.rpc("escalate_workflow_instance", {
+        p_tenant_id: tenantId,
+        p_instance_id: escalarInstancia.id,
+        p_manager_id: gestorEscalacao,
+        ...(notaEscalacao.trim() ? { p_note: notaEscalacao.trim() } : {}),
+      });
+      if (error) throw error;
+      toast.success("Fluxo escalado ao gestor.");
+      setEscalarInstancia(null);
+      setGestorEscalacao("");
+      setNotaEscalacao("");
+      await onReload();
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : "Não foi possível escalar o fluxo.");
+    } finally {
+      setEscalando(false);
+    }
+  }
+
   if (loading) {
     return (
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-busy="true">
@@ -743,6 +772,14 @@ export function WorkflowInstancesPanel({
                             {sla.rotulo}
                           </Badge>
                         )}
+                        {instance.escalated_at && (
+                          <Badge
+                            variant="outline"
+                            className="ml-1 rounded-full border-amber-500/30 bg-amber-500/10 text-[10px] text-amber-700 dark:text-amber-300"
+                          >
+                            Escalado
+                          </Badge>
+                        )}
                       </p>
                       {emAndamento && (
                         <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
@@ -804,6 +841,21 @@ export function WorkflowInstancesPanel({
                             Cancelar
                           </Button>
                         </>
+                      )}
+                      {canOperate && emAndamento && sla.alertaGargalo && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="border-amber-500/40 text-amber-700 hover:bg-amber-500/10 dark:text-amber-300"
+                          onClick={() => {
+                            setEscalarInstancia(instance);
+                            setGestorEscalacao("");
+                            setNotaEscalacao("");
+                          }}
+                        >
+                          <ShieldAlert className="mr-1.5 size-3.5" aria-hidden="true" />
+                          Escalar
+                        </Button>
                       )}
                       {itensChecklist.length > 0 && (
                         <Button
@@ -1140,6 +1192,65 @@ export function WorkflowInstancesPanel({
               ))}
             </ol>
           )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(escalarInstancia)}
+        onOpenChange={(aberto) => {
+          if (aberto || escalando) return;
+          setEscalarInstancia(null);
+          setGestorEscalacao("");
+          setNotaEscalacao("");
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Escalar gargalo</DialogTitle>
+            <DialogDescription>
+              Encaminhe o fluxo “{escalarInstancia?.title}” ao gestor para destravar a etapa parada.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label>Gestor responsável</Label>
+              <AssigneeSelect
+                label="Gestor responsável"
+                members={members}
+                value={gestorEscalacao || null}
+                onChange={(valor) => setGestorEscalacao(valor)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="escalacao-nota">Observação (opcional)</Label>
+              <Textarea
+                id="escalacao-nota"
+                value={notaEscalacao}
+                maxLength={2000}
+                rows={2}
+                placeholder="Ex.: Etapa parada há 8 dias aguardando parecer."
+                onChange={(event) => setNotaEscalacao(event.target.value)}
+              />
+            </div>
+          </div>
+          <DialogFooter className="gap-2 sm:justify-end">
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => setEscalarInstancia(null)}
+              disabled={escalando}
+            >
+              Voltar
+            </Button>
+            <Button
+              type="button"
+              onClick={() => void confirmarEscalacao()}
+              disabled={escalando || !gestorEscalacao}
+            >
+              {escalando && <Loader2 className="mr-1.5 size-4 animate-spin" aria-hidden="true" />}
+              Escalar
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
