@@ -2586,59 +2586,99 @@ function Documentos() {
       ) : (
         <>
           <div className="print:hidden grid gap-4 sm:grid-cols-3">
-            <Card className="rounded-2xl border-border/70 bg-card/90 shadow-2xs transition-all duration-200 hover:border-primary/40 hover:shadow-xs">
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle className="text-sm font-medium text-muted-foreground">
-                  Documentos ativos
-                </CardTitle>
-                <div className="flex size-9 items-center justify-center rounded-xl border border-primary/15 bg-primary/10 text-primary">
-                  <FileCheck2 className="size-4" aria-hidden="true" />
-                </div>
-              </CardHeader>
-              <CardContent>
-                <p className="text-2xl font-bold tracking-tight text-foreground">
-                  {documentos.length}
-                </p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Cadastrados no acervo da Secretaria
-                </p>
-              </CardContent>
+            <Card
+              className={`rounded-2xl border-border/70 bg-card/90 shadow-2xs transition-all duration-200 hover:border-primary/40 hover:shadow-xs focus-within:ring-2 focus-within:ring-ring ${situacaoVencimentoFiltro === "todos" ? "ring-2 ring-primary/40" : ""}`}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setAba("vencimentos");
+                  setSituacaoVencimentoFiltro("todos");
+                }}
+                aria-pressed={situacaoVencimentoFiltro === "todos"}
+                className="w-full rounded-2xl text-left focus-visible:outline-none"
+              >
+                <CardHeader className="flex flex-row items-center justify-between pb-2">
+                  <CardTitle className="text-sm font-medium text-muted-foreground">
+                    Documentos ativos
+                  </CardTitle>
+                  <div className="flex size-9 items-center justify-center rounded-xl border border-primary/15 bg-primary/10 text-primary">
+                    <FileCheck2 className="size-4" aria-hidden="true" />
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-2xl font-bold tracking-tight text-foreground">
+                    {documentos.length}
+                  </p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Cadastrados no acervo da Secretaria
+                  </p>
+                </CardContent>
+              </button>
             </Card>
 
-            <Card className="rounded-2xl border-border/70 bg-card/90 shadow-2xs transition-all duration-200 hover:border-destructive/40 hover:shadow-xs">
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle className="text-sm font-medium text-muted-foreground">
-                  Vencidos
-                </CardTitle>
-                <div className="flex size-9 items-center justify-center rounded-xl border border-destructive/20 bg-destructive/10 text-destructive">
-                  <AlertOctagon className="size-4" aria-hidden="true" />
-                </div>
-              </CardHeader>
-              <CardContent>
-                <p className="text-2xl font-bold tracking-tight text-destructive">{vencidos}</p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Exigem certidão recente ou renovação
-                </p>
-              </CardContent>
+            <Card
+              className={`rounded-2xl border-border/70 bg-card/90 shadow-2xs transition-all duration-200 hover:border-destructive/40 hover:shadow-xs focus-within:ring-2 focus-within:ring-ring ${situacaoVencimentoFiltro === "vencidos" ? "ring-2 ring-destructive/40" : ""}`}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setAba("vencimentos");
+                  setSituacaoVencimentoFiltro(
+                    situacaoVencimentoFiltro === "vencidos" ? "todos" : "vencidos",
+                  );
+                }}
+                aria-pressed={situacaoVencimentoFiltro === "vencidos"}
+                className="w-full rounded-2xl text-left focus-visible:outline-none"
+              >
+                <CardHeader className="flex flex-row items-center justify-between pb-2">
+                  <CardTitle className="text-sm font-medium text-muted-foreground">
+                    Vencidos
+                  </CardTitle>
+                  <div className="flex size-9 items-center justify-center rounded-xl border border-destructive/20 bg-destructive/10 text-destructive">
+                    <AlertOctagon className="size-4" aria-hidden="true" />
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-2xl font-bold tracking-tight text-destructive">{vencidos}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Exigem certidão recente ou renovação
+                  </p>
+                </CardContent>
+              </button>
             </Card>
 
-            <Card className="rounded-2xl border-border/70 bg-card/90 shadow-2xs transition-all duration-200 hover:border-amber-500/40 hover:shadow-xs">
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle className="text-sm font-medium text-muted-foreground">
-                  Vencem em até 30 dias
-                </CardTitle>
-                <div className="flex size-9 items-center justify-center rounded-xl border border-amber-500/20 bg-amber-500/10 text-amber-600 dark:text-amber-400">
-                  <Clock className="size-4" aria-hidden="true" />
-                </div>
-              </CardHeader>
-              <CardContent>
-                <p className="text-2xl font-bold tracking-tight text-amber-600 dark:text-amber-400">
-                  {proximos}
-                </p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Acompanhamento prioritário no radar
-                </p>
-              </CardContent>
+            <Card
+              className={`rounded-2xl border-border/70 bg-card/90 shadow-2xs transition-all duration-200 hover:border-amber-500/40 hover:shadow-xs focus-within:ring-2 focus-within:ring-ring ${situacaoVencimentoFiltro === "30dias" ? "ring-2 ring-amber-500/40" : ""}`}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setAba("vencimentos");
+                  setSituacaoVencimentoFiltro(
+                    situacaoVencimentoFiltro === "30dias" ? "todos" : "30dias",
+                  );
+                }}
+                aria-pressed={situacaoVencimentoFiltro === "30dias"}
+                className="w-full rounded-2xl text-left focus-visible:outline-none"
+              >
+                <CardHeader className="flex flex-row items-center justify-between pb-2">
+                  <CardTitle className="text-sm font-medium text-muted-foreground">
+                    Vencem em até 30 dias
+                  </CardTitle>
+                  <div className="flex size-9 items-center justify-center rounded-xl border border-amber-500/20 bg-amber-500/10 text-amber-600 dark:text-amber-400">
+                    <Clock className="size-4" aria-hidden="true" />
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-2xl font-bold tracking-tight text-amber-600 dark:text-amber-400">
+                    {proximos}
+                  </p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Acompanhamento prioritário no radar
+                  </p>
+                </CardContent>
+              </button>
             </Card>
           </div>
 

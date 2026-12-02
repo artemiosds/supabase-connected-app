@@ -143,7 +143,9 @@ function emptyDemandForm(): DemandaFormState {
   };
 }
 
-function resolveStatus(d: DemandaPCARow): "submitted" | "approved" | "rejected" | "cancelled" | "converted" {
+function resolveStatus(
+  d: DemandaPCARow,
+): "submitted" | "approved" | "rejected" | "cancelled" | "converted" {
   if (d.process_id || d.review_status === "converted") return "converted";
   if (d.review_status === "cancelled") return "cancelled";
   if (d.review_status === "rejected") return "rejected";
@@ -256,11 +258,7 @@ function PcaPage() {
       setCapabilities((capsRes.data?.[0] as DemandCapabilities) ?? null);
 
       const processIds = Array.from(
-        new Set(
-          demandsRows
-            .map((d) => d.process_id)
-            .filter((id): id is string => Boolean(id)),
-        ),
+        new Set(demandsRows.map((d) => d.process_id).filter((id): id is string => Boolean(id))),
       );
       if (processIds.length > 0) {
         const { data: procData } = await db
@@ -307,7 +305,11 @@ function PcaPage() {
     const termo = busca.trim().toLocaleLowerCase("pt-BR");
     return demandas.filter((d) => {
       const status = resolveStatus(d);
-      if (filtroStatus !== "todas" && status !== filtroStatus) return false;
+      if (filtroStatus === "aprovadas_vinculadas") {
+        if (status !== "approved" && status !== "converted") return false;
+      } else if (filtroStatus !== "todas" && status !== filtroStatus) {
+        return false;
+      }
       if (filtroCategoria !== "todas" && (d.category || "bens") !== filtroCategoria) return false;
       if (!termo) return true;
       return [d.title, d.justification, d.requesting_unit, d.responsible_name]
@@ -362,7 +364,9 @@ function PcaPage() {
   function abrirEdicaoDemanda(demand: DemandaPCARow) {
     const rawItems = Array.isArray(demand.items) ? demand.items : [];
     const parsedItems: ItemFormDraft[] = rawItems
-      .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object" && !Array.isArray(item)))
+      .filter((item): item is Record<string, unknown> =>
+        Boolean(item && typeof item === "object" && !Array.isArray(item)),
+      )
       .map((item) => ({
         key: crypto.randomUUID(),
         description: String(item["description"] ?? ""),
@@ -660,7 +664,12 @@ function PcaPage() {
 
       {/* Cards de Indicadores do Exercício */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="group flex items-center justify-between rounded-2xl border border-border/70 bg-card/90 p-4 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-xs">
+        <button
+          type="button"
+          onClick={() => setFiltroStatus("todas")}
+          aria-pressed={filtroStatus === "todas"}
+          className={`group flex w-full items-center justify-between rounded-2xl border border-border/70 bg-card/90 p-4 text-left shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${filtroStatus === "todas" ? "ring-2 ring-primary/40" : ""}`}
+        >
           <div>
             <p className="text-xs font-medium text-muted-foreground">Demandas no Exercício</p>
             <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-foreground">
@@ -676,9 +685,14 @@ function PcaPage() {
           <div className="flex size-10 items-center justify-center rounded-xl border border-primary/20 bg-primary/5 text-primary">
             <Layers className="size-5" aria-hidden="true" />
           </div>
-        </div>
+        </button>
 
-        <div className="group flex items-center justify-between rounded-2xl border border-border/70 bg-card/90 p-4 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-amber-500/40 hover:shadow-xs">
+        <button
+          type="button"
+          onClick={() => setFiltroStatus(filtroStatus === "submitted" ? "todas" : "submitted")}
+          aria-pressed={filtroStatus === "submitted"}
+          className={`group flex w-full items-center justify-between rounded-2xl border border-border/70 bg-card/90 p-4 text-left shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-amber-500/40 hover:shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${filtroStatus === "submitted" ? "ring-2 ring-amber-500/40" : ""}`}
+        >
           <div>
             <p className="text-xs font-medium text-muted-foreground">Aguardando Aprovação</p>
             <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-amber-600 dark:text-amber-400">
@@ -689,9 +703,18 @@ function PcaPage() {
           <div className="flex size-10 items-center justify-center rounded-xl border border-amber-500/20 bg-amber-500/10 text-amber-600 dark:text-amber-400">
             <Clock className="size-5" aria-hidden="true" />
           </div>
-        </div>
+        </button>
 
-        <div className="group flex items-center justify-between rounded-2xl border border-border/70 bg-card/90 p-4 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-500/40 hover:shadow-xs">
+        <button
+          type="button"
+          onClick={() =>
+            setFiltroStatus(
+              filtroStatus === "aprovadas_vinculadas" ? "todas" : "aprovadas_vinculadas",
+            )
+          }
+          aria-pressed={filtroStatus === "aprovadas_vinculadas"}
+          className={`group flex w-full items-center justify-between rounded-2xl border border-border/70 bg-card/90 p-4 text-left shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-500/40 hover:shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${filtroStatus === "aprovadas_vinculadas" ? "ring-2 ring-emerald-500/40" : ""}`}
+        >
           <div>
             <p className="text-xs font-medium text-muted-foreground">Aprovadas / Vinculadas</p>
             <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-emerald-600 dark:text-emerald-400">
@@ -704,7 +727,7 @@ function PcaPage() {
           <div className="flex size-10 items-center justify-center rounded-xl border border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
             <CheckCircle2 className="size-5" aria-hidden="true" />
           </div>
-        </div>
+        </button>
 
         <div className="group flex items-center justify-between rounded-2xl border border-border/70 bg-card/90 p-4 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-500/40 hover:shadow-xs">
           <div>
@@ -733,7 +756,9 @@ function PcaPage() {
       {/* Abas Principais */}
       <Tabs defaultValue="demandas" className="space-y-4">
         <TabsList>
-          <TabsTrigger value="demandas">Demandas Cadastradas ({demandasFiltradas.length})</TabsTrigger>
+          <TabsTrigger value="demandas">
+            Demandas Cadastradas ({demandasFiltradas.length})
+          </TabsTrigger>
           <TabsTrigger value="consolidado">
             Quadro Consolidado de Itens ({resumoGeral.itensConsolidados.length})
           </TabsTrigger>
@@ -760,6 +785,7 @@ function PcaPage() {
                   <SelectItem value="todas">Todas as situações</SelectItem>
                   <SelectItem value="submitted">Aguardando aprovação</SelectItem>
                   <SelectItem value="approved">Aprovada</SelectItem>
+                  <SelectItem value="aprovadas_vinculadas">Aprovadas / Vinculadas</SelectItem>
                   <SelectItem value="rejected">Devolvida p/ ajuste</SelectItem>
                   <SelectItem value="converted">Convertida em processo</SelectItem>
                   <SelectItem value="cancelled">Cancelada</SelectItem>
@@ -858,8 +884,9 @@ function PcaPage() {
                           <div className="flex flex-wrap items-center gap-2">
                             <CardTitle className="text-base">{demand.title}</CardTitle>
                             <Badge variant="outline" className="text-[11px]">
-                              {CATEGORIAS_PCA[(demand.category as keyof typeof CATEGORIAS_PCA) ?? "bens"] ??
-                                "Bens"}
+                              {CATEGORIAS_PCA[
+                                (demand.category as keyof typeof CATEGORIAS_PCA) ?? "bens"
+                              ] ?? "Bens"}
                             </Badge>
                             {demand.priority && demand.priority !== "normal" && (
                               <Badge variant="outline" className="text-[11px]">
@@ -938,7 +965,7 @@ function PcaPage() {
                                       {String((item as Record<string, unknown>)["quantity"])}{" "}
                                       {String((item as Record<string, unknown>)["unit"])}
                                       {(item as Record<string, unknown>)["estimated_unit_price"] !=
-                                        null
+                                      null
                                         ? ` × ${formatarMoeda(Number((item as Record<string, unknown>)["estimated_unit_price"]))}`
                                         : ""}
                                     </span>
@@ -1018,22 +1045,20 @@ function PcaPage() {
                             </Button>
                           )}
 
-                        {status === "approved" &&
-                          capabilities?.can_create &&
-                          moduloProcessos && (
-                            <Button
-                              size="sm"
-                              disabled={busy}
-                              onClick={() => {
-                                setConvertendoDemanda(demand);
-                                setNumeroProcesso("");
-                                setModalidadeProcesso("");
-                              }}
-                            >
-                              <FilePlus2 className="w-3.5 h-3.5 mr-1.5" />
-                              Criar processo desta demanda
-                            </Button>
-                          )}
+                        {status === "approved" && capabilities?.can_create && moduloProcessos && (
+                          <Button
+                            size="sm"
+                            disabled={busy}
+                            onClick={() => {
+                              setConvertendoDemanda(demand);
+                              setNumeroProcesso("");
+                              setModalidadeProcesso("");
+                            }}
+                          >
+                            <FilePlus2 className="w-3.5 h-3.5 mr-1.5" />
+                            Criar processo desta demanda
+                          </Button>
+                        )}
 
                         {demand.process_id && (
                           <div className="flex flex-wrap items-center gap-2">
@@ -1118,15 +1143,9 @@ function PcaPage() {
                       <TableRow className="bg-muted/50">
                         <TableHead>Descrição do Item</TableHead>
                         <TableHead className="w-[110px]">Unidade</TableHead>
-                        <TableHead className="w-[150px] text-right">
-                          Qtd. Consolidada
-                        </TableHead>
-                        <TableHead className="w-[150px] text-right">
-                          Valor Estimado
-                        </TableHead>
-                        <TableHead className="w-[150px] text-right">
-                          Unidades / Demandas
-                        </TableHead>
+                        <TableHead className="w-[150px] text-right">Qtd. Consolidada</TableHead>
+                        <TableHead className="w-[150px] text-right">Valor Estimado</TableHead>
+                        <TableHead className="w-[150px] text-right">Unidades / Demandas</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -1500,7 +1519,10 @@ function PcaPage() {
       </Dialog>
 
       {/* Modal: Converter Demanda em Processo */}
-      <Dialog open={!!convertendoDemanda} onOpenChange={(o) => !o && !busy && setConvertendoDemanda(null)}>
+      <Dialog
+        open={!!convertendoDemanda}
+        onOpenChange={(o) => !o && !busy && setConvertendoDemanda(null)}
+      >
         <DialogContent className="sm:max-w-[440px]">
           <DialogHeader>
             <DialogTitle>Criar Processo a partir do PCA</DialogTitle>
@@ -1568,12 +1590,16 @@ function PcaPage() {
       </Dialog>
 
       {/* Modal: Devolver Demanda para Ajuste */}
-      <Dialog open={!!devolvendoDemanda} onOpenChange={(o) => !o && !busy && setDevolvendoDemanda(null)}>
+      <Dialog
+        open={!!devolvendoDemanda}
+        onOpenChange={(o) => !o && !busy && setDevolvendoDemanda(null)}
+      >
         <DialogContent className="sm:max-w-[440px]">
           <DialogHeader>
             <DialogTitle>Devolver Demanda para Ajuste</DialogTitle>
             <DialogDescription>
-              Informe o motivo para que a unidade requisitante corrija a demanda "{devolvendoDemanda?.title}".
+              Informe o motivo para que a unidade requisitante corrija a demanda "
+              {devolvendoDemanda?.title}".
             </DialogDescription>
           </DialogHeader>
 
@@ -1617,7 +1643,10 @@ function PcaPage() {
       </Dialog>
 
       {/* Modal: Cancelar Demanda */}
-      <Dialog open={!!cancelandoDemanda} onOpenChange={(o) => !o && !busy && setCancelandoDemanda(null)}>
+      <Dialog
+        open={!!cancelandoDemanda}
+        onOpenChange={(o) => !o && !busy && setCancelandoDemanda(null)}
+      >
         <DialogContent className="sm:max-w-[420px]">
           <DialogHeader>
             <DialogTitle>Cancelar Demanda no PCA</DialogTitle>
