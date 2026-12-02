@@ -6,6 +6,9 @@ import {
   ExternalLink,
   CheckCircle2,
   AlertTriangle,
+  Download,
+  FileCheck,
+  Loader2,
   RefreshCw,
   Search,
   Sparkles,
@@ -51,6 +54,10 @@ import {
   type RegularityStatus,
 } from "@/lib/supplier-regularity";
 import { consultarRegularidadeAutomatica } from "@/lib/supplier-regularity-lookup";
+import {
+  consultarCertidaoFiscalApi,
+  type TipoCertidaoFiscal,
+} from "@/lib/fiscalapi-client";
 import { formatarData } from "@/lib/contratacao";
 import { formatarCnpj } from "@/lib/cnpj";
 
@@ -82,6 +89,8 @@ export function SupplierRegularityPanel({
   const [exigeProvidencia, setExigeProvidencia] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const [consultandoAuto, setConsultandoAuto] = useState(false);
+  const [modalFiscalAberta, setModalFiscalAberta] = useState(false);
+  const [consultandoFiscal, setConsultandoFiscal] = useState(false);
 
   const carregar = useCallback(async () => {
     try {
@@ -182,6 +191,73 @@ export function SupplierRegularityPanel({
     }
   };
 
+  const handleConsultaFiscalApi = async (tipos: TipoCertidaoFiscal[]) => {
+    const cleanCnpj = supplierCnpj.replace(/\D/g, "");
+    if (cleanCnpj.length !== 14) {
+      toast.error("Esta consulta exige CNPJ válido com 14 dígitos.");
+      return;
+    }
+    try {
+      setConsultandoFiscal(true);
+      setErro(null);
+      const resultados = await Promise.all(
+        tipos.map((tipo) =>
+          consultarCertidaoFiscalApi({
+            tenantId,
+            cnpj: cleanCnpj,
+            tipo,
+          }),
+        ),
+      );
+
+      const sucessoCount = resultados.filter((r) => r.sucesso).length;
+      const avisoSemChave = resultados.find((r) => !r.sucesso);
+
+      if (sucessoCount === 0 && avisoSemChave) {
+        toast.warning(avisoSemChave.mensagem);
+        return;
+      }
+
+      const validos = resultados.filter((r) => r.sucesso);
+      await Promise.all(
+        validos.map((item) =>
+          registrarVerificacaoRegularidade({
+            tenantId,
+            supplierId,
+            source: item.fonte,
+            sourceLabel: item.fonteRotulo,
+            status: item.status,
+            certificateNumber: item.numeroCertidao ?? undefined,
+            validUntil: item.validadeData ?? undefined,
+            evidenceUrl: item.pdfDownloadUrl ?? undefined,
+            notes: `${item.situacaoTexto}${item.emissaoData ? ` (Emissão: ${item.emissaoData})` : ""}`,
+            requiresAction: item.status === "irregular",
+          }),
+        ),
+      );
+      await carregar();
+      setModalFiscalAberta(false);
+
+      const irregulares = validos.filter((v) => v.status === "irregular").length;
+      if (irregulares > 0) {
+        toast.error(
+          `${validos.length} certidão(ões) registrada(s): ${irregulares} apontou/apontaram restrição.`,
+        );
+      } else {
+        toast.success(`${validos.length} certidão(ões) oficial(is) consultada(s) e registrada(s)!`);
+      }
+      if (avisoSemChave) {
+        toast.warning(avisoSemChave.mensagem);
+      }
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Falha ao consultar certidões oficiais.";
+      setErro(msg);
+      toast.error(msg);
+    } finally {
+      setConsultandoFiscal(false);
+    }
+  };
+
   const temIrregularidade = verificacoes.some((v) => v.status === "irregular" || v.requires_action);
 
   return (
@@ -237,6 +313,17 @@ export function SupplierRegularityPanel({
                     className={`mr-1.5 h-3.5 w-3.5 ${consultandoAuto ? "animate-pulse" : ""}`}
                   />
                   {consultandoAuto ? "Consultando portais..." : "Verificar TCU / CEIS / RFB"}
+                </Button>
+              )}
+              {canEdit && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => setModalFiscalAberta(true)}
+                  disabled={consultandoFiscal}
+                >
+                  <FileCheck className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                  Consultar Certidões Oficiais
                 </Button>
               )}
               {canEdit && (
@@ -366,10 +453,15 @@ export function SupplierRegularityPanel({
                         </TableCell>
                         <TableCell className="text-right">
                           {item.evidence_url ? (
-                            <Button size="sm" variant="ghost" className="h-7 text-xs px-2" asChild>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-7 px-2.5 text-xs font-medium"
+                              asChild
+                            >
                               <a href={item.evidence_url} target="_blank" rel="noopener noreferrer">
-                                <ExternalLink className="h-3 w-3 mr-1" />
-                                Abrir
+                                <Download className="mr-1.5 h-3 w-3" aria-hidden="true" />
+                                Baixar Certidão (PDF)
                               </a>
                             </Button>
                           ) : (
@@ -385,6 +477,82 @@ export function SupplierRegularityPanel({
           )}
         </CardContent>
       </Card>
+
+      {/* Modal: Consultar Certidões Oficiais (FiscalAPI) */}
+      <Dialog
+        open={modalFiscalAberta}
+        onOpenChange={(open) => {
+          if (!consultandoFiscal) setModalFiscalAberta(open);
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <FileCheck className="h-4 w-4 text-primary" aria-hidden="true" />
+              Consultar Certidões Oficiais
+            </DialogTitle>
+            <DialogDescription>
+              Selecione qual certidão deseja consultar em tempo real para o CNPJ{" "}
+              {formatarCnpj(supplierCnpj)} via FiscalAPI:
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-2 py-2">
+            <Button
+              type="button"
+              variant="outline"
+              className="justify-start"
+              disabled={consultandoFiscal}
+              onClick={() => void handleConsultaFiscalApi(["cndt"])}
+            >
+              CNDT (Débitos Trabalhistas - TST)
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="justify-start"
+              disabled={consultandoFiscal}
+              onClick={() => void handleConsultaFiscalApi(["fgts"])}
+            >
+              CRF / FGTS (Caixa Econômica)
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="justify-start"
+              disabled={consultandoFiscal}
+              onClick={() => void handleConsultaFiscalApi(["federal"])}
+            >
+              CND Federal (Receita / PGFN)
+            </Button>
+            <Button
+              type="button"
+              variant="default"
+              className="mt-1 justify-start"
+              disabled={consultandoFiscal}
+              onClick={() => void handleConsultaFiscalApi(["cndt", "fgts", "federal"])}
+            >
+              {consultandoFiscal ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <Sparkles className="mr-2 h-4 w-4" aria-hidden="true" />
+              )}
+              {consultandoFiscal
+                ? "Consultando certidões..."
+                : "Consultar Pacote Completo (Todas)"}
+            </Button>
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={consultandoFiscal}
+              onClick={() => setModalFiscalAberta(false)}
+            >
+              Fechar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Modal: Registrar Verificação */}
       <Dialog open={modalAberta} onOpenChange={setModalAberta}>

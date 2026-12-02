@@ -4,6 +4,10 @@ import {
   AlertCircle,
   CheckCircle2,
   Clock,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  FileCheck,
   Loader2,
   Radio,
   Save,
@@ -11,6 +15,11 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { toast } from "sonner";
+import {
+  obterChaveFiscalApi,
+  salvarChaveFiscalApi,
+  testarConexaoFiscalApi,
+} from "@/lib/fiscalapi-client";
 import { useTenant } from "@/hooks/use-tenant";
 import { db } from "@/lib/db";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -137,6 +146,43 @@ export function TenantIntegrationsSettings() {
     outcome: "accepted" | "rejected" | "uncertain" | "configuration" | "error";
     message: string;
   } | null>(null);
+  const [fiscalApiKey, setFiscalApiKey] = useState("");
+  const [showFiscalApiKey, setShowFiscalApiKey] = useState(false);
+  const [testingFiscalApi, setTestingFiscalApi] = useState(false);
+
+  useEffect(() => {
+    if (!selecionado?.id) {
+      setFiscalApiKey("");
+      return;
+    }
+    setFiscalApiKey(obterChaveFiscalApi(selecionado.id) ?? "");
+  }, [selecionado?.id]);
+
+  function salvarChaveFiscal() {
+    if (!selecionado?.id) return;
+    salvarChaveFiscalApi(selecionado.id, fiscalApiKey);
+    const limpa = fiscalApiKey.trim();
+    setFiscalApiKey(limpa);
+    toast.success(
+      limpa
+        ? "Chave FiscalAPI salva para esta Secretaria."
+        : "Chave FiscalAPI removida desta Secretaria.",
+    );
+  }
+
+  async function testarFiscalApi() {
+    setTestingFiscalApi(true);
+    try {
+      const res = await testarConexaoFiscalApi(fiscalApiKey);
+      if (res.ok) {
+        toast.success(res.mensagem);
+      } else {
+        toast.error(res.mensagem);
+      }
+    } finally {
+      setTestingFiscalApi(false);
+    }
+  }
   const [verifyingDomain, setVerifyingDomain] = useState(false);
   const [connectingDrive, setConnectingDrive] = useState(false);
   const [syncingDrive, setSyncingDrive] = useState(false);
@@ -1303,6 +1349,83 @@ export function TenantIntegrationsSettings() {
                   )}
                 </section>
               )}
+
+            <section className="space-y-4 rounded-xl border bg-muted/15 p-4">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h3 className="flex items-center gap-2 text-sm font-semibold">
+                    <FileCheck className="h-4 w-4 text-primary" aria-hidden="true" />
+                    FiscalAPI &amp; Certidões em Tempo Real
+                  </h3>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Automatize a consulta de CNDT, CRF do FGTS e CND Federal (PGFN/RFB) sem
+                    captchas manuais.
+                  </p>
+                </div>
+                <a
+                  href="https://app.fiscalapi.com.br"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                >
+                  Obter chave ou consultar saldo em app.fiscalapi.com.br
+                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                </a>
+              </div>
+
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+                <div className="flex-1 space-y-1.5">
+                  <Label htmlFor="fiscalapi-key">Chave de API FiscalAPI</Label>
+                  <div className="relative">
+                    <Input
+                      id="fiscalapi-key"
+                      type={showFiscalApiKey ? "text" : "password"}
+                      autoComplete="off"
+                      placeholder="fapi_..."
+                      value={fiscalApiKey}
+                      onChange={(e) => setFiscalApiKey(e.target.value)}
+                      className="pr-10"
+                      disabled={!canEdit}
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="absolute right-1 top-1/2 h-7 w-7 -translate-y-1/2 p-0"
+                      onClick={() => setShowFiscalApiKey((prev) => !prev)}
+                      aria-label={showFiscalApiKey ? "Ocultar chave" : "Exibir chave"}
+                    >
+                      {showFiscalApiKey ? (
+                        <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                      ) : (
+                        <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                      )}
+                    </Button>
+                  </div>
+                </div>
+                {canEdit && (
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="button" variant="secondary" onClick={salvarChaveFiscal}>
+                      <Save className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                      Salvar Chave
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={testingFiscalApi || !fiscalApiKey.trim()}
+                      onClick={() => void testarFiscalApi()}
+                    >
+                      {testingFiscalApi ? (
+                        <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                      )}
+                      Testar Conexão
+                    </Button>
+                  </div>
+                )}
+              </div>
+            </section>
 
             {canEdit && (
               <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-5">

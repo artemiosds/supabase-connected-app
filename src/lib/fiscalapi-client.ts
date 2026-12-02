@@ -1,0 +1,347 @@
+// =============================================================================
+// fiscalapi-client.ts — Cliente e Normalizador FiscalAPI (Etapa 2)
+// Consulta de CNDT, CRF/FGTS, CND Federal e CND Estadual — Primus Gestão
+// =============================================================================
+
+export type TipoCertidaoFiscal = "cndt" | "fgts" | "federal" | "estadual";
+
+export type FonteCertidaoFiscal = "tst_cndt" | "caixa_fgts" | "rfb_cnpj" | "sefaz_estadual";
+
+export interface ResultadoCertidaoFiscal {
+  sucesso: boolean;
+  tipo: TipoCertidaoFiscal;
+  fonte: FonteCertidaoFiscal;
+  fonteRotulo: string;
+  status: "regular" | "irregular" | "pending_review";
+  situacaoTexto: string;
+  numeroCertidao: string | null;
+  emissaoData: string | null;
+  validadeData: string | null;
+  pdfDownloadUrl: string | null;
+  mensagem: string;
+}
+
+const STORAGE_PREFIX = "primus_fiscalapi_key__";
+const FISCALAPI_BASE_URL = "https://api.fiscalapi.com.br/v1";
+
+const META_CERTIDAO: Record<
+  TipoCertidaoFiscal,
+  {
+    fonte: FonteCertidaoFiscal;
+    fonteRotulo: string;
+    endpointPath: string;
+    portalGratuito: string;
+  }
+> = {
+  cndt: {
+    fonte: "tst_cndt",
+    fonteRotulo: "CNDT (Tribunal Superior do Trabalho)",
+    endpointPath: "certidoes/tst/cndt",
+    portalGratuito: "https://cndt-certidao.tst.jus.br/inicio.faces",
+  },
+  fgts: {
+    fonte: "caixa_fgts",
+    fonteRotulo: "FGTS / CRF (Caixa Econômica)",
+    endpointPath: "certidoes/caixa/fgts",
+    portalGratuito: "https://consulta-crf.caixa.gov.br/consultacrf/pages/consultaEmpregador.jsf",
+  },
+  federal: {
+    fonte: "rfb_cnpj",
+    fonteRotulo: "CND Federal (Receita Federal / PGFN)",
+    endpointPath: "certidoes/rfb/cnd",
+    portalGratuito: "https://solucoes.receita.fazenda.gov.br/Servicos/certidaointernet/PJ/Emitir",
+  },
+  estadual: {
+    fonte: "sefaz_estadual",
+    fonteRotulo: "CND Estadual (SEFAZ)",
+    endpointPath: "certidoes/sefaz/cnd",
+    portalGratuito: "https://www.gov.br/pt-br/servicos/emitir-certidao-negativa-de-debitos",
+  },
+};
+
+export function limparCnpjFiscalApi(cnpj: string): string {
+  return cnpj.replace(/\D/g, "").slice(0, 14);
+}
+
+export function formatarCnpjFiscalApi(cnpj: string): string {
+  const d = limparCnpjFiscalApi(cnpj);
+  if (d.length !== 14) return d;
+  return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8, 12)}-${d.slice(12, 14)}`;
+}
+
+export function obterChaveFiscalApi(tenantId: string): string | null {
+  const id = tenantId.trim();
+  if (!id) return null;
+  try {
+    if (typeof globalThis.localStorage === "undefined") return null;
+    const raw = globalThis.localStorage.getItem(`${STORAGE_PREFIX}${id}`);
+    const cleaned = raw?.trim() ?? "";
+    return cleaned.length > 0 ? cleaned : null;
+  } catch {
+    return null;
+  }
+}
+
+export function salvarChaveFiscalApi(tenantId: string, chave: string): void {
+  const id = tenantId.trim();
+  if (!id) return;
+  try {
+    if (typeof globalThis.localStorage === "undefined") return;
+    const cleaned = chave.trim();
+    if (!cleaned) {
+      globalThis.localStorage.removeItem(`${STORAGE_PREFIX}${id}`);
+    } else {
+      globalThis.localStorage.setItem(`${STORAGE_PREFIX}${id}`, cleaned);
+    }
+  } catch {
+    // Ignora falha de armazenamento em contexto restrito
+  }
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function firstString(obj: Record<string, unknown>, keys: string[]): string | null {
+  for (const key of keys) {
+    const val = obj[key];
+    if (typeof val === "string" && val.trim().length > 0) {
+      return val.trim();
+    }
+  }
+  return null;
+}
+
+function safeHttpsUrl(raw: string | null): string | null {
+  if (!raw) return null;
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === "https:" ? parsed.href : null;
+  } catch {
+    return null;
+  }
+}
+
+function inferirStatus(situacaoRaw: string, regularFlag: unknown): "regular" | "irregular" | "pending_review" {
+  if (typeof regularFlag === "boolean") {
+    return regularFlag ? "regular" : "irregular";
+  }
+  const norm = situacaoRaw
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+
+  if (
+    norm.includes("positiva com efeitos de negativa") ||
+    norm.includes("negativa") ||
+    norm.includes("regular") ||
+    norm.includes("nada consta")
+  ) {
+    return "regular";
+  }
+  if (
+    norm.includes("positiva") ||
+    norm.includes("irregular") ||
+    norm.includes("consta debito") ||
+    norm.includes("restricao") ||
+    norm.includes("impedit") ||
+    norm.includes("pendencia")
+  ) {
+    return "irregular";
+  }
+  return "pending_review";
+}
+
+export function normalizarRespostaFiscalApi(
+  tipo: TipoCertidaoFiscal,
+  payload: unknown,
+): ResultadoCertidaoFiscal {
+  const meta = META_CERTIDAO[tipo];
+  const root = asRecord(payload);
+  const dataNode = asRecord(root["data"]);
+  const src = Object.keys(dataNode).length > 0 ? dataNode : root;
+
+  const situacaoTexto =
+    firstString(src, ["situacao", "status_texto", "status", "resultado", "mensagem"]) ??
+    "Consulta processada";
+  const status = inferirStatus(situacaoTexto, src["regular"] ?? src["negativa"]);
+  const numeroCertidao = firstString(src, [
+    "numero_certidao",
+    "numeroCertidao",
+    "numero",
+    "codigo_controle",
+    "protocolo",
+  ]);
+  const emissaoData = firstString(src, ["data_emissao", "emissao", "issued_at"]);
+  const validadeData = firstString(src, ["data_validade", "validade", "valid_until", "vencimento"]);
+  const pdfDownloadUrl = safeHttpsUrl(
+    firstString(src, ["pdf_url", "url_pdf", "certidao_pdf_url", "download_url", "evidence_url"]),
+  );
+
+  return {
+    sucesso: true,
+    tipo,
+    fonte: meta.fonte,
+    fonteRotulo: meta.fonteRotulo,
+    status,
+    situacaoTexto,
+    numeroCertidao,
+    emissaoData,
+    validadeData,
+    pdfDownloadUrl,
+    mensagem:
+      status === "regular"
+        ? `${meta.fonteRotulo}: situação regular confirmada.`
+        : status === "irregular"
+          ? `${meta.fonteRotulo}: apontada restrição ou débito na consulta.`
+          : `${meta.fonteRotulo}: consulta retornada para análise manual.`,
+  };
+}
+
+export async function consultarCertidaoFiscalApi(params: {
+  tenantId: string;
+  cnpj: string;
+  uf?: string;
+  tipo: TipoCertidaoFiscal;
+  fetcher?: typeof fetch;
+}): Promise<ResultadoCertidaoFiscal> {
+  const meta = META_CERTIDAO[params.tipo];
+  const cnpjLimpo = limparCnpjFiscalApi(params.cnpj);
+  if (cnpjLimpo.length !== 14) {
+    return {
+      sucesso: false,
+      tipo: params.tipo,
+      fonte: meta.fonte,
+      fonteRotulo: meta.fonteRotulo,
+      status: "pending_review",
+      situacaoTexto: "CNPJ inválido",
+      numeroCertidao: null,
+      emissaoData: null,
+      validadeData: null,
+      pdfDownloadUrl: meta.portalGratuito,
+      mensagem: "Informe um CNPJ válido com 14 dígitos antes de consultar.",
+    };
+  }
+
+  const chave = obterChaveFiscalApi(params.tenantId);
+  if (!chave) {
+    return {
+      sucesso: false,
+      tipo: params.tipo,
+      fonte: meta.fonte,
+      fonteRotulo: meta.fonteRotulo,
+      status: "pending_review",
+      situacaoTexto: "Chave FiscalAPI não configurada",
+      numeroCertidao: null,
+      emissaoData: null,
+      validadeData: null,
+      pdfDownloadUrl: meta.portalGratuito,
+      mensagem: `Chave da FiscalAPI não configurada para esta Secretaria. Ative em Configurações → Integrações ou consulte gratuitamente em: ${meta.portalGratuito}`,
+    };
+  }
+
+  const fetchFn = params.fetcher ?? fetch;
+  const query = new URLSearchParams({ cnpj: cnpjLimpo });
+  if (params.uf?.trim()) {
+    query.set("uf", params.uf.trim().toUpperCase());
+  }
+
+  try {
+    const resp = await fetchFn(`${FISCALAPI_BASE_URL}/${meta.endpointPath}?${query.toString()}`, {
+      method: "GET",
+      headers: {
+        "X-API-Key": chave,
+        Accept: "application/json",
+      },
+      signal: AbortSignal.timeout(15_000),
+    });
+
+    if (resp.status === 402 || resp.status === 403 || resp.status === 429) {
+      return {
+        sucesso: false,
+        tipo: params.tipo,
+        fonte: meta.fonte,
+        fonteRotulo: meta.fonteRotulo,
+        status: "pending_review",
+        situacaoTexto: "Saldo ou autorização indisponível na FiscalAPI",
+        numeroCertidao: null,
+        emissaoData: null,
+        validadeData: null,
+        pdfDownloadUrl: meta.portalGratuito,
+        mensagem: `FiscalAPI indisponível no momento (HTTP ${resp.status}). Use o portal público gratuito (${meta.portalGratuito}) para emissão manual.`,
+      };
+    }
+
+    if (!resp.ok) {
+      return {
+        sucesso: false,
+        tipo: params.tipo,
+        fonte: meta.fonte,
+        fonteRotulo: meta.fonteRotulo,
+        status: "pending_review",
+        situacaoTexto: `Erro HTTP ${resp.status}`,
+        numeroCertidao: null,
+        emissaoData: null,
+        validadeData: null,
+        pdfDownloadUrl: meta.portalGratuito,
+        mensagem: `Não foi possível consultar ${meta.fonteRotulo} via FiscalAPI (HTTP ${resp.status}). Portal gratuito: ${meta.portalGratuito}`,
+      };
+    }
+
+    const payload: unknown = await resp.json();
+    return normalizarRespostaFiscalApi(params.tipo, payload);
+  } catch {
+    return {
+      sucesso: false,
+      tipo: params.tipo,
+      fonte: meta.fonte,
+      fonteRotulo: meta.fonteRotulo,
+      status: "pending_review",
+      situacaoTexto: "Falha de comunicação",
+      numeroCertidao: null,
+      emissaoData: null,
+      validadeData: null,
+      pdfDownloadUrl: meta.portalGratuito,
+      mensagem: `Falha de rede ao consultar ${meta.fonteRotulo}. Você pode emitir gratuitamente no portal oficial: ${meta.portalGratuito}`,
+    };
+  }
+}
+
+export async function testarConexaoFiscalApi(
+  chave: string,
+  fetcher: typeof fetch = fetch,
+): Promise<{ ok: boolean; mensagem: string }> {
+  const cleaned = chave.trim();
+  if (!cleaned) {
+    return { ok: false, mensagem: "Informe uma chave de API (fapi_...) antes de testar." };
+  }
+
+  try {
+    const resp = await fetcher(`${FISCALAPI_BASE_URL}/account/balance`, {
+      method: "GET",
+      headers: {
+        "X-API-Key": cleaned,
+        Accept: "application/json",
+      },
+      signal: AbortSignal.timeout(10_000),
+    });
+
+    if (resp.status === 401 || resp.status === 403) {
+      return { ok: false, mensagem: "Chave FiscalAPI inválida ou sem permissão de acesso." };
+    }
+    if (!resp.ok) {
+      return {
+        ok: false,
+        mensagem: `FiscalAPI respondeu HTTP ${resp.status}. Verifique sua conta em app.fiscalapi.com.br.`,
+      };
+    }
+    return { ok: true, mensagem: "Conexão com a FiscalAPI validada com sucesso!" };
+  } catch {
+    return {
+      ok: false,
+      mensagem: "Não foi possível conectar ao servidor da FiscalAPI. Verifique a conexão de rede.",
+    };
+  }
+}
