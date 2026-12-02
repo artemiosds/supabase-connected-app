@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  calcularSlaInstancia,
   filtrarInstanciasFluxo,
   normalizarEtapasFluxo,
   normalizarTipoEntidade,
@@ -147,5 +148,106 @@ describe("filtros e paginação de instâncias", () => {
     expect(vazio.itensPaginados).toHaveLength(0);
     expect(vazio.totalPaginas).toBe(1);
     expect(vazio.indiceInicio).toBe(0);
+  });
+});
+
+describe("SLA e gargalos", () => {
+  const hoje = "2026-12-02";
+
+  it("classifica atraso com singular e plural", () => {
+    const um = calcularSlaInstancia({ status: "em_andamento", due_date: "2026-12-01" }, hoje);
+    expect(um.nivel).toBe("atrasado");
+    expect(um.rotulo).toBe("Atrasado há 1 dia");
+    expect(um.diasRestantes).toBe(-1);
+
+    const tres = calcularSlaInstancia({ status: "em_andamento", due_date: "2026-11-29" }, hoje);
+    expect(tres.rotulo).toBe("Atrasado há 3 dias");
+  });
+
+  it("classifica vencimento hoje e prazos críticos", () => {
+    expect(calcularSlaInstancia({ status: "em_andamento", due_date: hoje }, hoje).rotulo).toBe(
+      "Vence hoje",
+    );
+    const umDia = calcularSlaInstancia({ status: "em_andamento", due_date: "2026-12-03" }, hoje);
+    expect(umDia.nivel).toBe("critico");
+    expect(umDia.rotulo).toBe("Vence em 1 dia");
+    const doisDias = calcularSlaInstancia({ status: "em_andamento", due_date: "2026-12-04" }, hoje);
+    expect(doisDias.nivel).toBe("critico");
+    expect(doisDias.rotulo).toBe("Vence em 2 dias");
+  });
+
+  it("classifica atenção, regular e sem prazo", () => {
+    expect(
+      calcularSlaInstancia({ status: "em_andamento", due_date: "2026-12-09" }, hoje).nivel,
+    ).toBe("atencao");
+    expect(
+      calcularSlaInstancia({ status: "em_andamento", due_date: "2026-12-20" }, hoje).nivel,
+    ).toBe("regular");
+    const semPrazo = calcularSlaInstancia({ status: "em_andamento", due_date: null }, hoje);
+    expect(semPrazo.nivel).toBe("sem_prazo");
+    expect(semPrazo.diasRestantes).toBeNull();
+  });
+
+  it("trata fluxo concluído sem alerta", () => {
+    const concluido = calcularSlaInstancia({ status: "concluido", due_date: "2026-12-01" }, hoje);
+    expect(concluido.nivel).toBe("regular");
+    expect(concluido.rotulo).toBe("Concluído");
+    expect(concluido.diasRestantes).toBeNull();
+    expect(concluido.alertaGargalo).toBe(false);
+  });
+
+  it("conta dias na etapa e sinaliza gargalo a partir de 5 dias", () => {
+    const cincoDias = calcularSlaInstancia(
+      { status: "em_andamento", due_date: "2026-12-20", updated_at: "2026-11-27T14:00:00Z" },
+      hoje,
+    );
+    expect(cincoDias.diasNaEtapa).toBe(5);
+    expect(cincoDias.alertaGargalo).toBe(true);
+
+    const doisDias = calcularSlaInstancia(
+      { status: "em_andamento", due_date: "2026-12-20", updated_at: "2026-11-30T09:00:00Z" },
+      hoje,
+    );
+    expect(doisDias.diasNaEtapa).toBe(2);
+    expect(doisDias.alertaGargalo).toBe(false);
+  });
+
+  it("filtra apenas fluxos críticos", () => {
+    const lista = [
+      {
+        id: "critico",
+        title: "Vence hoje",
+        template_name: "Fluxo",
+        entity_label: null,
+        entity_type: "processo",
+        status: "em_andamento",
+        due_date: hoje,
+        assigned_to: "u1",
+      },
+      {
+        id: "atrasado",
+        title: "Atrasado",
+        template_name: "Fluxo",
+        entity_label: null,
+        entity_type: "processo",
+        status: "em_andamento",
+        due_date: "2026-11-01",
+        assigned_to: "u1",
+      },
+      {
+        id: "regular",
+        title: "Tranquilo",
+        template_name: "Fluxo",
+        entity_label: null,
+        entity_type: "processo",
+        status: "em_andamento",
+        due_date: "2026-12-20",
+        assigned_to: "u1",
+      },
+    ];
+
+    expect(
+      filtrarInstanciasFluxo(lista, { status: "criticos" }, hoje).map((item) => item.id),
+    ).toEqual(["critico"]);
   });
 });

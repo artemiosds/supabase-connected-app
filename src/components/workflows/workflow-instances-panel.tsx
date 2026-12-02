@@ -15,6 +15,7 @@ import {
   Plus,
   Search,
   Send,
+  Timer,
   Workflow,
   X,
 } from "lucide-react";
@@ -47,12 +48,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { db } from "@/lib/db";
 import { formatarData } from "@/lib/contratacao";
 import {
+  calcularSlaInstancia,
   filtrarInstanciasFluxo,
   normalizarTipoEntidade,
   paginarInstanciasFluxo,
   rotuloTipoEntidade,
   WORKFLOW_ENTITY_TYPES,
   type FiltroStatusInstancia,
+  type NivelSlaFluxo,
   type WorkflowEntityType,
 } from "@/lib/custom-workflows";
 import type { Tables } from "@/integrations/supabase/types";
@@ -95,9 +98,13 @@ const ROTULO_EVENTO: Record<string, string> = {
   nota: "Observação",
 };
 
-function hojeISO(): string {
-  return new Date().toISOString().slice(0, 10);
-}
+const SLA_CLASSES: Record<NivelSlaFluxo, string> = {
+  atrasado: "border-destructive/30 bg-destructive/10 text-destructive",
+  critico: "border-destructive/30 bg-destructive/10 text-destructive font-medium",
+  atencao: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300",
+  regular: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+  sem_prazo: "border-border bg-muted/60 text-muted-foreground",
+};
 
 function rotaVinculo(instance: Instance): { to: string; search?: Record<string, string> } | null {
   if (!instance.entity_id) return null;
@@ -498,6 +505,7 @@ export function WorkflowInstancesPanel({
                 <SelectItem value="todos">Todos</SelectItem>
                 <SelectItem value="em_andamento">Em andamento</SelectItem>
                 <SelectItem value="atrasados">Atrasados</SelectItem>
+                <SelectItem value="criticos">Críticos (≤ 2 dias)</SelectItem>
                 <SelectItem value="concluido">Concluídos</SelectItem>
                 <SelectItem value="cancelado">Cancelados</SelectItem>
               </SelectContent>
@@ -590,8 +598,7 @@ export function WorkflowInstancesPanel({
               const passoAtual = passos[indice]?.name ?? "Etapa";
               const percentual = Math.round(((indice + 1) / total) * 100);
               const emAndamento = instance.status === "em_andamento";
-              const atrasado =
-                emAndamento && Boolean(instance.due_date) && instance.due_date! < hojeISO();
+              const sla = calcularSlaInstancia(instance, hoje);
               const passo = passos[indice];
               const itensChecklist = passo ? (instanceItemsByStep.get(passo.id) ?? []) : [];
               const marcados = checksPorInstancia.get(instance.id) ?? new Set<string>();
@@ -655,20 +662,39 @@ export function WorkflowInstancesPanel({
                         Responsável:{" "}
                         <span className="text-foreground">{nomeMembro(instance.assigned_to)}</span>
                       </p>
-                      <p className="flex items-center gap-1.5">
+                      <p className="flex flex-wrap items-center gap-1.5">
                         <CalendarClock className="size-3.5" aria-hidden="true" />
                         {instance.due_date
                           ? `Prazo: ${formatarData(instance.due_date)}`
                           : "Sem prazo"}
-                        {atrasado && (
+                        {emAndamento && (
                           <Badge
                             variant="outline"
-                            className="ml-1 border-destructive/30 bg-destructive/10 text-[10px] text-destructive"
+                            className={`ml-1 rounded-full text-[10px] ${SLA_CLASSES[sla.nivel]}`}
                           >
-                            Atrasado
+                            {sla.rotulo}
                           </Badge>
                         )}
                       </p>
+                      {emAndamento && (
+                        <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                          <Timer className="size-3.5 shrink-0" aria-hidden="true" />
+                          <span>
+                            {sla.diasNaEtapa === 0
+                              ? "Iniciou esta etapa hoje"
+                              : `Nesta etapa há ${sla.diasNaEtapa} dia${sla.diasNaEtapa === 1 ? "" : "s"}`}
+                          </span>
+                          {sla.alertaGargalo && (
+                            <Badge
+                              variant="outline"
+                              className="ml-1 border-amber-500/30 bg-amber-500/10 text-[10px] text-amber-700 dark:text-amber-300"
+                              title="Esta etapa está parada há 5 dias ou mais."
+                            >
+                              Gargalo
+                            </Badge>
+                          )}
+                        </p>
+                      )}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1.5 border-t border-border/60 pt-3">

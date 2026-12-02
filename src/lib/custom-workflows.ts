@@ -75,7 +75,125 @@ export function validarModeloFluxo(input: {
 }
 
 export type FiltroStatusInstancia =
-  "todos" | "em_andamento" | "atrasados" | "concluido" | "cancelado";
+  "todos" | "em_andamento" | "atrasados" | "criticos" | "concluido" | "cancelado";
+
+export type NivelSlaFluxo = "atrasado" | "critico" | "atencao" | "regular" | "sem_prazo";
+
+export interface StatusSlaFluxo {
+  nivel: NivelSlaFluxo;
+  rotulo: string;
+  diasRestantes: number | null;
+  diasNaEtapa: number;
+  alertaGargalo: boolean;
+}
+
+export function calcularSlaInstancia(
+  instancia: {
+    status: string;
+    due_date?: string | null;
+    started_at?: string | null;
+    updated_at?: string | null;
+  },
+  hojeISO: string,
+  limiteDiasGargalo = 5,
+): StatusSlaFluxo {
+  const emAndamento = instancia.status === "em_andamento";
+  const refHoje = Date.parse(`${hojeISO}T00:00:00Z`);
+
+  let diasNaEtapa = 0;
+  const dataReferenciaEtapa = instancia.updated_at ?? instancia.started_at;
+  if (dataReferenciaEtapa) {
+    const dataIsoEtapa = dataReferenciaEtapa.slice(0, 10);
+    const msEtapa = Date.parse(`${dataIsoEtapa}T00:00:00Z`);
+    if (Number.isFinite(msEtapa) && Number.isFinite(refHoje)) {
+      diasNaEtapa = Math.max(0, Math.floor((refHoje - msEtapa) / 86_400_000));
+    }
+  }
+
+  const alertaGargalo = emAndamento && diasNaEtapa >= limiteDiasGargalo;
+
+  if (!emAndamento) {
+    return {
+      nivel: "regular",
+      rotulo: instancia.status === "concluido" ? "Concluído" : "Cancelado",
+      diasRestantes: null,
+      diasNaEtapa,
+      alertaGargalo: false,
+    };
+  }
+
+  if (!instancia.due_date) {
+    return {
+      nivel: "sem_prazo",
+      rotulo: "Sem prazo definido",
+      diasRestantes: null,
+      diasNaEtapa,
+      alertaGargalo,
+    };
+  }
+
+  const msPrazo = Date.parse(`${instancia.due_date}T00:00:00Z`);
+  if (!Number.isFinite(msPrazo) || !Number.isFinite(refHoje)) {
+    return {
+      nivel: "sem_prazo",
+      rotulo: "Prazo inválido",
+      diasRestantes: null,
+      diasNaEtapa,
+      alertaGargalo,
+    };
+  }
+
+  const diasRestantes = Math.round((msPrazo - refHoje) / 86_400_000);
+
+  if (diasRestantes < 0) {
+    const abs = Math.abs(diasRestantes);
+    return {
+      nivel: "atrasado",
+      rotulo: `Atrasado há ${abs} dia${abs === 1 ? "" : "s"}`,
+      diasRestantes,
+      diasNaEtapa,
+      alertaGargalo,
+    };
+  }
+
+  if (diasRestantes === 0) {
+    return {
+      nivel: "critico",
+      rotulo: "Vence hoje",
+      diasRestantes: 0,
+      diasNaEtapa,
+      alertaGargalo,
+    };
+  }
+
+  if (diasRestantes <= 2) {
+    return {
+      nivel: "critico",
+      rotulo: `Vence em ${diasRestantes} dia${diasRestantes === 1 ? "" : "s"}`,
+      diasRestantes,
+      diasNaEtapa,
+      alertaGargalo,
+    };
+  }
+
+  if (diasRestantes <= 7) {
+    return {
+      nivel: "atencao",
+      rotulo: `Vence em ${diasRestantes} dias`,
+      diasRestantes,
+      diasNaEtapa,
+      alertaGargalo,
+    };
+  }
+
+  return {
+    nivel: "regular",
+    rotulo: `${diasRestantes} dias restantes`,
+    diasRestantes,
+    diasNaEtapa,
+    alertaGargalo,
+  };
+}
 
 export interface FiltrosInstanciasFluxo {
   busca?: string;
@@ -119,6 +237,11 @@ export function filtrarInstanciasFluxo<
         Boolean(instancia.due_date) &&
         (instancia.due_date ?? "") < hoje;
       if (!atrasado) return false;
+    }
+
+    if (statusFiltro === "criticos") {
+      const sla = calcularSlaInstancia(instancia, hoje);
+      if (sla.nivel !== "critico") return false;
     }
 
     if (responsavel !== "todos") {
