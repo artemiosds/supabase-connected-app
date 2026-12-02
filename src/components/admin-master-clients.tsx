@@ -1,3 +1,4 @@
+import { useMemo, useState } from "react";
 import { Loader2, Plus, Search, Sparkles, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -17,21 +18,19 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { avaliarCotaIa, type AiTenantUsageSummary } from "@/lib/admin-master-helper";
+import {
+  avaliarCotaIa,
+  filtrarClientesMaster,
+  type AiTenantUsageSummary,
+} from "@/lib/admin-master-helper";
 import { formatarCnpj } from "@/lib/cnpj";
 import type { AiTenantQuota, MasterTenant } from "@/hooks/use-platform-admin";
 
 type TenantRow = MasterTenant;
 
 interface AdminMasterClientsProps {
-  tenants: readonly TenantRow[];
-  clientesFiltrados: readonly TenantRow[];
-  clienteBusca: string;
-  setClienteBusca: (value: string) => void;
-  clienteStatusFiltro: string;
-  setClienteStatusFiltro: (value: string) => void;
-  clientePlanoFiltro: string;
-  setClientePlanoFiltro: (value: string) => void;
+  tenants: TenantRow[];
+
   activeUsersByTenant: Record<string, number>;
   aiEnabledByTenant: Record<string, { enabled: boolean }>;
   aiUsageByTenant: Record<string, AiTenantUsageSummary>;
@@ -59,13 +58,7 @@ function statusVariant(status: string): "default" | "secondary" | "destructive" 
 
 export function AdminMasterClients({
   tenants,
-  clientesFiltrados,
-  clienteBusca,
-  setClienteBusca,
-  clienteStatusFiltro,
-  setClienteStatusFiltro,
-  clientePlanoFiltro,
-  setClientePlanoFiltro,
+
   activeUsersByTenant,
   aiEnabledByTenant,
   aiUsageByTenant,
@@ -83,6 +76,20 @@ export function AdminMasterClients({
   abrirProvisionamento,
   aplicarOnboardingPadrao,
 }: AdminMasterClientsProps) {
+  const [clienteBusca, setClienteBusca] = useState("");
+  const [clienteStatusFiltro, setClienteStatusFiltro] = useState("todos");
+  const [clientePlanoFiltro, setClientePlanoFiltro] = useState("todos");
+
+  const clientesFiltrados = useMemo(
+    () =>
+      filtrarClientesMaster(tenants, {
+        busca: clienteBusca,
+        status: clienteStatusFiltro,
+        plano: clientePlanoFiltro,
+      }),
+    [tenants, clienteBusca, clienteStatusFiltro, clientePlanoFiltro],
+  );
+
   return (
     <>
       <div className="flex flex-wrap items-end justify-between gap-3">

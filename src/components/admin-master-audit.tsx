@@ -1,4 +1,6 @@
+import { useMemo, useState } from "react";
 import { Download, Search } from "lucide-react";
+import { toast } from "sonner";
 import { AdminMasterSecurityMonitor } from "@/components/admin-master-security-monitor";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,6 +20,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { filtrarAuditoriaMaster } from "@/lib/admin-master-helper";
+import { exportToXlsx } from "@/lib/xlsx-export";
 
 type AuditEventRow = {
   id: string;
@@ -29,33 +33,77 @@ type AuditEventRow = {
   actor_id: string | null;
 };
 
+type TenantNameRow = { id: string; name: string; trade_name: string | null };
+
 interface AdminMasterAuditProps {
-  auditoriaFiltrada: readonly AuditEventRow[];
-  auditoriaBusca: string;
-  setAuditoriaBusca: (value: string) => void;
-  auditoriaAcaoFiltro: string;
-  setAuditoriaAcaoFiltro: (value: string) => void;
-  auditoriaEntidadeFiltro: string;
-  setAuditoriaEntidadeFiltro: (value: string) => void;
-  acoesAuditoria: readonly string[];
-  entidadesAuditoria: readonly string[];
-  tenantNameById: Map<string, string>;
-  exportarAuditoriaXlsx: () => void;
+  auditEvents: AuditEventRow[];
+  tenants: readonly TenantNameRow[];
 }
 
-export function AdminMasterAudit({
-  auditoriaFiltrada,
-  auditoriaBusca,
-  setAuditoriaBusca,
-  auditoriaAcaoFiltro,
-  setAuditoriaAcaoFiltro,
-  auditoriaEntidadeFiltro,
-  setAuditoriaEntidadeFiltro,
-  acoesAuditoria,
-  entidadesAuditoria,
-  tenantNameById,
-  exportarAuditoriaXlsx,
-}: AdminMasterAuditProps) {
+export function AdminMasterAudit({ auditEvents, tenants }: AdminMasterAuditProps) {
+  const [auditoriaBusca, setAuditoriaBusca] = useState("");
+  const [auditoriaAcaoFiltro, setAuditoriaAcaoFiltro] = useState("todas");
+  const [auditoriaEntidadeFiltro, setAuditoriaEntidadeFiltro] = useState("todas");
+
+  const tenantNameById = useMemo(
+    () => new Map(tenants.map((t) => [t.id, t.trade_name || t.name])),
+    [tenants],
+  );
+
+  const acoesAuditoria = useMemo(
+    () => Array.from(new Set(auditEvents.map((e) => e.action))).sort(),
+    [auditEvents],
+  );
+
+  const entidadesAuditoria = useMemo(
+    () => Array.from(new Set(auditEvents.map((e) => e.entity))).sort(),
+    [auditEvents],
+  );
+
+  const auditoriaFiltrada = useMemo(
+    () =>
+      filtrarAuditoriaMaster(auditEvents, {
+        busca: auditoriaBusca,
+        acao: auditoriaAcaoFiltro,
+        entidade: auditoriaEntidadeFiltro,
+      }),
+    [auditEvents, auditoriaBusca, auditoriaAcaoFiltro, auditoriaEntidadeFiltro],
+  );
+
+  async function exportarAuditoriaXlsx() {
+    try {
+      const columns = [
+        {
+          header: "Data/Hora",
+          value: (ev: AuditEventRow) => {
+            const d = new Date(ev.created_at);
+            return Number.isNaN(d.getTime())
+              ? "—"
+              : new Intl.DateTimeFormat("pt-BR", {
+                  dateStyle: "short",
+                  timeStyle: "short",
+                }).format(d);
+          },
+        },
+        { header: "Ação", value: (ev: AuditEventRow) => ev.action },
+        { header: "Entidade", value: (ev: AuditEventRow) => ev.entity },
+        {
+          header: "Secretaria",
+          value: (ev: AuditEventRow) =>
+            ev.tenant_id ? (tenantNameById.get(ev.tenant_id) ?? ev.tenant_id) : "Global",
+        },
+        { header: "Identificador", value: (ev: AuditEventRow) => ev.entity_id ?? "—" },
+        { header: "Ator", value: (ev: AuditEventRow) => ev.actor_id ?? "Sistema" },
+      ];
+      await exportToXlsx("auditoria-global-primus", columns, auditoriaFiltrada);
+      toast.success("Auditoria global exportada em XLSX.");
+    } catch (cause) {
+      toast.error(
+        cause instanceof Error ? cause.message : "Não foi possível exportar a auditoria.",
+      );
+    }
+  }
+
   return (
     <>
       <AdminMasterSecurityMonitor />

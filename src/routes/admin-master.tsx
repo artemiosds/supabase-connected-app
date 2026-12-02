@@ -18,15 +18,12 @@ import {
 
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/use-auth";
-import { exportToXlsx } from "@/lib/xlsx-export";
 import {
   agruparClientesPorPlano,
   agruparClientesPorStatus,
   agruparFaturasPorMes,
   aplicarTemplatePlanoNoDraft,
   avaliarCotaIa,
-  filtrarAuditoriaMaster,
-  filtrarClientesMaster,
   gerarAlertasSaudePlataforma,
   montarRankingSecretarias,
   type PlatformPlanTemplate,
@@ -265,12 +262,7 @@ function AdminMaster() {
   } = usePlatformAdmin();
 
   const [tab, setTab] = useState("visao-geral");
-  const [clienteBusca, setClienteBusca] = useState("");
-  const [clienteStatusFiltro, setClienteStatusFiltro] = useState("todos");
-  const [clientePlanoFiltro, setClientePlanoFiltro] = useState("todos");
-  const [auditoriaBusca, setAuditoriaBusca] = useState("");
-  const [auditoriaAcaoFiltro, setAuditoriaAcaoFiltro] = useState("todas");
-  const [auditoriaEntidadeFiltro, setAuditoriaEntidadeFiltro] = useState("todas");
+
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<MasterTenant | null>(null);
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
@@ -316,46 +308,11 @@ function AdminMaster() {
     return counts;
   }, [tenants]);
 
-  const tenantNameById = useMemo(
-    () => new Map(tenants.map((t) => [t.id, t.trade_name || t.name])),
-    [tenants],
-  );
-
   const planById = useMemo(() => {
     const map = new Map<string, PlatformPlanTemplate>();
     for (const plan of plans) map.set(plan.id, plan);
     return map;
   }, [plans]);
-
-  const clientesFiltrados = useMemo(
-    () =>
-      filtrarClientesMaster(tenants, {
-        busca: clienteBusca,
-        status: clienteStatusFiltro,
-        plano: clientePlanoFiltro,
-      }),
-    [tenants, clienteBusca, clienteStatusFiltro, clientePlanoFiltro],
-  );
-
-  const acoesAuditoria = useMemo(
-    () => Array.from(new Set(auditEvents.map((e) => e.action))).sort(),
-    [auditEvents],
-  );
-
-  const entidadesAuditoria = useMemo(
-    () => Array.from(new Set(auditEvents.map((e) => e.entity))).sort(),
-    [auditEvents],
-  );
-
-  const auditoriaFiltrada = useMemo(
-    () =>
-      filtrarAuditoriaMaster(auditEvents, {
-        busca: auditoriaBusca,
-        acao: auditoriaAcaoFiltro,
-        entidade: auditoriaEntidadeFiltro,
-      }),
-    [auditEvents, auditoriaBusca, auditoriaAcaoFiltro, auditoriaEntidadeFiltro],
-  );
 
   const dadosGraficoPlano = useMemo(() => agruparClientesPorPlano(tenants, PLAN_LABELS), [tenants]);
 
@@ -388,46 +345,6 @@ function AdminMaster() {
       }),
     [tenants, activeUsersByTenant, aiUsageByTenant, usageByTenant],
   );
-
-  async function exportarAuditoriaXlsx() {
-    try {
-      const columns = [
-        {
-          header: "Data/Hora",
-          value: (ev: (typeof auditoriaFiltrada)[number]) => {
-            const d = new Date(ev.created_at);
-            return Number.isNaN(d.getTime())
-              ? "—"
-              : new Intl.DateTimeFormat("pt-BR", {
-                  dateStyle: "short",
-                  timeStyle: "short",
-                }).format(d);
-          },
-        },
-        { header: "Ação", value: (ev: (typeof auditoriaFiltrada)[number]) => ev.action },
-        { header: "Entidade", value: (ev: (typeof auditoriaFiltrada)[number]) => ev.entity },
-        {
-          header: "Secretaria",
-          value: (ev: (typeof auditoriaFiltrada)[number]) =>
-            ev.tenant_id ? (tenantNameById.get(ev.tenant_id) ?? ev.tenant_id) : "Global",
-        },
-        {
-          header: "Identificador",
-          value: (ev: (typeof auditoriaFiltrada)[number]) => ev.entity_id ?? "—",
-        },
-        {
-          header: "Ator",
-          value: (ev: (typeof auditoriaFiltrada)[number]) => ev.actor_id ?? "Sistema",
-        },
-      ];
-      await exportToXlsx("auditoria-global-primus", columns, auditoriaFiltrada);
-      toast.success("Auditoria global exportada em XLSX.");
-    } catch (cause) {
-      toast.error(
-        cause instanceof Error ? cause.message : "Não foi possível exportar a auditoria.",
-      );
-    }
-  }
 
   function aplicarTemplatePlano(planId: PlanTier) {
     const template = planById.get(planId);
@@ -975,13 +892,7 @@ function AdminMaster() {
               <TabsContent value="clientes" className="mt-0 space-y-6">
                 <AdminMasterClients
                   tenants={tenants}
-                  clientesFiltrados={clientesFiltrados}
-                  clienteBusca={clienteBusca}
-                  setClienteBusca={setClienteBusca}
-                  clienteStatusFiltro={clienteStatusFiltro}
-                  setClienteStatusFiltro={setClienteStatusFiltro}
-                  clientePlanoFiltro={clientePlanoFiltro}
-                  setClientePlanoFiltro={setClientePlanoFiltro}
+
                   activeUsersByTenant={activeUsersByTenant}
                   aiEnabledByTenant={aiEnabledByTenant}
                   aiUsageByTenant={aiUsageByTenant}
@@ -1031,19 +942,7 @@ function AdminMaster() {
 
               {/* 7. AUDITORIA GLOBAL */}
               <TabsContent value="auditoria" className="mt-0 space-y-6">
-                <AdminMasterAudit
-                  auditoriaFiltrada={auditoriaFiltrada}
-                  auditoriaBusca={auditoriaBusca}
-                  setAuditoriaBusca={setAuditoriaBusca}
-                  auditoriaAcaoFiltro={auditoriaAcaoFiltro}
-                  setAuditoriaAcaoFiltro={setAuditoriaAcaoFiltro}
-                  auditoriaEntidadeFiltro={auditoriaEntidadeFiltro}
-                  setAuditoriaEntidadeFiltro={setAuditoriaEntidadeFiltro}
-                  acoesAuditoria={acoesAuditoria}
-                  entidadesAuditoria={entidadesAuditoria}
-                  tenantNameById={tenantNameById}
-                  exportarAuditoriaXlsx={exportarAuditoriaXlsx}
-                />
+                <AdminMasterAudit auditEvents={auditEvents} tenants={tenants} />
               </TabsContent>
 
               {/* 8. EQUIPE INTERNA */}
