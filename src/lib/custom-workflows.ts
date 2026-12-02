@@ -277,3 +277,97 @@ export function paginarInstanciasFluxo<T>(itens: readonly T[], pagina: number, i
     indiceFim,
   };
 }
+
+export interface AnotacaoChecklistItem {
+  itemId: string;
+  texto: string;
+  atualizadoEm: string;
+}
+
+export type MapaAnotacoesChecklist = Record<string, AnotacaoChecklistItem>;
+
+export function obterChaveStorageChecklistNotes(tenantId: string, instanceId: string): string {
+  return `primus_wf_notes__${tenantId}__${instanceId}`;
+}
+
+export function sanitizarAnotacaoChecklist(texto: string): string {
+  return texto.trim().replace(/\s+/g, " ").slice(0, 300);
+}
+
+export function lerAnotacoesChecklist(
+  tenantId: string,
+  instanceId: string,
+): MapaAnotacoesChecklist {
+  if (typeof window === "undefined" || !window.localStorage) return {};
+  try {
+    const raw = window.localStorage.getItem(obterChaveStorageChecklistNotes(tenantId, instanceId));
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const mapa: MapaAnotacoesChecklist = {};
+    for (const [chave, valor] of Object.entries(parsed as Record<string, unknown>)) {
+      if (!valor || typeof valor !== "object") continue;
+      const item = valor as Partial<AnotacaoChecklistItem>;
+      if (typeof item.itemId !== "string") continue;
+      const texto = sanitizarAnotacaoChecklist(typeof item.texto === "string" ? item.texto : "");
+      if (!texto) continue;
+      mapa[chave] = {
+        itemId: item.itemId,
+        texto,
+        atualizadoEm:
+          typeof item.atualizadoEm === "string" ? item.atualizadoEm : new Date(0).toISOString(),
+      };
+    }
+    return mapa;
+  } catch {
+    return {};
+  }
+}
+
+export function gravarAnotacaoChecklist(
+  tenantId: string,
+  instanceId: string,
+  itemId: string,
+  texto: string,
+): MapaAnotacoesChecklist {
+  const atuais = lerAnotacoesChecklist(tenantId, instanceId);
+  const limpo = sanitizarAnotacaoChecklist(texto);
+  const proximas: MapaAnotacoesChecklist = { ...atuais };
+
+  if (!limpo) {
+    delete proximas[itemId];
+  } else {
+    proximas[itemId] = {
+      itemId,
+      texto: limpo,
+      atualizadoEm: new Date().toISOString(),
+    };
+  }
+
+  if (typeof window !== "undefined" && window.localStorage) {
+    try {
+      window.localStorage.setItem(
+        obterChaveStorageChecklistNotes(tenantId, instanceId),
+        JSON.stringify(proximas),
+      );
+    } catch {
+      // Sem espaço no armazenamento local: mantém o estado em memória.
+    }
+  }
+
+  return proximas;
+}
+
+export function consolidarAnotacoesEtapa(
+  itens: readonly { id: string; name: string }[],
+  anotacoes: MapaAnotacoesChecklist,
+): string {
+  const linhas: string[] = [];
+  for (const item of itens) {
+    const nota = anotacoes[item.id]?.texto;
+    if (nota) {
+      linhas.push(`• ${item.name}: ${nota}`);
+    }
+  }
+  return linhas.join("\n");
+}

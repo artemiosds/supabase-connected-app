@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import {
   Ban,
   CalendarClock,
+  Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -11,6 +12,9 @@ import {
   GitBranch,
   History,
   Loader2,
+  MessageSquare,
+  MessageSquarePlus,
+  Pencil,
   Play,
   Plus,
   Search,
@@ -49,12 +53,16 @@ import { db } from "@/lib/db";
 import { formatarData } from "@/lib/contratacao";
 import {
   calcularSlaInstancia,
+  consolidarAnotacoesEtapa,
   filtrarInstanciasFluxo,
+  gravarAnotacaoChecklist,
+  lerAnotacoesChecklist,
   normalizarTipoEntidade,
   paginarInstanciasFluxo,
   rotuloTipoEntidade,
   WORKFLOW_ENTITY_TYPES,
   type FiltroStatusInstancia,
+  type MapaAnotacoesChecklist,
   type NivelSlaFluxo,
   type WorkflowEntityType,
 } from "@/lib/custom-workflows";
@@ -166,6 +174,9 @@ export function WorkflowInstancesPanel({
 
   const [checklistInstancia, setChecklistInstancia] = useState<Instance | null>(null);
   const [alternandoItemId, setAlternandoItemId] = useState<string | null>(null);
+  const [anotacoesChecklist, setAnotacoesChecklist] = useState<MapaAnotacoesChecklist>({});
+  const [editandoNotaItemId, setEditandoNotaItemId] = useState<string | null>(null);
+  const [textoNotaTemp, setTextoNotaTemp] = useState("");
 
   const [busca, setBusca] = useState("");
   const [filtroStatus, setFiltroStatus] = useState<FiltroStatusInstancia>("todos");
@@ -440,6 +451,58 @@ export function WorkflowInstancesPanel({
     }
   }
 
+  function abrirChecklist(instance: Instance) {
+    setChecklistInstancia(instance);
+    setAnotacoesChecklist(lerAnotacoesChecklist(tenantId, instance.id));
+    setEditandoNotaItemId(null);
+    setTextoNotaTemp("");
+  }
+
+  function iniciarNota(itemId: string, texto: string) {
+    setEditandoNotaItemId(itemId);
+    setTextoNotaTemp(texto);
+  }
+
+  function cancelarNota() {
+    setEditandoNotaItemId(null);
+    setTextoNotaTemp("");
+  }
+
+  function salvarNota(itemId: string) {
+    if (!checklistInstancia) return;
+    const atualizadas = gravarAnotacaoChecklist(
+      tenantId,
+      checklistInstancia.id,
+      itemId,
+      textoNotaTemp,
+    );
+    setAnotacoesChecklist(atualizadas);
+    setEditandoNotaItemId(null);
+    setTextoNotaTemp("");
+  }
+
+  function removerNota(itemId: string) {
+    if (!checklistInstancia) return;
+    const atualizadas = gravarAnotacaoChecklist(tenantId, checklistInstancia.id, itemId, "");
+    setAnotacoesChecklist(atualizadas);
+    if (editandoNotaItemId === itemId) {
+      setEditandoNotaItemId(null);
+      setTextoNotaTemp("");
+    }
+  }
+
+  function abrirAvanco(instance: Instance) {
+    const passos = instanceStepsByInstance.get(instance.id) ?? [];
+    const total = Math.max(passos.length, 1);
+    const indice = Math.min(instance.current_step_order, total - 1);
+    const passo = passos[indice];
+    const itens = passo ? (instanceItemsByStep.get(passo.id) ?? []) : [];
+    const bloco = consolidarAnotacoesEtapa(itens, lerAnotacoesChecklist(tenantId, instance.id));
+    setAvancar(instance);
+    setNotaAvanco(bloco ? `Checklist cumprido com as seguintes observações:\n${bloco}` : "");
+    setProximoResponsavel(instance.assigned_to ?? "");
+  }
+
   if (loading) {
     return (
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-busy="true">
@@ -709,11 +772,7 @@ export function WorkflowInstancesPanel({
                                 ? "Conclua o checklist da etapa antes de avançar."
                                 : undefined
                             }
-                            onClick={() => {
-                              setAvancar(instance);
-                              setNotaAvanco("");
-                              setProximoResponsavel(instance.assigned_to ?? "");
-                            }}
+                            onClick={() => abrirAvanco(instance)}
                           >
                             {indice + 1 >= total ? (
                               <>
@@ -748,7 +807,7 @@ export function WorkflowInstancesPanel({
                           className={
                             pendentes > 0 ? "text-amber-600 dark:text-amber-400" : undefined
                           }
-                          onClick={() => setChecklistInstancia(instance)}
+                          onClick={() => abrirChecklist(instance)}
                         >
                           <ClipboardCheck className="mr-1.5 size-3.5" aria-hidden="true" />
                           Checklist {itensMarcados}/{itensChecklist.length}
@@ -1081,7 +1140,12 @@ export function WorkflowInstancesPanel({
 
       <Dialog
         open={Boolean(checklistInstancia)}
-        onOpenChange={(aberto) => !aberto && !alternandoItemId && setChecklistInstancia(null)}
+        onOpenChange={(aberto) => {
+          if (aberto || alternandoItemId) return;
+          setChecklistInstancia(null);
+          setEditandoNotaItemId(null);
+          setTextoNotaTemp("");
+        }}
       >
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
@@ -1114,6 +1178,7 @@ export function WorkflowInstancesPanel({
                 {itens.map((item) => {
                   const marcado = marcados.has(item.id);
                   const alternando = alternandoItemId === item.id;
+                  const anotacao = anotacoesChecklist[item.id];
                   return (
                     <li
                       key={item.id}
@@ -1129,15 +1194,94 @@ export function WorkflowInstancesPanel({
                           void alternarItem(checklistInstancia, item.id, event.target.checked)
                         }
                       />
-                      <label
-                        htmlFor={`checklist-${item.id}`}
-                        className="flex-1 cursor-pointer text-sm text-foreground"
-                      >
-                        {item.name}
-                        {item.is_required && (
-                          <span className="ml-1 text-[10px] text-destructive">obrigatório</span>
-                        )}
-                      </label>
+                      <div className="min-w-0 flex-1">
+                        <label
+                          htmlFor={`checklist-${item.id}`}
+                          className="cursor-pointer text-sm text-foreground"
+                        >
+                          {item.name}
+                          {item.is_required && (
+                            <span className="ml-1 text-[10px] text-destructive">obrigatório</span>
+                          )}
+                        </label>
+
+                        {editandoNotaItemId === item.id ? (
+                          <div className="mt-2 space-y-1.5">
+                            <Textarea
+                              value={textoNotaTemp}
+                              maxLength={300}
+                              rows={2}
+                              aria-label={`Observação do item ${item.name}`}
+                              placeholder="Observação ou justificativa (até 300 caracteres)"
+                              onChange={(event) => setTextoNotaTemp(event.target.value)}
+                            />
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[10px] text-muted-foreground">
+                                {textoNotaTemp.length}/300
+                              </span>
+                              <div className="flex gap-1">
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={cancelarNota}
+                                >
+                                  Cancelar
+                                </Button>
+                                <Button type="button" size="sm" onClick={() => salvarNota(item.id)}>
+                                  <Check className="mr-1 size-3.5" aria-hidden="true" />
+                                  Salvar
+                                </Button>
+                              </div>
+                            </div>
+                          </div>
+                        ) : anotacao ? (
+                          <div className="mt-1 flex items-start gap-2">
+                            <p className="flex-1 rounded border border-border/40 bg-muted/50 p-1.5 text-xs italic text-muted-foreground">
+                              "{anotacao.texto}"
+                            </p>
+                            <div className="flex shrink-0 gap-0.5">
+                              <Button
+                                type="button"
+                                size="icon"
+                                variant="ghost"
+                                className="size-6"
+                                aria-label="Editar observação"
+                                onClick={() => iniciarNota(item.id, anotacao.texto)}
+                              >
+                                <Pencil className="size-3" aria-hidden="true" />
+                              </Button>
+                              <Button
+                                type="button"
+                                size="icon"
+                                variant="ghost"
+                                className="size-6 text-destructive hover:text-destructive"
+                                aria-label="Remover observação"
+                                onClick={() => removerNota(item.id)}
+                              >
+                                <X className="size-3" aria-hidden="true" />
+                              </Button>
+                            </div>
+                          </div>
+                        ) : null}
+                      </div>
+                      {editandoNotaItemId !== item.id && (
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          className="size-7 shrink-0"
+                          aria-label={anotacao ? "Editar observação" : "Adicionar observação"}
+                          title={anotacao ? "Editar observação" : "Adicionar observação"}
+                          onClick={() => iniciarNota(item.id, anotacao?.texto ?? "")}
+                        >
+                          {anotacao ? (
+                            <MessageSquare className="size-3.5" aria-hidden="true" />
+                          ) : (
+                            <MessageSquarePlus className="size-3.5" aria-hidden="true" />
+                          )}
+                        </Button>
+                      )}
                       {alternando && (
                         <Loader2
                           className="size-3.5 animate-spin text-muted-foreground"

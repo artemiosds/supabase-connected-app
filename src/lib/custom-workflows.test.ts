@@ -1,11 +1,16 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import {
   calcularSlaInstancia,
+  consolidarAnotacoesEtapa,
   filtrarInstanciasFluxo,
+  gravarAnotacaoChecklist,
+  lerAnotacoesChecklist,
   normalizarEtapasFluxo,
   normalizarTipoEntidade,
+  obterChaveStorageChecklistNotes,
   paginarInstanciasFluxo,
   rotuloTipoEntidade,
+  sanitizarAnotacaoChecklist,
   validarModeloFluxo,
 } from "./custom-workflows";
 
@@ -249,5 +254,52 @@ describe("SLA e gargalos", () => {
     expect(
       filtrarInstanciasFluxo(lista, { status: "criticos" }, hoje).map((item) => item.id),
     ).toEqual(["critico"]);
+  });
+});
+
+describe("anotações do checklist", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  it("sanitiza texto e limita a 300 caracteres", () => {
+    expect(sanitizarAnotacaoChecklist("  texto   com   espaços  ")).toBe("texto com espaços");
+    const longo = "a".repeat(400);
+    expect(sanitizarAnotacaoChecklist(longo)).toHaveLength(300);
+  });
+
+  it("persiste e recupera anotações por item, isolando por Secretaria e instância", () => {
+    gravarAnotacaoChecklist("t1", "i1", "item-1", "Conferido no sistema");
+    gravarAnotacaoChecklist("t1", "i1", "item-2", "Aguardando assinatura");
+
+    const mapa = lerAnotacoesChecklist("t1", "i1");
+    expect(mapa["item-1"]?.texto).toBe("Conferido no sistema");
+    expect(mapa["item-2"]?.texto).toBe("Aguardando assinatura");
+    expect(lerAnotacoesChecklist("t2", "i1")).toEqual({});
+    expect(lerAnotacoesChecklist("t1", "i2")).toEqual({});
+
+    const chave = obterChaveStorageChecklistNotes("t1", "i1");
+    expect(chave).toBe("primus_wf_notes__t1__i1");
+    expect(window.localStorage.getItem(chave)).toContain("item-1");
+  });
+
+  it("remove a anotação quando o texto fica vazio", () => {
+    gravarAnotacaoChecklist("t1", "i1", "item-1", "Observação");
+    const depois = gravarAnotacaoChecklist("t1", "i1", "item-1", "   ");
+    expect(depois["item-1"]).toBeUndefined();
+    expect(lerAnotacoesChecklist("t1", "i1")).toEqual({});
+  });
+
+  it("consolida apenas itens com anotação", () => {
+    gravarAnotacaoChecklist("t1", "i1", "item-1", "Documento correto");
+    const anotacoes = lerAnotacoesChecklist("t1", "i1");
+    const bloco = consolidarAnotacoesEtapa(
+      [
+        { id: "item-1", name: "Certidão" },
+        { id: "item-2", name: "Parecer" },
+      ],
+      anotacoes,
+    );
+    expect(bloco).toBe("• Certidão: Documento correto");
   });
 });
