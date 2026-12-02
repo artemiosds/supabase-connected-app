@@ -5,6 +5,7 @@
 
 import { describe, it, expect } from "vitest";
 import {
+  calcularDistribuicaoInstrumentos,
   calcularMetricasBI,
   type ContratoResumo,
   type MovimentoOFResumo,
@@ -113,5 +114,55 @@ describe("reports-metrics-helper: calcularMetricasBI", () => {
     expect(metricas.totalExecutadoOF).toBe(450);
     expect(metricas.saldoRestante).toBe(550);
     expect(metricas.percentualExecucao).toBe(45);
+  });
+});
+
+describe("reports-metrics-helper: calcularDistribuicaoInstrumentos", () => {
+  it("calcula distribuição proporcional entre Contrato e Ata de Registro de Preços", () => {
+    const resultado = calcularDistribuicaoInstrumentos([
+      { instrument_type: "contrato", total_value: 300_000, status: "vigente" },
+      { instrument_type: "contrato", total_value: 100_000, status: "active" },
+      { instrument_type: "ata_registro_precos", total_value: 100_000, status: "vigente" },
+      { instrument_type: "ata_registro_precos", total_value: 900_000, status: "encerrado" },
+    ]);
+
+    expect(resultado).toHaveLength(2);
+    expect(resultado[0]).toEqual({
+      tipo: "contrato",
+      rotulo: "Contrato",
+      quantidade: 2,
+      valorTotal: 400_000,
+      percentualValor: 80,
+      percentualQtd: 66.7,
+    });
+    expect(resultado[1]).toEqual({
+      tipo: "ata_registro_precos",
+      rotulo: "Ata de Registro de Preços",
+      quantidade: 1,
+      valorTotal: 100_000,
+      percentualValor: 20,
+      percentualQtd: 33.3,
+    });
+  });
+
+  it("atribui instrumentos nulos ou desconhecidos ao tipo Outro", () => {
+    const resultado = calcularDistribuicaoInstrumentos([
+      { instrument_type: null, total_value: 50_000, status: "vigente" },
+      { instrument_type: "desconhecido", total_value: 50_000, status: "vigente" },
+    ]);
+
+    expect(resultado).toHaveLength(1);
+    expect(resultado[0]).toEqual({
+      tipo: "outro",
+      rotulo: "Outro",
+      quantidade: 2,
+      valorTotal: 100_000,
+      percentualValor: 100,
+      percentualQtd: 100,
+    });
+  });
+
+  it("retorna array vazio para lista vazia sem divisão por zero", () => {
+    expect(calcularDistribuicaoInstrumentos([])).toEqual([]);
   });
 });

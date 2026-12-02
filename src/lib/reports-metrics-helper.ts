@@ -104,3 +104,62 @@ export function calcularMetricasBI(
     rankingFornecedores,
   };
 }
+
+export interface DistribuicaoInstrumento {
+  tipo: string;
+  rotulo: string;
+  quantidade: number;
+  valorTotal: number;
+  percentualValor: number;
+  percentualQtd: number;
+}
+
+export const ROTULOS_INSTRUMENTO_BI: Record<string, string> = {
+  contrato: "Contrato",
+  ata_registro_precos: "Ata de Registro de Preços",
+  termo_credenciamento: "Termo de Credenciamento",
+  ordem_fornecimento: "Ordem de Fornecimento",
+  outro: "Outro",
+};
+
+export function calcularDistribuicaoInstrumentos(
+  contratos: Array<{
+    instrument_type?: string | null;
+    total_value: number;
+    status: string;
+  }>,
+): DistribuicaoInstrumento[] {
+  if (contratos.length === 0) return [];
+
+  const ativos = contratos.filter((c) => c.status === "active" || c.status === "vigente");
+  const base = ativos.length > 0 ? ativos : contratos;
+
+  const mapa = new Map<string, { quantidade: number; valorTotal: number }>();
+
+  for (const c of base) {
+    const raw = c.instrument_type?.trim() ?? "";
+    const tipo = raw && Object.hasOwn(ROTULOS_INSTRUMENTO_BI, raw) ? raw : "outro";
+    const atual = mapa.get(tipo) ?? { quantidade: 0, valorTotal: 0 };
+    const valor = Number.isFinite(Number(c.total_value)) ? Math.max(0, Number(c.total_value)) : 0;
+    mapa.set(tipo, {
+      quantidade: atual.quantidade + 1,
+      valorTotal: roundMoney(atual.valorTotal + valor),
+    });
+  }
+
+  const totalValorGeral = Array.from(mapa.values()).reduce((acc, item) => acc + item.valorTotal, 0);
+  const totalQtdGeral = base.length;
+
+  return Array.from(mapa.entries())
+    .map(([tipo, dados]) => ({
+      tipo,
+      rotulo: ROTULOS_INSTRUMENTO_BI[tipo] ?? "Outro",
+      quantidade: dados.quantidade,
+      valorTotal: dados.valorTotal,
+      percentualValor:
+        totalValorGeral > 0 ? Number(((dados.valorTotal / totalValorGeral) * 100).toFixed(1)) : 0,
+      percentualQtd:
+        totalQtdGeral > 0 ? Number(((dados.quantidade / totalQtdGeral) * 100).toFixed(1)) : 0,
+    }))
+    .sort((a, b) => b.valorTotal - a.valorTotal);
+}

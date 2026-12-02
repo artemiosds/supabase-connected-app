@@ -10,6 +10,7 @@ import {
   Filter,
   Layers,
   Loader2,
+  PieChart as PieChartIcon,
   RefreshCw,
   ShieldCheck,
   TrendingUp,
@@ -20,6 +21,8 @@ import {
   BarChart,
   CartesianGrid,
   Cell,
+  Pie,
+  PieChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -57,8 +60,10 @@ import { LIMITES_LEI_14133 } from "@/lib/tenant-settings-helpers";
 import type { CsvColumn } from "@/lib/csv-export";
 import { bancoNaoConfigurado, carregarTodasAsPaginas, db } from "@/lib/db";
 import {
+  calcularDistribuicaoInstrumentos,
   calcularMetricasBI,
   type ContratoResumo,
+  type DistribuicaoInstrumento,
   type MetricasBI,
   type MovimentoOFResumo,
 } from "@/lib/reports-metrics-helper";
@@ -111,6 +116,8 @@ interface ContratoExportRow {
 }
 
 const CORES_GRAFICO = ["#0f766e", "#0284c7", "#6366f1", "#8b5cf6", "#ec4899"];
+
+const CORES_DONUT = ["#0f766e", "#0284c7", "#f59e0b", "#8b5cf6", "#64748b"];
 
 const STATUS_CONTRATO_ROTULOS: Record<string, string> = {
   active: "Vigente",
@@ -388,6 +395,20 @@ function RelatoriosPage() {
 
     return calcularMetricasBI(contratosResumo, movimentosFiltrados);
   }, [contratosFiltrados, movimentosFiltrados]);
+
+  const dadosDistribuicaoInstrumentos: DistribuicaoInstrumento[] = useMemo(() => {
+    return calcularDistribuicaoInstrumentos(contratosFiltrados);
+  }, [contratosFiltrados]);
+
+  const dadosGraficoDonut = useMemo(() => {
+    return dadosDistribuicaoInstrumentos.map((item, index) => ({
+      name: item.rotulo,
+      value: item.valorTotal,
+      quantidade: item.quantidade,
+      percentual: item.percentualValor,
+      fill: CORES_DONUT[index % CORES_DONUT.length],
+    }));
+  }, [dadosDistribuicaoInstrumentos]);
 
   const consumoPorContrato = useMemo(() => {
     const map = new Map<string, number>();
@@ -1013,6 +1034,141 @@ function RelatoriosPage() {
                         </span>
                       </div>
                       <Progress value={percentualDoTotal} className="h-1.5" />
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Distribuição por Instrumento Jurídico (Donut + Painel Comparativo) */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <Card className="rounded-2xl border border-border/70 bg-card/90 shadow-2xs">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <PieChartIcon className="h-4 w-4 text-primary" />
+              Distribuição por Instrumento Jurídico
+            </CardTitle>
+            <CardDescription className="text-xs">
+              Proporção de recursos alocados entre Contratos, Atas de Registro de Preços e outros
+              instrumentos.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {loading ? (
+              <div
+                className="flex h-[260px] flex-col items-center justify-center gap-4"
+                aria-busy="true"
+                aria-label="Carregando gráfico por instrumento jurídico"
+              >
+                <Skeleton className="h-44 w-44 rounded-full" />
+                <div className="flex gap-3">
+                  <Skeleton className="h-3 w-20 rounded-sm" />
+                  <Skeleton className="h-3 w-20 rounded-sm" />
+                  <Skeleton className="h-3 w-20 rounded-sm" />
+                </div>
+              </div>
+            ) : dadosGraficoDonut.length === 0 ? (
+              <EmptyState
+                icon={PieChartIcon}
+                title="Sem instrumentos para o gráfico"
+                description="Não há contratos ou atas no recorte atual para exibir a proporção por instrumento jurídico."
+              />
+            ) : (
+              <ResponsiveContainer width="100%" height={260}>
+                <PieChart>
+                  <Pie
+                    data={dadosGraficoDonut}
+                    dataKey="value"
+                    nameKey="name"
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={60}
+                    outerRadius={90}
+                    paddingAngle={3}
+                  >
+                    {dadosGraficoDonut.map((entry, index) => (
+                      <Cell key={`donut-cell-${index}`} fill={entry.fill} />
+                    ))}
+                  </Pie>
+                  <Tooltip
+                    formatter={(val: number) => [formatarMoeda(val), "Volume Alocado"]}
+                    contentStyle={{
+                      backgroundColor: "var(--background)",
+                      borderColor: "var(--border)",
+                      fontSize: "12px",
+                      borderRadius: "8px",
+                    }}
+                  />
+                </PieChart>
+              </ResponsiveContainer>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card className="flex flex-col justify-between rounded-2xl border border-border/70 bg-card/90 shadow-2xs">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Layers className="h-4 w-4 text-primary" />
+              Detalhamento por Instrumento
+            </CardTitle>
+            <CardDescription className="text-xs">
+              Quantidade emitida, volume financeiro acumulado e representatividade sobre o total.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex-1">
+            {loading ? (
+              <div
+                className="space-y-4"
+                aria-busy="true"
+                aria-label="Carregando detalhamento por instrumento"
+              >
+                {[1, 2, 3].map((i) => (
+                  <div key={i} className="space-y-2">
+                    <div className="flex justify-between">
+                      <Skeleton className="h-4 w-36 rounded-sm" />
+                      <Skeleton className="h-4 w-28 rounded-sm" />
+                    </div>
+                    <Skeleton className="h-2 w-full rounded-full" />
+                  </div>
+                ))}
+              </div>
+            ) : dadosDistribuicaoInstrumentos.length === 0 ? (
+              <EmptyState
+                icon={Layers}
+                title="Nenhum instrumento encontrado"
+                description="Ajuste os filtros ou cadastre novos contratos e atas para visualizar o comparativo."
+              />
+            ) : (
+              <div className="space-y-4">
+                {dadosDistribuicaoInstrumentos.map((item, idx) => {
+                  const cor = CORES_DONUT[idx % CORES_DONUT.length];
+                  return (
+                    <div key={item.tipo} className="space-y-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div className="flex items-center gap-2">
+                          <Badge
+                            variant="outline"
+                            className="gap-1.5 border-border/70 bg-background font-medium"
+                          >
+                            <span
+                              className="inline-block h-2.5 w-2.5 rounded-full"
+                              style={{ backgroundColor: cor }}
+                              aria-hidden="true"
+                            />
+                            {item.rotulo}
+                          </Badge>
+                          <span className="text-muted-foreground tabular-nums">
+                            {item.quantidade} instrumento(s)
+                          </span>
+                        </div>
+                        <span className="font-medium tabular-nums text-foreground">
+                          {formatarMoeda(item.valorTotal)} ({item.percentualValor.toFixed(1)}%)
+                        </span>
+                      </div>
+                      <Progress value={item.percentualValor} className="h-2" />
                     </div>
                   );
                 })}
