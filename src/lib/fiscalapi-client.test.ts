@@ -112,4 +112,48 @@ describe("fiscalapi-client", () => {
     expect(obterChaveFiscalApi("secretaria-a")).toBeNull();
     expect(obterChaveFiscalApi("secretaria-b")).toBe("fapi_chave_segreta_b");
   });
+
+  it("interpreta positiva_com_efeitos_de_negativa como regular e nao_contribuinte como pending_review", () => {
+    const positivaComEfeitos = normalizarRespostaFiscalApi("federal", {
+      situacao: "positiva_com_efeitos_de_negativa",
+      numero_certidao: "RFB-2026-88",
+    });
+    expect(positivaComEfeitos.status).toBe("regular");
+
+    const naoContribuinte = normalizarRespostaFiscalApi("estadual", {
+      situacao: "nao_contribuinte",
+    });
+    expect(naoContribuinte.status).toBe("pending_review");
+  });
+
+  it("consulta o endpoint oficial /api/consultar-cndt enviando X-API-Key", async () => {
+    salvarChaveFiscalApi("tenant-real", "fapi_real_123456");
+    const mockFetch = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          situacao: "negativa",
+          numero_certidao: "CNDT-2026-001",
+          data_validade: "2027-06-01",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    const res = await consultarCertidaoFiscalApi({
+      tenantId: "tenant-real",
+      cnpj: "11.222.333/0001-81",
+      tipo: "cndt",
+      fetcher: mockFetch as unknown as typeof fetch,
+    });
+
+    expect(mockFetch).toHaveBeenCalledWith(
+      "https://api.fiscalapi.com.br/api/consultar-cndt?cnpj=11222333000181",
+      expect.objectContaining({
+        method: "GET",
+        headers: expect.objectContaining({ "X-API-Key": "fapi_real_123456" }),
+      }),
+    );
+    expect(res.sucesso).toBe(true);
+    expect(res.status).toBe("regular");
+  });
 });

@@ -22,7 +22,7 @@ export interface ResultadoCertidaoFiscal {
 }
 
 const STORAGE_PREFIX = "primus_fiscalapi_key__";
-const FISCALAPI_BASE_URL = "https://api.fiscalapi.com.br/v1";
+const FISCALAPI_BASE_URL = "https://api.fiscalapi.com.br";
 
 const META_CERTIDAO: Record<
   TipoCertidaoFiscal,
@@ -36,25 +36,25 @@ const META_CERTIDAO: Record<
   cndt: {
     fonte: "tst_cndt",
     fonteRotulo: "CNDT (Tribunal Superior do Trabalho)",
-    endpointPath: "certidoes/tst/cndt",
+    endpointPath: "api/consultar-cndt",
     portalGratuito: "https://cndt-certidao.tst.jus.br/inicio.faces",
   },
   fgts: {
     fonte: "caixa_fgts",
     fonteRotulo: "FGTS / CRF (Caixa Econômica)",
-    endpointPath: "certidoes/caixa/fgts",
+    endpointPath: "api/consultar-crf-fgts",
     portalGratuito: "https://consulta-crf.caixa.gov.br/consultacrf/pages/consultaEmpregador.jsf",
   },
   federal: {
     fonte: "rfb_cnpj",
     fonteRotulo: "CND Federal (Receita Federal / PGFN)",
-    endpointPath: "certidoes/rfb/cnd",
+    endpointPath: "api/consultar-cnd-federal",
     portalGratuito: "https://solucoes.receita.fazenda.gov.br/Servicos/certidaointernet/PJ/Emitir",
   },
   estadual: {
     fonte: "sefaz_estadual",
     fonteRotulo: "CND Estadual (SEFAZ)",
-    endpointPath: "certidoes/sefaz/cnd",
+    endpointPath: "api/consultar-cnd",
     portalGratuito: "https://www.gov.br/pt-br/servicos/emitir-certidao-negativa-de-debitos",
   },
 };
@@ -131,8 +131,12 @@ function inferirStatus(situacaoRaw: string, regularFlag: unknown): "regular" | "
   const norm = situacaoRaw
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
+    .replace(/_/g, " ")
     .toLowerCase();
 
+  if (norm.includes("nao contribuinte") || norm.includes("sem certidao")) {
+    return "pending_review";
+  }
   if (
     norm.includes("positiva com efeitos de negativa") ||
     norm.includes("negativa") ||
@@ -319,7 +323,7 @@ export async function testarConexaoFiscalApi(
   }
 
   try {
-    const resp = await fetcher(`${FISCALAPI_BASE_URL}/account/balance`, {
+    const resp = await fetcher(`${FISCALAPI_BASE_URL}/api/saldo`, {
       method: "GET",
       headers: {
         "X-API-Key": cleaned,
