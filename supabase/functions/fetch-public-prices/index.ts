@@ -7,9 +7,10 @@ const UF_CODE = /^[A-Z]{2}$/;
 const COMPRAS_GOV_BASE = "https://dadosabertos.compras.gov.br";
 const BPS_MS_URL = "https://apidadosabertos.saude.gov.br/economia-da-saude/bps";
 const ANVISA_BULARIO_URL = "https://consultas.anvisa.gov.br/api/consulta/bulario";
+const BRASILAPI_NCM_URL = "https://brasilapi.com.br/api/ncm/v1";
 const BPS_MUNICIPIO_KEY = `nome_do_munica\u00adpio_da_instituicao`;
 
-type SearchMode = "catmat" | "pdm" | "catser" | "bps" | "anvisa";
+type SearchMode = "catmat" | "pdm" | "catser" | "bps" | "anvisa" | "ncm";
 
 function response(payload: Record<string, unknown>, status: number, origin: string) {
   return new Response(JSON.stringify(payload), {
@@ -147,24 +148,27 @@ Deno.serve(async (request: Request) => {
     modeRaw !== "pdm" &&
     modeRaw !== "catser" &&
     modeRaw !== "bps" &&
-    modeRaw !== "anvisa"
+    modeRaw !== "anvisa" &&
+    modeRaw !== "ncm"
   ) {
     return response(
-      { error: "Modo de busca inválido. Use catmat, pdm, catser, bps ou anvisa." },
+      { error: "Modo de busca inválido. Use catmat, pdm, catser, bps, anvisa ou ncm." },
       400,
       origin,
     );
   }
   const mode: SearchMode = modeRaw;
 
-  if (mode === "bps" || mode === "anvisa") {
+  if (mode === "bps" || mode === "anvisa" || mode === "ncm") {
     if (bpsSearchText.length < 2) {
       return response(
         {
           error:
             mode === "anvisa"
               ? "Informe o nome do medicamento ou princípio ativo (mínimo 2 caracteres)."
-              : "Informe o código BR/CATMAT ou nome do medicamento para buscar no BPS.",
+              : mode === "ncm"
+                ? "Informe o código ou descrição do NCM (mínimo 2 caracteres)."
+                : "Informe o código BR/CATMAT ou nome do medicamento para buscar no BPS.",
         },
         400,
         origin,
@@ -213,6 +217,61 @@ Deno.serve(async (request: Request) => {
 
   const dataFim = new Date().toISOString().slice(0, 10);
   const dataInicio = isoDateDaysAgo(months * 30);
+
+  if (mode === "ncm") {
+    const ncmUrl = new URL(BRASILAPI_NCM_URL);
+    ncmUrl.searchParams.set("search", bpsSearchText);
+    try {
+      const nResp = await fetch(ncmUrl.href, {
+        headers: { Accept: "application/json", "User-Agent": "PrimusGestao/1.0" },
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!nResp.ok) {
+        return response(
+          { error: `Portal NCM respondeu HTTP ${nResp.status}. Tente novamente.` },
+          502,
+          origin,
+        );
+      }
+      const rawNcm = (await nResp.json().catch(() => [])) as unknown;
+      const items = (Array.isArray(rawNcm) ? rawNcm : [])
+        .filter((e): e is Record<string, unknown> => Boolean(e && typeof e === "object"))
+        .slice(0, 30)
+        .map((item) => ({
+          codigo: normalizeText(item.codigo),
+          descricao: normalizeText(item.descricao),
+          dataInicio: normalizeText(item.data_inicio) || null,
+          tipoAto: normalizeText(item.tipo_ato) || null,
+          numeroAto: normalizeText(item.numero_ato) || null,
+          anoAto: normalizeText(item.ano_ato) || null,
+        }))
+        .filter((r) => Boolean(r.codigo && r.descricao));
+
+      return response(
+        {
+          queriedAt: new Date().toISOString(),
+          sourceUrl: ncmUrl.href,
+          mode,
+          code: bpsSearchText,
+          catalogItem: null,
+          records: [],
+          ncmRecords: items,
+          stats: computeStats([]),
+          totalRegistros: items.length,
+          totalPaginas: 1,
+          pagina: 1,
+        },
+        200,
+        origin,
+      );
+    } catch {
+      return response(
+        { error: "A consulta de NCM não respondeu dentro do tempo limite." },
+        504,
+        origin,
+      );
+    }
+  }
 
   if (mode === "anvisa") {
     const anvisaUrl = new URL(ANVISA_BULARIO_URL);

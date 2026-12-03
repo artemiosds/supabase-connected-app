@@ -42,6 +42,15 @@ export type AnvisaMedicamentoRecord = {
   numeroProcesso: string | null;
 };
 
+export type NcmRecord = {
+  codigo: string;
+  descricao: string;
+  dataInicio: string | null;
+  tipoAto: string | null;
+  numeroAto: string | null;
+  anoAto: string | null;
+};
+
 export type PublicPriceStats = {
   count: number;
   min: number | null;
@@ -246,5 +255,45 @@ export async function consultarMedicamentoAnvisa(params: {
     ...(data.blocked ? { blocked: true } : {}),
     ...(data.portalUrl !== undefined ? { portalUrl: data.portalUrl } : {}),
     ...(data.notice !== undefined ? { notice: data.notice } : {}),
+  };
+}
+
+export async function consultarNcmOficial(params: { tenantId: string; query: string }): Promise<{
+  queriedAt: string;
+  ncmRecords: NcmRecord[];
+}> {
+  const cleanQuery = params.query.trim();
+  const { data, error } = await supabase.functions.invoke<{
+    queriedAt: string;
+    ncmRecords?: NcmRecord[];
+    error?: string;
+  }>("fetch-public-prices", {
+    body: {
+      tenant_id: params.tenantId,
+      mode: "ncm",
+      query: cleanQuery,
+    },
+  });
+
+  if (error) {
+    let message = error.message || "Falha ao consultar tabela NCM oficial.";
+    const ctx = (error as { context?: Response }).context;
+    if (ctx && typeof ctx.json === "function") {
+      const errBody = (await ctx.json().catch(() => null)) as Record<string, unknown> | null;
+      if (errBody && typeof errBody["error"] === "string") {
+        message = errBody["error"];
+      }
+    }
+    throw new Error(message);
+  }
+  if (!data || typeof data !== "object") {
+    throw new Error("Resposta inválida do serviço NCM.");
+  }
+  if (data.error) {
+    throw new Error(data.error);
+  }
+  return {
+    queriedAt: data.queriedAt,
+    ncmRecords: data.ncmRecords ?? [],
   };
 }

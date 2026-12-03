@@ -6,10 +6,41 @@ export type AutomatedRegularityItem = {
   sourceLabel: string;
   status: RegularityStatus;
   certificateNumber: string | null;
+  validUntil?: string | null;
   evidenceUrl: string | null;
   notes: string;
   requiresAction: boolean;
   rawSituation: string;
+};
+
+export type SicafCertidaoResumo = {
+  source: RegularitySource;
+  orgaoEmissor: string;
+  abrangencia: string;
+  situacao: string;
+  dataValidade: string | null;
+  ufSigla: string | null;
+  regular: boolean;
+};
+
+export type ComprasFornecedorResumo = {
+  ativo: boolean;
+  habilitacaoGeral: string | null;
+  codigoCnae: string | null;
+  nomeCnae: string | null;
+  porteEmpresa: string | null;
+  naturezaJuridica: string | null;
+  linhasFornecimentoCount: number;
+  linhasFornecimento: Array<{ codigo: string; nome: string }>;
+};
+
+export type ContratacaoPublica14133 = {
+  idContratacaoPncp: string;
+  uf: string | null;
+  quantidadeHomologada: number;
+  valorUnitarioHomologado: number;
+  valorTotalHomologado: number;
+  dataResultado: string | null;
 };
 
 export type SimplesNacionalInfo = {
@@ -30,6 +61,9 @@ export type AutomatedRegularityResult = {
   matrizCnpj?: string | null;
   uf?: string | null;
   simplesNacional?: SimplesNacionalInfo | null;
+  sicafFornecedor?: ComprasFornecedorResumo | null;
+  sicafCertidoes?: SicafCertidaoResumo[];
+  contratacoesPublicas?: ContratacaoPublica14133[];
   checks: AutomatedRegularityItem[];
   warnings: string[];
 };

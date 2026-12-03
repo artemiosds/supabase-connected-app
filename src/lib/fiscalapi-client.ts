@@ -148,7 +148,10 @@ function safeHttpsUrl(raw: string | null): string | null {
   }
 }
 
-function inferirStatus(situacaoRaw: string, regularFlag: unknown): "regular" | "irregular" | "pending_review" {
+function inferirStatus(
+  situacaoRaw: string,
+  regularFlag: unknown,
+): "regular" | "irregular" | "pending_review" {
   if (typeof regularFlag === "boolean") {
     return regularFlag ? "regular" : "irregular";
   }
@@ -405,7 +408,9 @@ export async function salvarChaveFiscalApiServidor(
   });
 
   if (error) {
-    throw new Error(await extractInvokeError(error, "Falha ao salvar chave FiscalAPI no servidor."));
+    throw new Error(
+      await extractInvokeError(error, "Falha ao salvar chave FiscalAPI no servidor."),
+    );
   }
   if (data?.error) {
     throw new Error(data.error);
@@ -592,6 +597,93 @@ export async function consultarNfseViaServidor(params: {
     hasKey: data?.hasKey !== false,
     ...(data?.chave ? { chave: data.chave } : {}),
     nfse: data?.nfse ?? null,
+    ...(data?.error ? { error: data.error } : {}),
+  };
+}
+
+export async function consultarInscricaoEstadualViaServidor(params: {
+  tenantId: string;
+  cnpj: string;
+  uf?: string;
+  confirmoCusto: boolean;
+}): Promise<{
+  ok: boolean;
+  hasKey: boolean;
+  cnpj?: string;
+  uf?: string;
+  data?: Record<string, unknown> | null;
+  error?: string;
+}> {
+  const { data, error } = await supabase.functions.invoke<{
+    ok?: boolean;
+    hasKey?: boolean;
+    cnpj?: string;
+    uf?: string;
+    data?: Record<string, unknown> | null;
+    error?: string;
+  }>("check-supplier-regularity", {
+    body: {
+      tenant_id: params.tenantId,
+      cnpj: limparCnpjFiscalApi(params.cnpj),
+      mode: "fiscalapi_ie",
+      uf: params.uf?.trim() ? params.uf.trim().toUpperCase() : "TODOS",
+      confirmo_custo: params.confirmoCusto,
+    },
+  });
+
+  if (error) {
+    throw new Error(
+      await extractInvokeError(error, "Falha ao consultar Inscrição Estadual/SINTEGRA."),
+    );
+  }
+  return {
+    ok: Boolean(data?.ok),
+    hasKey: data?.hasKey !== false,
+    ...(data?.cnpj ? { cnpj: data.cnpj } : {}),
+    ...(data?.uf ? { uf: data.uf } : {}),
+    data: data?.data ?? null,
+    ...(data?.error ? { error: data.error } : {}),
+  };
+}
+
+export async function gerenciarMonitorNfeViaServidor(params: {
+  tenantId: string;
+  subaction: "add" | "list" | "check" | "remove";
+  chaveNfe?: string;
+  chaves?: string[];
+  confirmoCusto?: boolean;
+}): Promise<{
+  ok: boolean;
+  hasKey: boolean;
+  subaction?: string;
+  data?: Record<string, unknown> | null;
+  error?: string;
+}> {
+  const { data, error } = await supabase.functions.invoke<{
+    ok?: boolean;
+    hasKey?: boolean;
+    subaction?: string;
+    data?: Record<string, unknown> | null;
+    error?: string;
+  }>("check-supplier-regularity", {
+    body: {
+      tenant_id: params.tenantId,
+      mode: "fiscalapi_nfe_monitor",
+      subaction: params.subaction,
+      ...(params.chaveNfe ? { chave_nfe: params.chaveNfe.replace(/\D/g, "") } : {}),
+      ...(params.chaves ? { chaves: params.chaves } : {}),
+      confirmo_custo: Boolean(params.confirmoCusto),
+    },
+  });
+
+  if (error) {
+    throw new Error(await extractInvokeError(error, "Falha ao acessar Monitor NF-e."));
+  }
+  return {
+    ok: Boolean(data?.ok),
+    hasKey: data?.hasKey !== false,
+    ...(data?.subaction ? { subaction: data.subaction } : {}),
+    data: data?.data ?? null,
     ...(data?.error ? { error: data.error } : {}),
   };
 }

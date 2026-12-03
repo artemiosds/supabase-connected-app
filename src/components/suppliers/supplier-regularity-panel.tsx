@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   AlertTriangle,
   Building2,
+  Copy,
   Download,
   FileCheck,
   FileText,
@@ -15,6 +16,7 @@ import {
   Search,
   Sparkles,
   FileBadge,
+  Upload,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -64,8 +66,11 @@ import {
 import {
   baixarPdfBase64Certidao,
   consultarCertidoesViaServidor,
+  consultarInscricaoEstadualViaServidor,
+  testarConexaoFiscalApiServidor,
   type TipoCertidaoFiscal,
 } from "@/lib/fiscalapi-client";
+import { lerArquivoCertidaoPdf } from "@/lib/certificate-pdf-reader";
 import { UFS_BRASIL } from "@/lib/inscricao-estadual";
 import { dataHojeLocalISO, formatarData } from "@/lib/contratacao";
 import { formatarCnpj } from "@/lib/cnpj";
@@ -110,13 +115,21 @@ export function SupplierRegularityPanel({
   const [modalFiscalAberta, setModalFiscalAberta] = useState(false);
   const [consultandoFiscal, setConsultandoFiscal] = useState(false);
   const [confirmoCustoFiscal, setConfirmoCustoFiscal] = useState(false);
-  const [ufConsultaFiscal, setUfConsultaFiscal] = useState(
-    (supplierUf ?? "").trim().toUpperCase(),
-  );
+  const [ufConsultaFiscal, setUfConsultaFiscal] = useState((supplierUf ?? "").trim().toUpperCase());
   const [simplesInfo, setSimplesInfo] = useState<SimplesNacionalInfo | null>(null);
   const [pdfsBase64Sessao, setPdfsBase64Sessao] = useState<
     Record<string, { base64: string; fileName: string }>
   >({});
+  const [pdfHashesSessao, setPdfHashesSessao] = useState<
+    Array<{ fileName: string; sha256: string; sourceLabel: string }>
+  >([]);
+  const [lendoPdfCertidao, setLendoPdfCertidao] = useState(false);
+  const [saldoFiscalApi, setSaldoFiscalApi] = useState<{
+    consultasRestantes?: number | null;
+    disponivel?: number | null;
+  } | null>(null);
+  const [consultandoIe, setConsultandoIe] = useState(false);
+  const [resultadoIe, setResultadoIe] = useState<string | null>(null);
   const [gerandoCapaPdf, setGerandoCapaPdf] = useState(false);
 
   const isFilial = ehCnpjFilial(supplierCnpj);
@@ -126,6 +139,9 @@ export function SupplierRegularityPanel({
     setUfConsultaFiscal((supplierUf ?? "").trim().toUpperCase());
     setSimplesInfo(null);
     setPdfsBase64Sessao({});
+    setPdfHashesSessao([]);
+    setResultadoIe(null);
+    setSaldoFiscalApi(null);
   }, [supplierId, supplierUf]);
 
   const carregar = useCallback(async () => {
@@ -204,6 +220,7 @@ export function SupplierRegularityPanel({
             sourceLabel: item.sourceLabel,
             status: item.status,
             certificateNumber: item.certificateNumber ?? undefined,
+            validUntil: item.validUntil ?? undefined,
             evidenceUrl: item.evidenceUrl ?? undefined,
             notes: item.notes,
             requiresAction: item.requiresAction,
@@ -333,9 +350,8 @@ export function SupplierRegularityPanel({
     if (gerandoCapaPdf || verificacoes.length === 0) return;
     setGerandoCapaPdf(true);
     try {
-      const { buildSupplierRegularityCoverText } = await import(
-        "@/lib/supplier-regularity-cover-pdf-helper"
-      );
+      const { buildSupplierRegularityCoverText } =
+        await import("@/lib/supplier-regularity-cover-pdf-helper");
       const [{ carregarTimbradoSecretaria }, { buildDocxFromText, docxToModel, renderPdf }] =
         await Promise.all([import("@/lib/document-branding"), import("@/lib/docx-engine")]);
 
@@ -346,6 +362,7 @@ export function SupplierRegularityPanel({
         supplierName: supplierName || "Fornecedor Cadastrado",
         supplierCnpj,
         checks: verificacoes,
+        pdfHashes: pdfHashesSessao,
         generatedAt: new Date(),
       });
       const title = `Capa de Regularidade Fiscal — ${formatarCnpj(supplierCnpj)}`;
@@ -373,6 +390,104 @@ export function SupplierRegularityPanel({
       toast.error(e instanceof Error ? e.message : "Não foi possível gerar a capa em PDF.");
     } finally {
       setGerandoCapaPdf(false);
+    }
+  };
+
+  const handleCopiarCnpj = async (cnpjAlvo: string, rotulo: string) => {
+    try {
+      await navigator.clipboard.writeText(cnpjAlvo.replace(/\D/g, ""));
+      toast.success(`CNPJ (${rotulo}) copiado: ${formatarCnpj(cnpjAlvo)}`);
+    } catch {
+      toast.info(`CNPJ (${rotulo}): ${formatarCnpj(cnpjAlvo)}`);
+    }
+  };
+
+  const handleUploadPdfCertidao = async (file: File | undefined) => {
+    if (!file) return;
+    setLendoPdfCertidao(true);
+    try {
+      const leitura = await lerArquivoCertidaoPdf({
+        file,
+        sourceHint: fonte,
+        expectedCnpj: fonte === "rfb_cnpj" && isFilial && cnpjMatriz ? cnpjMatriz : supplierCnpj,
+      });
+      setStatus(leitura.status);
+      if (leitura.validUntilIso) setValidade(leitura.validUntilIso);
+      if (leitura.certificateNumber) setCertidaoNumero(leitura.certificateNumber);
+      const infoHash = `Arquivo: ${leitura.fileName} · Situação lida: ${leitura.situacaoLabel} · SHA-256: ${leitura.sha256}`;
+      setObservacoes((prev) => (prev.trim() ? `${prev.trim()}\n${infoHash}` : infoHash));
+      setPdfHashesSessao((prev) => [
+        ...prev.filter((h) => h.sha256 !== leitura.sha256),
+        {
+          fileName: leitura.fileName,
+          sha256: leitura.sha256,
+          sourceLabel: FONTES_OFICIAIS[fonte].label,
+        },
+      ]);
+      if (leitura.cnpjConfere === false) {
+        toast.warning(
+          "Atenção: a raiz do CNPJ encontrada no PDF diverge do fornecedor selecionado!",
+        );
+      } else {
+        toast.success(
+          `PDF lido (${leitura.situacaoLabel}${leitura.validUntilIso ? ` · val. ${formatarData(leitura.validUntilIso)}` : ""}) e SHA-256 calculado.`,
+        );
+      }
+    } catch {
+      toast.error("Não foi possível extrair os dados do PDF selecionado.");
+    } finally {
+      setLendoPdfCertidao(false);
+    }
+  };
+
+  const handleConsultarSintegraIe = async (todasUfs: boolean) => {
+    const cleanCnpj = supplierCnpj.replace(/\D/g, "");
+    if (cleanCnpj.length !== 14) {
+      toast.error("CNPJ inválido.");
+      return;
+    }
+    if (!confirmoCustoFiscal) {
+      toast.warning("Confirme o consumo de saldo na conta FiscalAPI.");
+      return;
+    }
+    if (!todasUfs && ufConsultaFiscal.length !== 2) {
+      toast.warning(
+        "Selecione uma UF para consultar a IE específica ou escolha Todos os 27 estados.",
+      );
+      return;
+    }
+    setConsultandoIe(true);
+    setResultadoIe(null);
+    try {
+      const res = await consultarInscricaoEstadualViaServidor({
+        tenantId,
+        cnpj: cleanCnpj,
+        uf: todasUfs ? "TODOS" : ufConsultaFiscal,
+        confirmoCusto: true,
+      });
+      if (!res.ok || !res.data) {
+        toast.warning(res.error || "Não foi possível consultar SINTEGRA/IE.");
+        return;
+      }
+      const resumo = JSON.stringify(res.data).slice(0, 420);
+      setResultadoIe(resumo);
+      await registrarVerificacaoRegularidade({
+        tenantId,
+        supplierId,
+        source: "sefaz_estadual",
+        sourceLabel: todasUfs
+          ? "SINTEGRA / IE (27 UFs)"
+          : `SINTEGRA / IE (SEFAZ/${ufConsultaFiscal})`,
+        status: "regular",
+        notes: `Consulta SINTEGRA/IE via FiscalAPI: ${resumo}`,
+        requiresAction: false,
+      });
+      await carregar();
+      toast.success("Inscrição Estadual (SINTEGRA) consultada e registrada!");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Erro ao consultar SINTEGRA/IE.");
+    } finally {
+      setConsultandoIe(false);
     }
   };
 
@@ -486,7 +601,17 @@ export function SupplierRegularityPanel({
                 <Button
                   size="sm"
                   variant="secondary"
-                  onClick={() => setModalFiscalAberta(true)}
+                  onClick={() => {
+                    setModalFiscalAberta(true);
+                    void testarConexaoFiscalApiServidor(tenantId).then((r) => {
+                      if (r.ok) {
+                        setSaldoFiscalApi({
+                          disponivel: r.disponivel ?? null,
+                          consultasRestantes: r.consultasRestantes ?? null,
+                        });
+                      }
+                    });
+                  }}
                   disabled={consultandoFiscal}
                 >
                   <FileCheck className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
@@ -554,6 +679,10 @@ export function SupplierRegularityPanel({
               ] as RegularitySource[]
             ).map((key) => {
               const info = FONTES_OFICIAIS[key];
+              const cnpjParaCopiar =
+                key === "rfb_cnpj" && isFilial && cnpjMatriz ? cnpjMatriz : supplierCnpj;
+              const rotuloCopia =
+                key === "rfb_cnpj" && isFilial && cnpjMatriz ? "Matriz" : "Filial/CNPJ";
               return (
                 <div
                   key={key}
@@ -565,19 +694,32 @@ export function SupplierRegularityPanel({
                       {info.description}
                     </span>
                   </div>
-                  {info.url && (
+                  <div className="flex items-center gap-1">
+                    {info.url && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 text-xs flex-1 justify-between px-2 text-primary"
+                        asChild
+                      >
+                        <a href={info.url} target="_blank" rel="noopener noreferrer">
+                          <span>Acessar Portal</span>
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
+                      </Button>
+                    )}
                     <Button
+                      type="button"
                       size="sm"
-                      variant="ghost"
-                      className="h-7 text-xs w-full justify-between px-2 text-primary"
-                      asChild
+                      variant="outline"
+                      className="h-7 px-2 text-[10px]"
+                      title={`Copiar CNPJ (${rotuloCopia}) para colar no portal`}
+                      onClick={() => void handleCopiarCnpj(cnpjParaCopiar, rotuloCopia)}
                     >
-                      <a href={info.url} target="_blank" rel="noopener noreferrer">
-                        <span>Acessar Portal Oficial</span>
-                        <ExternalLink className="h-3 w-3" />
-                      </a>
+                      <Copy className="mr-1 h-3 w-3" />
+                      CNPJ
                     </Button>
-                  )}
+                  </div>
                 </div>
               );
             })}
@@ -816,7 +958,7 @@ export function SupplierRegularityPanel({
                 type="button"
                 variant="default"
                 className="mt-1 justify-start"
-                disabled={consultandoFiscal || !confirmoCustoFiscal}
+                disabled={consultandoFiscal || consultandoIe || !confirmoCustoFiscal}
                 onClick={() =>
                   void handleConsultaFiscalApi(
                     ufConsultaFiscal
@@ -834,6 +976,47 @@ export function SupplierRegularityPanel({
                   ? "Consultando certidões..."
                   : `Consultar Pacote Completo (${ufConsultaFiscal ? "4 certidões" : "3 federais"})`}
               </Button>
+
+              <div className="mt-1 grid grid-cols-2 gap-1.5 border-t pt-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="text-xs"
+                  disabled={consultandoIe || !confirmoCustoFiscal || !ufConsultaFiscal}
+                  onClick={() => void handleConsultarSintegraIe(false)}
+                >
+                  {consultandoIe ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : null}
+                  SINTEGRA / IE ({ufConsultaFiscal || "UF"})
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="text-xs"
+                  disabled={consultandoIe || !confirmoCustoFiscal}
+                  onClick={() => void handleConsultarSintegraIe(true)}
+                >
+                  {consultandoIe ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : null}
+                  SINTEGRA 27 UFs
+                </Button>
+              </div>
+              {saldoFiscalApi && (
+                <p className="text-[11px] text-muted-foreground">
+                  Saldo FiscalAPI:{" "}
+                  {typeof saldoFiscalApi.consultasRestantes === "number"
+                    ? `~${saldoFiscalApi.consultasRestantes} consulta(s)`
+                    : ""}
+                  {typeof saldoFiscalApi.disponivel === "number"
+                    ? ` · R$ ${saldoFiscalApi.disponivel.toFixed(2)}`
+                    : ""}
+                </p>
+              )}
+              {resultadoIe && (
+                <p className="rounded border bg-muted/30 p-2 font-mono text-[10px] break-all">
+                  {resultadoIe}
+                </p>
+              )}
             </div>
           </div>
           <DialogFooter>
@@ -863,6 +1046,24 @@ export function SupplierRegularityPanel({
               </DialogDescription>
             </DialogHeader>
             <div className="grid gap-3 py-3">
+              <div className="space-y-1.5 rounded-md border border-dashed bg-muted/20 p-2.5">
+                <Label htmlFor="certidao-pdf-upload" className="flex items-center gap-1.5 text-xs">
+                  <Upload className="h-3.5 w-3.5 text-primary" />
+                  Anexar PDF da certidão (leitura automática + SHA-256)
+                </Label>
+                <Input
+                  id="certidao-pdf-upload"
+                  type="file"
+                  accept="application/pdf,.pdf"
+                  disabled={lendoPdfCertidao}
+                  onChange={(e) => void handleUploadPdfCertidao(e.target.files?.[0])}
+                  className="h-8 text-xs"
+                />
+                <p className="text-[11px] text-muted-foreground">
+                  Lê validade/situação no navegador e grava o código SHA-256 na Capa PDF.
+                </p>
+              </div>
+
               <div className="space-y-1.5">
                 <Label htmlFor="fonte">Fonte Oficial / Órgão Consultador</Label>
                 <Select value={fonte} onValueChange={(v) => setFonte(v as RegularitySource)}>

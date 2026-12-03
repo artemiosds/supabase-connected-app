@@ -6,6 +6,7 @@ import {
   FileText,
   KeyRound,
   Loader2,
+  Radio,
   Upload,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -13,7 +14,7 @@ import { useTenant } from "@/hooks/use-tenant";
 import { db } from "@/lib/db";
 import { dataHojeLocalISO, formatarMoeda } from "@/lib/contratacao";
 import { formatarCnpj } from "@/lib/cnpj";
-import { baixarXmlNfeViaServidor } from "@/lib/fiscalapi-client";
+import { baixarXmlNfeViaServidor, gerenciarMonitorNfeViaServidor } from "@/lib/fiscalapi-client";
 import {
   buildTermoRecebimentoText,
   conferirNfeComContrato,
@@ -66,6 +67,8 @@ export function NfeConferenceDialog({
   const [chaveInput, setChaveInput] = useState("");
   const [confirmoCusto, setConfirmoCusto] = useState(false);
   const [baixandoXml, setBaixandoXml] = useState(false);
+  const [monitorandoNfe, setMonitorandoNfe] = useState(false);
+  const [monitorStatusText, setMonitorStatusText] = useState<string | null>(null);
   const [xmlText, setXmlText] = useState("");
   const [nfe, setNfe] = useState<NfeResumo | null>(null);
   const [conferencia, setConferencia] = useState<ResultadoConferenciaNfe | null>(null);
@@ -158,6 +161,42 @@ export function NfeConferenceDialog({
       toast.error(e instanceof Error ? e.message : "Erro ao baixar XML da NF-e.");
     } finally {
       setBaixandoXml(false);
+    }
+  }
+
+  async function handleMonitorarNfe(subaction: "add" | "check") {
+    const chaveLimpa = chaveInput.replace(/\D/g, "");
+    if (chaveLimpa.length !== 44) {
+      toast.error("Informe uma chave NF-e válida de 44 dígitos.");
+      return;
+    }
+    if (subaction === "add" && !confirmoCusto) {
+      toast.warning("Marque a confirmação de consumo FiscalAPI antes de ativar o monitor.");
+      return;
+    }
+    setMonitorandoNfe(true);
+    try {
+      const res = await gerenciarMonitorNfeViaServidor({
+        tenantId,
+        subaction,
+        chaveNfe: chaveLimpa,
+        confirmoCusto: subaction === "add",
+      });
+      if (!res.ok) {
+        toast.warning(res.error || "Não foi possível consultar o Monitor NF-e na FiscalAPI.");
+        return;
+      }
+      const resumo = JSON.stringify(res.data ?? {}).slice(0, 260);
+      setMonitorStatusText(resumo);
+      toast.success(
+        subaction === "add"
+          ? "NF-e incluída no monitoramento contínuo da SEFAZ (180 dias)!"
+          : "Situação atualizada do Monitor NF-e consultada.",
+      );
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Erro ao acessar Monitor NF-e.");
+    } finally {
+      setMonitorandoNfe(false);
     }
   }
 
@@ -297,17 +336,40 @@ export function NfeConferenceDialog({
                         leitura).
                       </span>
                     </label>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="secondary"
-                      disabled={baixandoXml || !confirmoCusto}
-                      onClick={() => void handleBaixarXmlFiscalApi()}
-                      className="h-7 text-xs"
-                    >
-                      {baixandoXml && <Loader2 className="mr-1.5 h-3 w-3 animate-spin" />}
-                      Baixar XML pela FiscalAPI
-                    </Button>
+                    <div className="flex flex-wrap gap-1.5">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        disabled={baixandoXml || !confirmoCusto}
+                        onClick={() => void handleBaixarXmlFiscalApi()}
+                        className="h-7 text-xs"
+                      >
+                        {baixandoXml && <Loader2 className="mr-1.5 h-3 w-3 animate-spin" />}
+                        Baixar XML pela FiscalAPI
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={monitorandoNfe || !confirmoCusto}
+                        onClick={() => void handleMonitorarNfe("add")}
+                        className="h-7 text-xs"
+                        title="Monitora automaticamente na SEFAZ por até 180 dias para detectar cancelamentos após o recebimento"
+                      >
+                        {monitorandoNfe ? (
+                          <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+                        ) : (
+                          <Radio className="mr-1 h-3 w-3" />
+                        )}
+                        Monitorar SEFAZ (180d)
+                      </Button>
+                    </div>
+                    {monitorStatusText && (
+                      <p className="rounded border bg-background p-1.5 font-mono text-[10px] break-all">
+                        Monitor NF-e: {monitorStatusText}
+                      </p>
+                    )}
                   </div>
                 )}
               </div>
@@ -365,8 +427,8 @@ export function NfeConferenceDialog({
                     </p>
                     <p>{conferencia.observacaoCnpj}</p>
                     <p>
-                      Resultado: <strong>{conferencia.totalConformes}</strong> item(ns) conforme(s) e{" "}
-                      <strong>{conferencia.totalDivergencias}</strong> ocorrência(s).
+                      Resultado: <strong>{conferencia.totalConformes}</strong> item(ns) conforme(s)
+                      e <strong>{conferencia.totalDivergencias}</strong> ocorrência(s).
                     </p>
                   </AlertDescription>
                 </Alert>

@@ -42,6 +42,7 @@ import {
 import { rotuloStatusHomologacao } from "@/lib/supplier-homologation";
 import { getSanctionDisplayStatus } from "@/lib/supplier-sanctions";
 import { SupplierHomologationTab } from "./supplier-homologation-tab";
+import { SupplierEnterpriseXray } from "./supplier-enterprise-xray";
 import { SupplierRegularityPanel } from "./supplier-regularity-panel";
 import { SupplierAiCopilot } from "./supplier-ai-copilot";
 import { SupplierTasksPanel } from "./supplier-tasks-panel";
@@ -347,32 +348,32 @@ export function FichaFornecedor({
       ] = await Promise.allSettled([
         documentosEnabled
           ? carregarTodasAsPaginas<Documento>((start, end) =>
-            db
-              .from("supplier_documents")
-              .select(
-                "id,title,document_type,status,issue_date,expires_at,notes,storage_path,external_url,storage_provider,file_name",
-              )
-              .eq("tenant_id", tenantId)
-              .eq("supplier_id", supplierId!)
-              .order("expires_at", { ascending: true, nullsFirst: false })
-              .order("id")
-              .range(start, end),
-          )
+              db
+                .from("supplier_documents")
+                .select(
+                  "id,title,document_type,status,issue_date,expires_at,notes,storage_path,external_url,storage_provider,file_name",
+                )
+                .eq("tenant_id", tenantId)
+                .eq("supplier_id", supplierId!)
+                .order("expires_at", { ascending: true, nullsFirst: false })
+                .order("id")
+                .range(start, end),
+            )
           : Promise.resolve(null),
         processosEnabled ? buscarCotacoesVinculadas(tenantId, supplierId!) : Promise.resolve(null),
         contratosEnabled
           ? carregarTodasAsPaginas<Instrumento>((start, end) =>
-            db
-              .from("contracts")
-              .select(
-                "id,number,instrument_type,object,status,start_date,end_date,total_value,process_id",
-              )
-              .eq("tenant_id", tenantId)
-              .eq("supplier_id", supplierId!)
-              .order("end_date", { ascending: true })
-              .order("id")
-              .range(start, end),
-          )
+              db
+                .from("contracts")
+                .select(
+                  "id,number,instrument_type,object,status,start_date,end_date,total_value,process_id",
+                )
+                .eq("tenant_id", tenantId)
+                .eq("supplier_id", supplierId!)
+                .order("end_date", { ascending: true })
+                .order("id")
+                .range(start, end),
+            )
           : Promise.resolve(null),
         carregarTodasAsPaginas<Sancao>((start, end) =>
           db
@@ -458,16 +459,16 @@ export function FichaFornecedor({
   const tarefas = dados?.tarefas.rows ?? [];
   const resumo = dados
     ? resumirFichaFornecedor(
-      documentoRows,
-      quoteRows,
-      instrumentos,
-      sancoes,
-      hoje,
-      homologacoes,
-      regularidades,
-      tarefas,
-      fornecedor?.status === "active",
-    )
+        documentoRows,
+        quoteRows,
+        instrumentos,
+        sancoes,
+        hoje,
+        homologacoes,
+        regularidades,
+        tarefas,
+        fornecedor?.status === "active",
+      )
     : null;
   const itemById = new Map(dados?.cotacoesContexto.items.map((item) => [item.id, item]) ?? []);
   const processById = new Map(
@@ -583,10 +584,10 @@ export function FichaFornecedor({
                       dados.homologacoes.status === "ready"
                         ? resumo?.ultimaHomologacao
                           ? rotuloStatusHomologacao(
-                            resumo.ultimaHomologacao.status as Parameters<
-                              typeof rotuloStatusHomologacao
-                            >[0],
-                          ).label
+                              resumo.ultimaHomologacao.status as Parameters<
+                                typeof rotuloStatusHomologacao
+                              >[0],
+                            ).label
                           : "Não iniciada"
                         : null
                     }
@@ -653,12 +654,12 @@ export function FichaFornecedor({
                 </div>
 
                 {resumo &&
-                  (resumo.vencidos ||
-                    resumo.aVencer ||
-                    resumo.vencimentosContratuais ||
-                    resumo.sancoesVigentes ||
-                    resumo.regularidade.irregulares ||
-                    resumo.tarefas.criticas) ? (
+                (resumo.vencidos ||
+                  resumo.aVencer ||
+                  resumo.vencimentosContratuais ||
+                  resumo.sancoesVigentes ||
+                  resumo.regularidade.irregulares ||
+                  resumo.tarefas.criticas) ? (
                   <div className="flex flex-wrap items-center gap-2 rounded-md border border-amber-400/50 bg-amber-500/5 p-3 text-sm">
                     <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" aria-hidden />
                     <span className="font-medium text-amber-900 dark:text-amber-200">
@@ -698,6 +699,7 @@ export function FichaFornecedor({
                     <TabsTrigger value="documentos">Documentos</TabsTrigger>
                     <TabsTrigger value="homologacao">Homologação e Habilitação</TabsTrigger>
                     <TabsTrigger value="regularidade">Regularidade Oficial</TabsTrigger>
+                    <TabsTrigger value="raiox">Raio-X &amp; SICAF</TabsTrigger>
                     <TabsTrigger value="tarefas">Tarefas e Pendências</TabsTrigger>
                     <TabsTrigger value="ia" className="gap-1 font-medium text-primary">
                       <Sparkles className="h-3.5 w-3.5" /> Copiloto IA
@@ -788,6 +790,21 @@ export function FichaFornecedor({
                         setPromptIa(p);
                         setAbaAtiva("ia");
                       }}
+                    />
+                  </TabsContent>
+
+                  <TabsContent value="raiox" className="space-y-3">
+                    <SupplierEnterpriseXray
+                      tenantId={tenantId}
+                      supplierCnpj={fornecedor.cnpj}
+                      sancoesVigentes={resumo?.sancoesVigentes ?? 0}
+                      regularidadesIrregulares={resumo?.regularidade.irregulares ?? 0}
+                      documentosVencidos={resumo?.vencidos ?? 0}
+                      tarefasCriticas={resumo?.tarefas.criticas ?? 0}
+                      valorContratadoTotal={instrumentos.reduce(
+                        (acc, inst) => acc + Number(inst.total_value ?? 0),
+                        0,
+                      )}
                     />
                   </TabsContent>
 

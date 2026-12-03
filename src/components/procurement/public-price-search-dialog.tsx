@@ -40,9 +40,11 @@ import { normalizeHealthUnit } from "@/lib/procurement-items-parser";
 import {
   calcularEstatisticasPrecosPublicos,
   consultarMedicamentoAnvisa,
+  consultarNcmOficial,
   consultarPrecosPublicos,
   montarPayloadCotacaoPublica,
   type AnvisaMedicamentoRecord,
+  type NcmRecord,
   type PublicPriceSearchMode,
   type PublicPriceSearchResult,
 } from "@/lib/public-prices";
@@ -125,6 +127,9 @@ export function PublicPriceSearchDialog({
   const [anvisaNotice, setAnvisaNotice] = useState<{ notice: string; portalUrl: string } | null>(
     null,
   );
+  const [ncmQuery, setNcmQuery] = useState("");
+  const [ncmLoading, setNcmLoading] = useState(false);
+  const [ncmRecords, setNcmRecords] = useState<NcmRecord[] | null>(null);
 
   useEffect(() => {
     if (!targetItemId && activeItems[0]) {
@@ -223,6 +228,31 @@ export function PublicPriceSearchDialog({
       toast.error(err instanceof Error ? err.message : "Falha ao consultar o portal da ANVISA.");
     } finally {
       setAnvisaLoading(false);
+    }
+  }
+
+  async function handleSearchNcm() {
+    if (!inScope()) {
+      toast.error("A sessão ou a Secretaria mudou. Reabra o processo.");
+      return;
+    }
+    const q = ncmQuery.trim();
+    if (q.length < 2) {
+      toast.error("Informe o código ou descrição do produto para buscar o NCM.");
+      return;
+    }
+    setNcmLoading(true);
+    try {
+      const data = await consultarNcmOficial({ tenantId, query: q });
+      if (!inScope()) return;
+      setNcmRecords(data.ncmRecords);
+      if (data.ncmRecords.length === 0) {
+        toast.info("Nenhum NCM encontrado na tabela oficial para essa busca.");
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Falha ao consultar NCM oficial.");
+    } finally {
+      setNcmLoading(false);
     }
   }
 
@@ -719,6 +749,68 @@ export function PublicPriceSearchDialog({
                         </td>
                         <td className="p-2 font-mono text-[11px]">{med.numeroRegistro || "—"}</td>
                         <td className="p-2 text-[11px]">{med.dataVencimentoRegistro || "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          <div className="rounded-lg border bg-muted/15 p-3">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+              <div className="flex-1 space-y-1">
+                <Label htmlFor="ncm-busca" className="flex items-center gap-1.5 text-xs">
+                  <Database className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                  Pesquisa rápida na Tabela NCM Oficial (BrasilAPI / Receita)
+                </Label>
+                <Input
+                  id="ncm-busca"
+                  placeholder="Ex: dipirona, seringa, computador ou código NCM..."
+                  value={ncmQuery}
+                  onChange={(e) => setNcmQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      void handleSearchNcm();
+                    }
+                  }}
+                />
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={ncmLoading}
+                onClick={() => void handleSearchNcm()}
+              >
+                {ncmLoading ? (
+                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Search className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                Consultar NCM
+              </Button>
+            </div>
+            {ncmRecords && ncmRecords.length > 0 && (
+              <div className="mt-3 max-h-40 overflow-auto rounded-md border bg-background">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b bg-muted/40 text-[11px] uppercase text-muted-foreground">
+                    <tr>
+                      <th className="p-2">Código NCM</th>
+                      <th className="p-2">Descrição Oficial</th>
+                      <th className="p-2">Ato Legal</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {ncmRecords.map((item) => (
+                      <tr key={item.codigo} className="border-b last:border-b-0">
+                        <td className="p-2 font-mono text-[11px] font-medium">{item.codigo}</td>
+                        <td className="p-2">{item.descricao}</td>
+                        <td className="p-2 text-[11px] text-muted-foreground">
+                          {[item.tipoAto, item.numeroAto, item.anoAto].filter(Boolean).join(" ") ||
+                            "—"}
+                        </td>
                       </tr>
                     ))}
                   </tbody>

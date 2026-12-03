@@ -13,6 +13,7 @@ export interface SupplierRegularityCoverPayload {
   supplierName: string;
   supplierCnpj: string;
   checks: SupplierRegularityCheck[];
+  pdfHashes?: Array<{ fileName: string; sha256: string; sourceLabel?: string }>;
   generatedAt?: Date;
   referenceDateIso?: string;
 }
@@ -40,9 +41,7 @@ function todayIso(date: Date | undefined): string {
   return `${y}-${m}-${d}`;
 }
 
-export function buildSupplierRegularityCoverText(
-  payload: SupplierRegularityCoverPayload,
-): string {
+export function buildSupplierRegularityCoverText(payload: SupplierRegularityCoverPayload): string {
   const tenantName = safeText(payload.tenantName, "Secretaria Municipal de Saúde");
   const supplierName = safeText(payload.supplierName, "Fornecedor não identificado");
   const cnpjFormatado = formatarCnpj(payload.supplierCnpj);
@@ -101,6 +100,21 @@ export function buildSupplierRegularityCoverText(
     "",
     "4. NOTA LEGAL E CONFERÊNCIA ADMINISTRATIVA",
     "Este documento reúne exclusivamente os registros de consultas realizadas nos portais oficiais (TCU, CGU/CEIS/CNEP, CNJ/CNIA, Receita Federal, TST, Caixa/FGTS e SEFAZ) no âmbito do Primus Gestão. Não substitui os arquivos originais das certidões nem a análise jurídica/administrativa de habilitação ou liquidação de despesa pela autoridade competente.",
+  );
+
+  const hashes = payload.pdfHashes ?? [];
+  if (hashes.length > 0) {
+    linhas.push(
+      "",
+      "5. ANEXO — CÓDIGO DE INTEGRIDADE DAS CERTIDÕES ANEXAS (SHA-256)",
+      "Arquivo | Origem | SHA-256",
+    );
+    hashes.forEach((h) => {
+      linhas.push(`${h.fileName} | ${safeText(h.sourceLabel)} | ${h.sha256}`);
+    });
+  }
+
+  linhas.push(
     "",
     "__________________________________________________",
     "Responsável pela Conferência Documental",

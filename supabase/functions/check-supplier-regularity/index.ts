@@ -6,9 +6,47 @@ const CNPJ_DIGITS = /^\d{14}$/;
 const UF_CODE = /^[A-Z]{2}$/;
 const FISCALAPI_BASE_URL = "https://api.fiscalapi.com.br";
 
-type RegularitySource = "rfb_cnpj" | "ceis_cgu" | "cnep_cgu" | "tst_cndt" | "caixa_fgts" | "sefaz_estadual" | "outro";
+type RegularitySource =
+  | "rfb_cnpj"
+  | "ceis_cgu"
+  | "cnep_cgu"
+  | "tst_cndt"
+  | "caixa_fgts"
+  | "sefaz_estadual"
+  | "pref_municipal"
+  | "outro";
 type RegularityStatus = "regular" | "irregular" | "pending_review" | "not_found";
 type FiscalTipo = "cndt" | "fgts" | "federal" | "estadual" | "simples";
+
+type SicafCertidaoResumo = {
+  source: RegularitySource;
+  orgaoEmissor: string;
+  abrangencia: string;
+  situacao: string;
+  dataValidade: string | null;
+  ufSigla: string | null;
+  regular: boolean;
+};
+
+type ComprasFornecedorResumo = {
+  ativo: boolean;
+  habilitacaoGeral: string | null;
+  codigoCnae: string | null;
+  nomeCnae: string | null;
+  porteEmpresa: string | null;
+  naturezaJuridica: string | null;
+  linhasFornecimentoCount: number;
+  linhasFornecimento: Array<{ codigo: string; nome: string }>;
+};
+
+type ContratacaoPublica14133 = {
+  idContratacaoPncp: string;
+  uf: string | null;
+  quantidadeHomologada: number;
+  valorUnitarioHomologado: number;
+  valorTotalHomologado: number;
+  dataResultado: string | null;
+};
 
 type SimplesNacionalInfo = {
   simplesOptante: boolean | null;
@@ -25,6 +63,7 @@ type AutomatedCheckItem = {
   sourceLabel: string;
   status: RegularityStatus;
   certificateNumber: string | null;
+  validUntil?: string | null;
   evidenceUrl: string | null;
   notes: string;
   requiresAction: boolean;
@@ -56,7 +95,12 @@ function mapTcuSituation(situation: string): { status: RegularityStatus; require
 function mapRfbSituation(situation: string): { status: RegularityStatus; requiresAction: boolean } {
   const norm = situation.trim().toUpperCase();
   if (norm === "ATIVA") return { status: "regular", requiresAction: false };
-  if (norm.includes("BAIXAD") || norm.includes("INAPT") || norm.includes("SUSPENS") || norm.includes("NUL")) {
+  if (
+    norm.includes("BAIXAD") ||
+    norm.includes("INAPT") ||
+    norm.includes("SUSPENS") ||
+    norm.includes("NUL")
+  ) {
     return { status: "irregular", requiresAction: true };
   }
   return { status: "pending_review", requiresAction: true };
@@ -92,7 +136,8 @@ async function fetchTcuConsolidated(cnpj: string): Promise<{
       const descricao = typeof item["descricao"] === "string" ? item["descricao"] : tipo;
       const situacao = typeof item["situacao"] === "string" ? item["situacao"] : "INDISPONIVEL";
       const dataHora = typeof item["dataHoraEmissao"] === "string" ? item["dataHoraEmissao"] : "";
-      const link = typeof item["linkConsultaManual"] === "string" ? item["linkConsultaManual"] : null;
+      const link =
+        typeof item["linkConsultaManual"] === "string" ? item["linkConsultaManual"] : null;
       const obs = typeof item["observacao"] === "string" ? item["observacao"] : "";
 
       let source: RegularitySource = "outro";
@@ -312,9 +357,7 @@ async function fetchRfbStatus(cnpj: string): Promise<{
         ? data["descricao_situacao_cadastral"]
         : "",
     dataSituacao:
-      typeof data["data_situacao_cadastral"] === "string"
-        ? data["data_situacao_cadastral"]
-        : "",
+      typeof data["data_situacao_cadastral"] === "string" ? data["data_situacao_cadastral"] : "",
     razao: typeof data["razao_social"] === "string" ? data["razao_social"] : "",
     uf: typeof data["uf"] === "string" ? data["uf"].trim().toUpperCase() : null,
     isMatriz:
@@ -364,16 +407,14 @@ async function fetchRfbStatus(cnpj: string): Promise<{
             ? (data["porte"] as Record<string, unknown>)
             : {};
         return {
-          situacao:
-            typeof est["situacao_cadastral"] === "string" ? est["situacao_cadastral"] : "",
+          situacao: typeof est["situacao_cadastral"] === "string" ? est["situacao_cadastral"] : "",
           dataSituacao:
             typeof est["data_situacao_cadastral"] === "string"
               ? est["data_situacao_cadastral"]
               : "",
           razao: typeof data["razao_social"] === "string" ? data["razao_social"] : "",
           uf: typeof estado["sigla"] === "string" ? estado["sigla"].trim().toUpperCase() : null,
-          isMatriz:
-            typeof est["tipo"] === "string" ? est["tipo"].toLowerCase() === "matriz" : null,
+          isMatriz: typeof est["tipo"] === "string" ? est["tipo"].toLowerCase() === "matriz" : null,
           porte: asText(porteNode["descricao"]) ?? asText(data["porte"]),
           simplesOptante: parseSimplesFlag(simplesNode["simples"]),
           simplesDataOpcao: asText(simplesNode["data_opcao_simples"]),
@@ -399,8 +440,7 @@ async function fetchRfbStatus(cnpj: string): Promise<{
       if (!parsed.situacao) continue;
 
       const mapped = mapRfbSituation(parsed.situacao);
-      const isMatriz =
-        parsed.isMatriz !== null ? parsed.isMatriz : cnpj.slice(8, 12) === "0001";
+      const isMatriz = parsed.isMatriz !== null ? parsed.isMatriz : cnpj.slice(8, 12) === "0001";
       const matrizCnpj = deriveMatrizCnpj(cnpj);
       const filialNota =
         !isMatriz && matrizCnpj
@@ -436,7 +476,8 @@ async function fetchRfbStatus(cnpj: string): Promise<{
           sourceLabel: "Receita Federal (CNPJ)",
           status: mapped.status,
           certificateNumber: parsed.dataSituacao ? `RFB ${parsed.dataSituacao}` : "RFB-CNPJ",
-          evidenceUrl: "https://solucoes.receita.fazenda.gov.br/Servicos/cnpjreva/cnpjreva_solicitacao.asp",
+          evidenceUrl:
+            "https://solucoes.receita.fazenda.gov.br/Servicos/cnpjreva/cnpjreva_solicitacao.asp",
           notes: `Consulta automática (${src.name}) · Situação Cadastral: ${parsed.situacao}${parsed.razao ? ` · Razão Social: ${parsed.razao}` : ""}${porteRotulo}${simplesRotulo}${filialNota}`,
           requiresAction: mapped.requiresAction,
           rawSituation: parsed.situacao,
@@ -694,8 +735,13 @@ async function consultarUmTipoFiscalApi(params: {
     }
 
     const situacaoTexto =
-      firstStringFromObj(dataNode, ["situacao", "status_texto", "status", "resultado", "mensagem"]) ??
-      "Consulta processada";
+      firstStringFromObj(dataNode, [
+        "situacao",
+        "status_texto",
+        "status",
+        "resultado",
+        "mensagem",
+      ]) ?? "Consulta processada";
     const status = inferirStatusFiscal(
       situacaoTexto,
       dataNode["regular"] ?? dataNode["negativa"],
@@ -773,6 +819,128 @@ async function consultarUmTipoFiscalApi(params: {
   }
 }
 
+async function fetchComprasGovIntelligence(cnpj: string): Promise<{
+  fornecedor: ComprasFornecedorResumo | null;
+  sicafCertidoes: SicafCertidaoResumo[];
+  contratacoes: ContratacaoPublica14133[];
+}> {
+  const hojeIso = new Date().toISOString().slice(0, 10);
+  const inicioIso = new Date(Date.now() - 360 * 86_400_000).toISOString().slice(0, 10);
+  const hdrs = { Accept: "application/json", "User-Agent": "PrimusGestao/1.0" };
+
+  const [fornRes, sicafRes, res14133] = await Promise.all([
+    fetch(
+      `https://dadosabertos.compras.gov.br/modulo-fornecedor/1_consultarFornecedor?pagina=1&tamanhoPagina=10&ativo=true&cnpj=${cnpj}`,
+      { headers: hdrs, signal: AbortSignal.timeout(9_000) },
+    ).catch(() => null),
+    fetch(
+      `https://dadosabertos.compras.gov.br/modulo-fornecedor/2_consultarComprovanteNivelCadastramento?pagina=1&tamanhoPagina=50&niFornecedor=${cnpj}`,
+      { headers: hdrs, signal: AbortSignal.timeout(9_000) },
+    ).catch(() => null),
+    fetch(
+      `https://dadosabertos.compras.gov.br/modulo-contratacoes/3_consultarResultadoItensContratacoes_PNCP_14133?pagina=1&tamanhoPagina=10&dataResultadoPncpInicial=${inicioIso}&dataResultadoPncpFinal=${hojeIso}&niFornecedor=${cnpj}`,
+      { headers: hdrs, signal: AbortSignal.timeout(10_000) },
+    ).catch(() => null),
+  ]);
+
+  let fornecedor: ComprasFornecedorResumo | null = null;
+  if (fornRes?.ok) {
+    const json = (await fornRes.json().catch(() => null)) as Record<string, unknown> | null;
+    const rows = Array.isArray(json?.["resultado"]) ? json["resultado"] : [];
+    const first =
+      rows[0] && typeof rows[0] === "object" ? (rows[0] as Record<string, unknown>) : null;
+    if (first) {
+      const linhasRaw = Array.isArray(first["linhasFornecimento"])
+        ? first["linhasFornecimento"]
+        : [];
+      const linhas = linhasRaw
+        .filter((l): l is Record<string, unknown> => Boolean(l && typeof l === "object"))
+        .slice(0, 12)
+        .map((l) => ({
+          codigo: String(l["codigoCatmat"] ?? l["codigoCatser"] ?? l["codigoPdm"] ?? ""),
+          nome:
+            asText(l["nomeClasse"]) ??
+            asText(l["nomeGrupo"]) ??
+            asText(l["descricaoLinhaFornecimento"]) ??
+            "Linha cadastrada",
+        }));
+      fornecedor = {
+        ativo: Boolean(first["ativo"]),
+        habilitacaoGeral: asText(first["statusHabilitacaoGeral"]),
+        codigoCnae: first["codigoCnae"] ? String(first["codigoCnae"]) : null,
+        nomeCnae: asText(first["nomeCnae"]),
+        porteEmpresa: asText(first["porteEmpresaNome"]),
+        naturezaJuridica: asText(first["naturezaJuridicaNome"]),
+        linhasFornecimentoCount: linhasRaw.length,
+        linhasFornecimento: linhas,
+      };
+    }
+  }
+
+  const sicafMap = new Map<string, SicafCertidaoResumo>();
+  if (sicafRes?.ok) {
+    const json = (await sicafRes.json().catch(() => null)) as Record<string, unknown> | null;
+    const rows = Array.isArray(json?.["resultado"]) ? json["resultado"] : [];
+    for (const raw of rows) {
+      if (!raw || typeof raw !== "object") continue;
+      const item = raw as Record<string, unknown>;
+      const orgaoId = Number(item["orgaoEmissorId"] ?? 0);
+      const orgaoNome = asText(item["orgaoEmissorNome"]) ?? "Órgão SICAF";
+      const dataValidade = asText(item["dataValidade"])?.slice(0, 10) ?? null;
+      const situacao = asText(item["situacao"]) ?? "";
+      const key = `${orgaoId || orgaoNome}`;
+      const prev = sicafMap.get(key);
+      if (prev && prev.dataValidade && dataValidade && prev.dataValidade >= dataValidade) {
+        continue;
+      }
+      let source: RegularitySource = "outro";
+      if (orgaoId === 1) source = "rfb_cnpj";
+      else if (orgaoId === 2) source = "caixa_fgts";
+      else if (orgaoId === 4) source = "sefaz_estadual";
+      else if (orgaoId === 5) source = "pref_municipal";
+      else if (orgaoId === 7) source = "tst_cndt";
+
+      const sitUpper = situacao.toUpperCase();
+      const regular = sitUpper.includes("VÁLID") || sitUpper.includes("VALID");
+      sicafMap.set(key, {
+        source,
+        orgaoEmissor: orgaoNome,
+        abrangencia: asText(item["abrangencia"]) ?? "",
+        situacao,
+        dataValidade,
+        ufSigla: asText(item["ufSigla"]),
+        regular,
+      });
+    }
+  }
+
+  const contratacoes: ContratacaoPublica14133[] = [];
+  if (res14133?.ok) {
+    const json = (await res14133.json().catch(() => null)) as Record<string, unknown> | null;
+    const rows = Array.isArray(json?.["resultado"]) ? json["resultado"] : [];
+    for (const raw of rows.slice(0, 10)) {
+      if (!raw || typeof raw !== "object") continue;
+      const item = raw as Record<string, unknown>;
+      const idPncp = asText(item["idContratacaoPNCP"]) ?? asText(item["idCompra"]) ?? "";
+      if (!idPncp) continue;
+      contratacoes.push({
+        idContratacaoPncp: idPncp,
+        uf: asText(item["unidadeOrgaoUfSigla"]),
+        quantidadeHomologada: Number(item["quantidadeHomologada"] ?? 0),
+        valorUnitarioHomologado: Number(item["valorUnitarioHomologado"] ?? 0),
+        valorTotalHomologado: Number(item["valorTotalHomologado"] ?? 0),
+        dataResultado: asText(item["dataResultadoPncp"])?.slice(0, 10) ?? null,
+      });
+    }
+  }
+
+  return {
+    fornecedor,
+    sicafCertidoes: Array.from(sicafMap.values()),
+    contratacoes,
+  };
+}
+
 Deno.serve(async (request: Request) => {
   let origin = "";
   try {
@@ -829,12 +997,21 @@ Deno.serve(async (request: Request) => {
   const cnpj = typeof body["cnpj"] === "string" ? body["cnpj"].replace(/\D/g, "") : "";
   const rawMode = typeof body["mode"] === "string" ? body["mode"] : "free";
   const mode =
-    rawMode === "fiscalapi" || rawMode === "nfe_xml" || rawMode === "nfse" ? rawMode : "free";
+    rawMode === "fiscalapi" ||
+    rawMode === "nfe_xml" ||
+    rawMode === "nfse" ||
+    rawMode === "fiscalapi_ie" ||
+    rawMode === "fiscalapi_nfe_monitor"
+      ? rawMode
+      : "free";
 
   if (!UUID.test(tenantId)) {
     return response({ error: "Secretaria inválida." }, 400, origin);
   }
-  if ((mode === "free" || mode === "fiscalapi") && !CNPJ_DIGITS.test(cnpj)) {
+  if (
+    (mode === "free" || mode === "fiscalapi" || mode === "fiscalapi_ie") &&
+    !CNPJ_DIGITS.test(cnpj)
+  ) {
     return response({ error: "Informe um CNPJ válido com 14 dígitos para consulta." }, 400, origin);
   }
 
@@ -844,7 +1021,11 @@ Deno.serve(async (request: Request) => {
   });
   const { data: auth, error: authError } = await userClient.auth.getUser(token);
   if (authError || !auth.user || auth.user.is_anonymous || !auth.user.email_confirmed_at) {
-    return response({ error: "Entre com uma conta confirmada para consultar certidões." }, 401, origin);
+    return response(
+      { error: "Entre com uma conta confirmada para consultar certidões." },
+      401,
+      origin,
+    );
   }
 
   const { data: tenantRow, error: tenantError } = await userClient
@@ -853,13 +1034,28 @@ Deno.serve(async (request: Request) => {
     .eq("id", tenantId)
     .maybeSingle();
   if (tenantError || !tenantRow) {
-    return response({ error: "Sem permissão para consultar regularidade nesta Secretaria." }, 403, origin);
+    return response(
+      { error: "Sem permissão para consultar regularidade nesta Secretaria." },
+      403,
+      origin,
+    );
   }
 
-  if (mode === "nfe_xml" || mode === "nfse") {
-    if (body["confirmo_custo"] !== true) {
+  if (
+    mode === "nfe_xml" ||
+    mode === "nfse" ||
+    mode === "fiscalapi_ie" ||
+    mode === "fiscalapi_nfe_monitor"
+  ) {
+    const subaction = typeof body["subaction"] === "string" ? body["subaction"] : "";
+    const requiresConfirm =
+      mode === "nfe_xml" ||
+      mode === "nfse" ||
+      mode === "fiscalapi_ie" ||
+      (mode === "fiscalapi_nfe_monitor" && subaction === "add");
+    if (requiresConfirm && body["confirmo_custo"] !== true) {
       return response(
-        { error: "Confirme o consumo de saldo na FiscalAPI antes de baixar o documento fiscal." },
+        { error: "Confirme o consumo de saldo na FiscalAPI antes de executar esta consulta." },
         400,
         origin,
       );
@@ -903,11 +1099,132 @@ Deno.serve(async (request: Request) => {
       );
     }
 
+    if (mode === "fiscalapi_ie") {
+      const ufParam = typeof body["uf"] === "string" ? body["uf"].trim().toUpperCase() : "TODOS";
+      try {
+        const endpoint =
+          ufParam === "TODOS"
+            ? `${FISCALAPI_BASE_URL}/api/consultar-ie-todos?cnpj=${cnpj}`
+            : `${FISCALAPI_BASE_URL}/api/consultar?cnpj=${cnpj}&uf=${encodeURIComponent(ufParam)}`;
+        const resp = await fetch(endpoint, {
+          method: "GET",
+          headers: {
+            "X-API-Key": apiKey,
+            Accept: "application/json",
+            "User-Agent": "PrimusGestao/1.0",
+          },
+          signal: AbortSignal.timeout(45_000),
+        });
+        const payload = (await resp.json().catch(() => null)) as Record<string, unknown> | null;
+        if (!resp.ok) {
+          return response(
+            {
+              ok: false,
+              hasKey: true,
+              error:
+                (typeof payload?.["detail"] === "string" && payload["detail"]) ||
+                (typeof payload?.["message"] === "string" && payload["message"]) ||
+                `FiscalAPI respondeu HTTP ${resp.status} ao consultar Inscrição Estadual.`,
+            },
+            200,
+            origin,
+          );
+        }
+        return response({ ok: true, hasKey: true, cnpj, uf: ufParam, data: payload }, 200, origin);
+      } catch {
+        return response(
+          { ok: false, hasKey: true, error: "Tempo limite excedido ao consultar SINTEGRA/IE." },
+          200,
+          origin,
+        );
+      }
+    }
+
+    if (mode === "fiscalapi_nfe_monitor") {
+      const chavesRaw = Array.isArray(body["chaves"])
+        ? body["chaves"].map((c) => String(c).replace(/\D/g, "")).filter((c) => /^\d{44}$/.test(c))
+        : [];
+      const chaveSingle =
+        typeof body["chave_nfe"] === "string" ? body["chave_nfe"].replace(/\D/g, "") : "";
+      try {
+        let endpoint = `${FISCALAPI_BASE_URL}/api/monitor-nfe/chaves`;
+        let method = "GET";
+        let reqBody: string | undefined;
+
+        if (subaction === "add") {
+          const list = chavesRaw.length > 0 ? chavesRaw : chaveSingle ? [chaveSingle] : [];
+          if (list.length === 0) {
+            return response(
+              { error: "Informe ao menos uma chave NF-e válida de 44 dígitos." },
+              400,
+              origin,
+            );
+          }
+          method = "POST";
+          reqBody = JSON.stringify({ chaves: list });
+        } else if (subaction === "remove") {
+          const list = chavesRaw.length > 0 ? chavesRaw : chaveSingle ? [chaveSingle] : [];
+          if (list.length === 0) {
+            return response(
+              { error: "Informe a chave NF-e para remover do monitor." },
+              400,
+              origin,
+            );
+          }
+          endpoint = `${FISCALAPI_BASE_URL}/api/monitor-nfe/chaves/remover`;
+          method = "POST";
+          reqBody = JSON.stringify({ chaves: list });
+        } else if (subaction === "check") {
+          if (!/^\d{44}$/.test(chaveSingle)) {
+            return response({ error: "Chave NF-e inválida (44 dígitos)." }, 400, origin);
+          }
+          endpoint = `${FISCALAPI_BASE_URL}/api/monitor-nfe/chaves/${chaveSingle}`;
+        }
+
+        const resp = await fetch(endpoint, {
+          method,
+          headers: {
+            "X-API-Key": apiKey,
+            Accept: "application/json",
+            ...(reqBody ? { "Content-Type": "application/json" } : {}),
+            "User-Agent": "PrimusGestao/1.0",
+          },
+          ...(reqBody ? { body: reqBody } : {}),
+          signal: AbortSignal.timeout(25_000),
+        });
+        const payload = (await resp.json().catch(() => null)) as Record<string, unknown> | null;
+        if (!resp.ok) {
+          return response(
+            {
+              ok: false,
+              hasKey: true,
+              error:
+                (typeof payload?.["detail"] === "string" && payload["detail"]) ||
+                `FiscalAPI respondeu HTTP ${resp.status} no Monitor NF-e.`,
+            },
+            200,
+            origin,
+          );
+        }
+        return response({ ok: true, hasKey: true, subaction, data: payload }, 200, origin);
+      } catch {
+        return response(
+          { ok: false, hasKey: true, error: "Tempo limite excedido ao acessar o Monitor NF-e." },
+          200,
+          origin,
+        );
+      }
+    }
+
     if (mode === "nfe_xml") {
       const chaveNfe =
         typeof body["chave_nfe"] === "string" ? body["chave_nfe"].replace(/\D/g, "") : "";
       if (!/^\d{44}$/.test(chaveNfe)) {
-        return response({ error: "A chave de acesso da NF-e deve conter exatamente 44 dígitos." }, 400, origin);
+        return response(
+          { error: "A chave de acesso da NF-e deve conter exatamente 44 dígitos." },
+          400,
+          origin,
+        );
       }
 
       try {
@@ -940,7 +1257,8 @@ Deno.serve(async (request: Request) => {
         const xmlRaw =
           typeof payload?.["xml"] === "string"
             ? payload["xml"]
-            : typeof (payload?.["data"] as Record<string, unknown> | undefined)?.["xml"] === "string"
+            : typeof (payload?.["data"] as Record<string, unknown> | undefined)?.["xml"] ===
+                "string"
               ? String((payload?.["data"] as Record<string, unknown>)["xml"])
               : null;
         return response(
@@ -957,7 +1275,11 @@ Deno.serve(async (request: Request) => {
         );
       } catch {
         return response(
-          { ok: false, hasKey: true, error: "Tempo limite excedido ao baixar XML da NF-e na FiscalAPI." },
+          {
+            ok: false,
+            hasKey: true,
+            error: "Tempo limite excedido ao baixar XML da NF-e na FiscalAPI.",
+          },
           200,
           origin,
         );
@@ -1013,7 +1335,11 @@ Deno.serve(async (request: Request) => {
       );
     } catch {
       return response(
-        { ok: false, hasKey: true, error: "Tempo limite excedido ao consultar NFS-e na FiscalAPI." },
+        {
+          ok: false,
+          hasKey: true,
+          error: "Tempo limite excedido ao consultar NFS-e na FiscalAPI.",
+        },
         200,
         origin,
       );
@@ -1024,8 +1350,7 @@ Deno.serve(async (request: Request) => {
     if (body["confirmo_custo"] !== true) {
       return response(
         {
-          error:
-            "Confirme o consumo de saldo na FiscalAPI antes de executar a consulta oficial.",
+          error: "Confirme o consumo de saldo na FiscalAPI antes de executar a consulta oficial.",
         },
         400,
         origin,
@@ -1040,10 +1365,15 @@ Deno.serve(async (request: Request) => {
     const rawTipos = Array.isArray(body["tipos"]) ? body["tipos"] : [];
     const allowedTipos = new Set<FiscalTipo>(["cndt", "fgts", "federal", "estadual", "simples"]);
     const tipos = rawTipos.filter(
-      (item): item is FiscalTipo => typeof item === "string" && allowedTipos.has(item as FiscalTipo),
+      (item): item is FiscalTipo =>
+        typeof item === "string" && allowedTipos.has(item as FiscalTipo),
     );
     if (tipos.length === 0) {
-      return response({ error: "Selecione ao menos um tipo de certidão para consultar." }, 400, origin);
+      return response(
+        { error: "Selecione ao menos um tipo de certidão para consultar." },
+        400,
+        origin,
+      );
     }
     const ufRaw = typeof body["uf"] === "string" ? body["uf"].trim().toUpperCase() : "";
 
@@ -1124,10 +1454,11 @@ Deno.serve(async (request: Request) => {
     );
   }
 
-  const [tcuResult, rfbResult, cnjDirectResult] = await Promise.all([
+  const [tcuResult, rfbResult, cnjDirectResult, comprasGovResult] = await Promise.all([
     fetchTcuConsolidated(cnpj),
     fetchRfbStatus(cnpj),
     fetchCnjCniaDirect(cnpj),
+    fetchComprasGovIntelligence(cnpj),
   ]);
 
   // Se o TCU retornou CNIA como indisponível/pendente ou não retornou, prioriza o resultado direto do CNJ
@@ -1135,10 +1466,26 @@ Deno.serve(async (request: Request) => {
     ? tcuResult.checks.filter((c) => !c.sourceLabel.startsWith("CNJ (CNIA"))
     : tcuResult.checks;
 
+  const sicafChecks: AutomatedCheckItem[] = comprasGovResult.sicafCertidoes
+    .filter((cert) => cert.orgaoEmissor !== "Balanço")
+    .map((cert) => ({
+      source: cert.source,
+      sourceLabel: `SICAF · ${cert.orgaoEmissor}${cert.ufSigla ? ` (${cert.ufSigla})` : ""}`,
+      status: cert.regular ? ("regular" as const) : ("irregular" as const),
+      certificateNumber: cert.dataValidade ? `SICAF val. ${cert.dataValidade}` : "SICAF",
+      validUntil: cert.dataValidade,
+      evidenceUrl:
+        "https://www3.comprasnet.gov.br/sicaf-web/public/pages/consultas/consultarCRC.jsf",
+      notes: `Espelho oficial SICAF/Compras.gov.br (${cert.abrangencia || "Federal"}) · Situação: ${cert.situacao}.`,
+      requiresAction: !cert.regular,
+      rawSituation: cert.situacao,
+    }));
+
   const checks: AutomatedCheckItem[] = [
     ...(rfbResult.check ? [rfbResult.check] : []),
     ...tcuFiltered,
     ...(cnjDirectResult.check ? [cnjDirectResult.check] : []),
+    ...sicafChecks,
   ];
   const warnings = [
     tcuResult.warning,
@@ -1155,6 +1502,9 @@ Deno.serve(async (request: Request) => {
       matrizCnpj: deriveMatrizCnpj(cnpj),
       uf: rfbResult.uf,
       simplesNacional: rfbResult.simplesNacional,
+      sicafFornecedor: comprasGovResult.fornecedor,
+      sicafCertidoes: comprasGovResult.sicafCertidoes,
+      contratacoesPublicas: comprasGovResult.contratacoes,
       checks,
       warnings,
     },
