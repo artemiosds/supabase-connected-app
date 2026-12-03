@@ -82,16 +82,40 @@ describe("UnifiedDossiersTab", () => {
     expect(screen.getByText("Aquisição de Medicamentos Básicos")).toBeInTheDocument();
   });
 
-  it("dispara onVisualizarItem ao clicar em Visualizar Detalhes do card", () => {
+  it("dispara onVisualizarItem ao clicar em Detalhes do card", () => {
     const onVisualizarItem = vi.fn();
     render(<UnifiedDossiersTab itens={MOCK_ITEMS} onVisualizarItem={onVisualizarItem} />);
 
-    const botoes = screen.getAllByRole("button", { name: "Visualizar Detalhes" });
+    const botoes = screen.getAllByRole("button", { name: "Detalhes" });
     fireEvent.click(botoes[0]!);
 
     expect(onVisualizarItem).toHaveBeenCalledTimes(1);
     expect(onVisualizarItem).toHaveBeenCalledWith(
       expect.objectContaining({ id: "saude-1", type: "parecer_saude" }),
     );
+  });
+
+  it("dispara onBaixarPdf ao clicar em Baixar PDF do card", () => {
+    const onBaixarPdf = vi.fn();
+    render(<UnifiedDossiersTab itens={MOCK_ITEMS} onBaixarPdf={onBaixarPdf} />);
+
+    const botoes = screen.getAllByRole("button", { name: /Baixar PDF/i });
+    fireEvent.click(botoes[0]!);
+
+    expect(onBaixarPdf).toHaveBeenCalledTimes(1);
+    expect(onBaixarPdf).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "saude-1", type: "parecer_saude" }),
+    );
+  });
+
+  it("exibe estado de carregamento e desabilita o botão quando gerandoPdfId corresponde ao item", () => {
+    const onBaixarPdf = vi.fn();
+    render(
+      <UnifiedDossiersTab itens={MOCK_ITEMS} onBaixarPdf={onBaixarPdf} gerandoPdfId="saude-1" />,
+    );
+
+    const botaoGerando = screen.getByRole("button", { name: /Gerando\.\.\./i });
+    expect(botaoGerando).toBeDisabled();
+    expect(screen.getAllByRole("button", { name: /Baixar PDF/i })).toHaveLength(2);
   });
 });

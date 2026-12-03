@@ -31,6 +31,7 @@ import {
 import { toast } from "sonner";
 import { ReportExportActions } from "@/components/reports/report-export-actions";
 import { DocumentExpiryCockpit } from "@/components/documents/document-expiry-cockpit";
+import { OfficialDossierDetailSheet } from "@/components/documents/official-dossier-detail-sheet";
 import { SupplierComplianceSheet } from "@/components/documents/supplier-compliance-sheet";
 import { UnifiedDossiersTab } from "@/components/documents/unified-dossiers-tab";
 import type { OfficialDossierItem } from "@/lib/unified-dossier-helper";
@@ -433,6 +434,221 @@ function Documentos() {
     codigoIbgeSecretaria,
     selecionado?.nome,
   ]);
+  const [dossieSelecionado, setDossieSelecionado] = useState<OfficialDossierItem | null>(null);
+  const [gerandoPdfDossieId, setGerandoPdfDossieId] = useState<string | null>(null);
+
+  async function renderizarEBaixarPdfDossie(params: {
+    texto: string;
+    titulo: string;
+    arquivo: string;
+    orientacao: "portrait" | "landscape";
+  }) {
+    const [{ carregarTimbradoSecretaria }, { buildDocxFromText, docxToModel, renderPdf }] =
+      await Promise.all([import("@/lib/document-branding"), import("@/lib/docx-engine")]);
+
+    const branding = await carregarTimbradoSecretaria(
+      selecionado?.id ?? "",
+      selecionado?.nome ?? "Secretaria Municipal de Saúde",
+    );
+    const docxBytes = await buildDocxFromText(params.texto, params.titulo, params.orientacao);
+    const model = await docxToModel(docxBytes);
+    const pdfBytes = await renderPdf(model, {
+      branding,
+      title: params.titulo,
+      useTemplatePageSize: true,
+    });
+
+    const blob = new Blob([pdfBytes.slice().buffer as ArrayBuffer], {
+      type: "application/pdf",
+    });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = params.arquivo;
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async function handleBaixarPdfDossie(item: OfficialDossierItem) {
+    if (gerandoPdfDossieId) return;
+    setGerandoPdfDossieId(item.id);
+    try {
+      const secretariaNome = selecionado?.nome ?? "Secretaria Municipal de Saúde";
+
+      if (item.type === "parecer_saude") {
+        const { buildParecerTecnicoSaudeDocumentText, obterDadosInteligenciaSaude } =
+          await import("@/lib/public-health-intelligence");
+        const mun = municipioSecretaria.trim() || "Oriximiná";
+        const uf = ufSecretaria.trim().toUpperCase() || "PA";
+        const ibge = codigoIbgeSecretaria.replace(/\D/g, "") || "1505304";
+        const dadosSaude = obterDadosInteligenciaSaude({
+          codIbge: ibge,
+          municipio: mun,
+          uf,
+          exercicio: new Date().getFullYear(),
+        });
+        const texto = buildParecerTecnicoSaudeDocumentText(dadosSaude, { secretariaNome });
+        await renderizarEBaixarPdfDossie({
+          texto,
+          titulo: `Parecer Técnico de Saúde — ${dadosSaude.municipio}/${dadosSaude.uf}`,
+          arquivo: `Parecer_Tecnico_Saude_FMS_${dadosSaude.municipio}_${dadosSaude.exercicio}.pdf`,
+          orientacao: "landscape",
+        });
+        toast.success("Parecer Técnico Oficial de Saúde gerado em PDF timbrado!");
+        return;
+      }
+
+      if (item.type === "relatorio_executivo") {
+        const { buildExecutiveReportDocumentText } =
+          await import("@/lib/executive-report-pdf-helper");
+        const totalContratado = contratos.reduce((acc, c) => acc + Number(c.total_value || 0), 0);
+        const contratosVigentes = contratos.filter((c) => c.status === "vigente").length;
+        const nomeFornecedorMap = new Map(fornecedores.map((f) => [f.id, f.legal_name]));
+        const gastoPorFornecedor = new Map<string, number>();
+        for (const c of contratos) {
+          const nome =
+            (c.supplier_id && nomeFornecedorMap.get(c.supplier_id)) || "Fornecedor não informado";
+          gastoPorFornecedor.set(
+            nome,
+            (gastoPorFornecedor.get(nome) ?? 0) + Number(c.total_value || 0),
+          );
+        }
+        const topFornecedores = Array.from(gastoPorFornecedor.entries())
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 5)
+          .map(([name, total]) => ({
+            name,
+            total,
+            percentual: totalContratado > 0 ? Math.round((total / totalContratado) * 1000) / 10 : 0,
+          }));
+
+        const anoAtual = new Date().getFullYear();
+        const texto = buildExecutiveReportDocumentText({
+          tenantName: secretariaNome,
+          periodoRotulo: `Exercício ${anoAtual}`,
+          kpis: {
+            totalContratado,
+            totalConsumido: 0,
+            saldoRestante: totalContratado,
+            percentualConsumo: 0,
+            totalContratos: contratos.length,
+            contratosVigentes,
+          },
+          governanca: {
+            aderenciaPcaPercent: 0,
+            totalDemandasPca: 0,
+            demandasConvertidas: 0,
+            limiteDispensaObras: 125451.15,
+            consumoDispensaObras: 0,
+            limiteDispensaCompras: 62725.59,
+            consumoDispensaCompras: 0,
+          },
+          topFornecedores,
+          contratos: contratos.slice(0, 25).map((c) => ({
+            numero: c.number,
+            tipo: c.instrument_type || "Contrato",
+            fornecedor: (c.supplier_id && nomeFornecedorMap.get(c.supplier_id)) || "—",
+            objeto: c.object,
+            total: Number(c.total_value || 0),
+            consumido: 0,
+            saldo: Number(c.total_value || 0),
+            percentual: 0,
+            status: c.status,
+            vigenciaFim: c.end_date,
+          })),
+          generatedBy: session?.user?.email ?? "Gestor Público",
+          generatedAt: new Date(),
+        });
+
+        await renderizarEBaixarPdfDossie({
+          texto,
+          titulo: `Relatório Executivo Timbrado — ${secretariaNome}`,
+          arquivo: `Relatorio_Executivo_${anoAtual}.pdf`,
+          orientacao: "landscape",
+        });
+        toast.success("Relatório Executivo Timbrado gerado com sucesso!");
+        return;
+      }
+
+      if (item.type === "habilitacao_fiscal") {
+        const supId = item.id.replace(/^hab-/, "");
+        const fornecedor = fornecedores.find((f) => f.id === supId);
+        const docsForn = documentos.filter((d) => d.supplier_id === supId);
+        const linhasDocs =
+          docsForn.length > 0
+            ? docsForn
+                .map(
+                  (d, idx) =>
+                    `${idx + 1}. ${d.title} | Tipo: ${d.document_type} | Validade: ${d.expires_at || "Sem validade informada"} | Situação: ${d.status}`,
+                )
+                .join("\n")
+            : "Nenhum documento anexado até o momento.";
+
+        const texto = [
+          "# ESPELHO DE HABILITAÇÃO FISCAL E DOCUMENTAL (ART. 68 — LEI 14.133/2021)",
+          `ÓRGÃO: ${secretariaNome.toUpperCase()}`,
+          `FORNECEDOR: ${fornecedor?.legal_name ?? item.title}`,
+          `CNPJ: ${fornecedor?.cnpj ?? item.referenceNumber}`,
+          "",
+          "## DOCUMENTOS E CERTIDÕES REGISTRADAS",
+          linhasDocs,
+          "",
+          "Nota: Para consulta automática em tempo real (CND Federal, CNDT, FGTS, Simples/MEI) e geração da capa com hash SHA-256 dos anexos, utilize a aba Regularidade na tela Fornecedores.",
+        ].join("\n");
+
+        await renderizarEBaixarPdfDossie({
+          texto,
+          titulo: `Habilitação Fiscal Art. 68 — ${fornecedor?.cnpj ?? item.referenceNumber}`,
+          arquivo: `Habilitacao_Fiscal_${(fornecedor?.cnpj ?? "fornecedor").replace(/\D/g, "")}.pdf`,
+          orientacao: "portrait",
+        });
+        toast.success("Espelho de Habilitação Art. 68 baixado em PDF timbrado!");
+        return;
+      }
+
+      if (item.type === "processo" || item.type === "contrato") {
+        const texto = [
+          `# ${item.type === "processo" ? "ESPELHO OFICIAL DO PROCESSO DE CONTRATAÇÃO" : "ESPELHO OFICIAL DO INSTRUMENTO CONTRATUAL"}`,
+          `ÓRGÃO: ${secretariaNome.toUpperCase()}`,
+          `REFERÊNCIA: ${item.referenceNumber}`,
+          `TÍTULO / OBJETO: ${item.title}`,
+          `SITUAÇÃO / BADGE: ${item.badgeLabel}`,
+          `DATA DE REFERÊNCIA: ${item.date}`,
+          `RESPONSÁVEL / GESTÃO: ${item.responsibleName ?? "Secretaria Municipal"}`,
+          "",
+          "## RESUMO EXECUTIVO",
+          item.summary,
+          "",
+          `Nota: Os autos completos (${item.type === "processo" ? "pesquisa de preços, propostas e histórico TCE em /processos" : "itens contratados, consumo e aditivos em /contratos"}) podem ser emitidos na íntegra diretamente no módulo correspondente.`,
+        ].join("\n");
+
+        await renderizarEBaixarPdfDossie({
+          texto,
+          titulo: `${item.referenceNumber} — ${item.title}`,
+          arquivo: `${item.type}_${item.referenceNumber.replace(/[^a-zA-Z0-9_-]/g, "_")}.pdf`,
+          orientacao: "portrait",
+        });
+        toast.success("Espelho oficial em PDF timbrado baixado!", {
+          description:
+            item.type === "processo"
+              ? "Para o Dossiê TCE completo dos autos, acesse Processos."
+              : "Para itens, saldos e aditivos completos, acesse Contratos.",
+        });
+        return;
+      }
+
+      toast.info("Emissão da Ordem de Fornecimento (OF) disponível na tela Contratos.", {
+        description: `Abra o contrato vinculado a ${item.referenceNumber} para selecionar os itens e quantidades.`,
+      });
+    } catch (err) {
+      console.error("Erro ao gerar PDF do dossiê:", err);
+      toast.error("Não foi possível gerar o PDF oficial desta peça.");
+    } finally {
+      setGerandoPdfDossieId(null);
+    }
+  }
   const [loading, setLoading] = useState(true);
   const [tenantCarregadoId, setTenantCarregadoId] = useState<string | null>(null);
   const requisicaoRef = useRef(0);
@@ -3645,9 +3861,9 @@ function Documentos() {
               <UnifiedDossiersTab
                 itens={itensDossies}
                 loading={loading}
-                onVisualizarItem={(item) => {
-                  toast.info(`Selecionado: ${item.title}`);
-                }}
+                onVisualizarItem={(item) => setDossieSelecionado(item)}
+                onBaixarPdf={handleBaixarPdfDossie}
+                gerandoPdfId={gerandoPdfDossieId}
               />
             </TabsContent>
           </Tabs>
@@ -4750,6 +4966,16 @@ function Documentos() {
         onBaixarDocx={(doc) => void baixarRascunho(doc, "docx")}
         onBaixarPdf={(doc) => void baixarRascunho(doc, "pdf")}
         baixando={baixandoRascunhoId !== null}
+      />
+
+      <OfficialDossierDetailSheet
+        item={dossieSelecionado}
+        open={!!dossieSelecionado}
+        onOpenChange={(aberto) => {
+          if (!aberto) setDossieSelecionado(null);
+        }}
+        onBaixarPdf={handleBaixarPdfDossie}
+        isDownloading={dossieSelecionado !== null && gerandoPdfDossieId === dossieSelecionado.id}
       />
 
       {documentoImpressao && (

@@ -3,11 +3,13 @@ import {
   BarChart3,
   Calendar,
   FileCheck2,
+  FileDown,
   FileSpreadsheet,
   FileText,
   Filter,
   HeartPulse,
   Layers,
+  Loader2,
   Search,
   ShieldCheck,
   X,
@@ -37,6 +39,8 @@ import {
 interface UnifiedDossiersTabProps {
   itens: OfficialDossierItem[];
   onVisualizarItem?: ((item: OfficialDossierItem) => void) | undefined;
+  onBaixarPdf?: ((item: OfficialDossierItem) => void | Promise<void>) | undefined;
+  gerandoPdfId?: string | null | undefined;
   loading?: boolean | undefined;
 }
 
@@ -52,6 +56,8 @@ const TIPOS_RESUMO: ReadonlyArray<{ tipo: OfficialDossierType; rotulo: string }>
 export function UnifiedDossiersTab({
   itens,
   onVisualizarItem,
+  onBaixarPdf,
+  gerandoPdfId = null,
   loading = false,
 }: UnifiedDossiersTabProps) {
   const [filtroTipo, setFiltroTipo] = useState<OfficialDossierType | "all">("all");
@@ -280,16 +286,37 @@ export function UnifiedDossiersTab({
                     )}
                   </div>
 
-                  {onVisualizarItem && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      className="w-full text-xs"
-                      onClick={() => onVisualizarItem(item)}
-                    >
-                      Visualizar Detalhes
-                    </Button>
+                  {(onVisualizarItem || onBaixarPdf) && (
+                    <div className="flex items-center gap-2">
+                      {onVisualizarItem && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="flex-1 text-xs"
+                          onClick={() => onVisualizarItem(item)}
+                        >
+                          Detalhes
+                        </Button>
+                      )}
+                      {onBaixarPdf && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          className="flex-1 gap-1.5 text-xs"
+                          disabled={gerandoPdfId === item.id}
+                          onClick={() => void onBaixarPdf(item)}
+                        >
+                          {gerandoPdfId === item.id ? (
+                            <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                          ) : (
+                            <FileDown className="size-3.5" aria-hidden />
+                          )}
+                          {gerandoPdfId === item.id ? "Gerando..." : "Baixar PDF"}
+                        </Button>
+                      )}
+                    </div>
                   )}
                 </CardContent>
               </Card>
