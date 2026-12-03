@@ -1,0 +1,127 @@
+export type OfficialDossierType =
+  | "processo"
+  | "contrato"
+  | "ordem_fornecimento"
+  | "habilitacao_fiscal"
+  | "parecer_saude"
+  | "relatorio_executivo";
+
+export interface OfficialDossierItem {
+  id: string;
+  type: OfficialDossierType;
+  title: string;
+  referenceNumber: string;
+  category: "Processos" | "Contratos" | "Fornecedores" | "Saúde & FMS" | "Executivo";
+  date: string;
+  responsibleName?: string | undefined;
+  badgeLabel: string;
+  badgeVariant: "default" | "secondary" | "outline" | "destructive";
+  summary: string;
+}
+
+export interface UnifiedDossierFilter {
+  type?: OfficialDossierType | "all" | undefined;
+  query?: string | undefined;
+  dateFrom?: string | undefined;
+  dateTo?: string | undefined;
+}
+
+/**
+ * Filtra e ordena a listagem de dossiês oficiais unificados.
+ */
+export function filtrarDossiesOficiais(
+  itens: OfficialDossierItem[],
+  filtro: UnifiedDossierFilter,
+): OfficialDossierItem[] {
+  const query = filtro.query?.trim().toLowerCase() ?? "";
+  const type = filtro.type && filtro.type !== "all" ? filtro.type : null;
+
+  return itens
+    .filter((item) => {
+      if (type && item.type !== type) return false;
+      if (filtro.dateFrom && item.date < filtro.dateFrom) return false;
+      if (filtro.dateTo && item.date > filtro.dateTo) return false;
+      if (!query) return true;
+
+      return (
+        item.title.toLowerCase().includes(query) ||
+        item.referenceNumber.toLowerCase().includes(query) ||
+        item.summary.toLowerCase().includes(query) ||
+        (item.responsibleName?.toLowerCase().includes(query) ?? false)
+      );
+    })
+    .sort((a, b) => b.date.localeCompare(a.date));
+}
+
+/**
+ * Agrupa os dossiês por categoria para exibição de sumário / contadores.
+ */
+export function contarDossiesPorTipo(
+  itens: OfficialDossierItem[],
+): Record<OfficialDossierType, number> {
+  const contagem: Record<OfficialDossierType, number> = {
+    processo: 0,
+    contrato: 0,
+    ordem_fornecimento: 0,
+    habilitacao_fiscal: 0,
+    parecer_saude: 0,
+    relatorio_executivo: 0,
+  };
+
+  for (const item of itens) {
+    if (contagem[item.type] !== undefined) {
+      contagem[item.type] += 1;
+    }
+  }
+
+  return contagem;
+}
+
+/**
+ * Obtém os metadados visuais de cada tipo de dossiê oficial.
+ */
+export function getMetadadosTipoDossie(type: OfficialDossierType): {
+  label: string;
+  descricao: string;
+  formatoPadrao: "A4 Retrato" | "A4 Paisagem";
+} {
+  switch (type) {
+    case "processo":
+      return {
+        label: "Dossiê do Processo (TCE)",
+        descricao:
+          "Autos completos com pesquisa de preços, propostas e histórico (Lei 14.133/2021).",
+        formatoPadrao: "A4 Retrato",
+      };
+    case "contrato":
+      return {
+        label: "Dossiê do Contrato & Aditivos",
+        descricao: "Espelho contratual com itens, saldo de empenho e termos aditivos.",
+        formatoPadrao: "A4 Retrato",
+      };
+    case "ordem_fornecimento":
+      return {
+        label: "Ordem de Fornecimento (OF)",
+        descricao: "Documento oficial de requisição e entrega de bens e serviços.",
+        formatoPadrao: "A4 Retrato",
+      };
+    case "habilitacao_fiscal":
+      return {
+        label: "Capa de Habilitação & CNDs",
+        descricao: "Regularidade fiscal Art. 68 com certidões e comprovante CNPJ.",
+        formatoPadrao: "A4 Retrato",
+      };
+    case "parecer_saude":
+      return {
+        label: "Parecer Técnico de Saúde (FMS)",
+        descricao: "Fundamentação orçamentária com repasses FNS e limites SIOPS (EC 29).",
+        formatoPadrao: "A4 Paisagem",
+      };
+    case "relatorio_executivo":
+      return {
+        label: "Relatório Executivo Timbrado",
+        descricao: "Consolidado de compras, atas e indicadores para auditoria.",
+        formatoPadrao: "A4 Paisagem",
+      };
+  }
+}
