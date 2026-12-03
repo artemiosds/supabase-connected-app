@@ -21,9 +21,16 @@ import {
   salvarChaveFiscalApiServidor,
   testarConexaoFiscalApiServidor,
 } from "@/lib/fiscalapi-client";
+import { EmailNotificationsCockpit } from "@/components/settings/email-notifications-cockpit";
 import { SystemIntegrationsCatalog } from "@/components/settings/system-integrations-catalog";
 import { useTenant } from "@/hooks/use-tenant";
-import { db } from "@/lib/db";
+import { carregarTodasAsPaginas, db } from "@/lib/db";
+import {
+  avaliarCanalEmail,
+  simularLoteAlertasVencimento,
+  type AlertaItemParaSimulacao,
+  type ResumoSimulacaoAlertas,
+} from "@/lib/operational-email-helper";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -38,7 +45,6 @@ import {
 import {
   normalizeTestRecipient,
   smtpPortSecurityError,
-  TEST_EMAIL_MAX_LENGTH,
 } from "../../../supabase/functions/_shared/test-email.ts";
 
 type PrivacyRequest = {
@@ -63,6 +69,8 @@ type IntegrationSettings = {
   email_smtp_username: string;
   has_smtp_secret: boolean;
   has_email_api_secret: boolean;
+  email_last_test_at: string | null;
+  email_last_test_status: string | null;
   drive_enabled: boolean;
   drive_client_id: string;
   has_drive_client_secret: boolean;
@@ -104,6 +112,8 @@ const EMPTY: IntegrationSettings = {
   email_smtp_username: "",
   has_smtp_secret: false,
   has_email_api_secret: false,
+  email_last_test_at: null,
+  email_last_test_status: null,
   drive_enabled: false,
   drive_client_id: "",
   has_drive_client_secret: false,
@@ -150,6 +160,7 @@ export function TenantIntegrationsSettings() {
     outcome: "accepted" | "rejected" | "uncertain" | "configuration" | "error";
     message: string;
   } | null>(null);
+  const [simulacaoAlertas, setSimulacaoAlertas] = useState<ResumoSimulacaoAlertas | null>(null);
   const [fiscalApiKey, setFiscalApiKey] = useState("");
   const [hasLegacyFiscalApiKey, setHasLegacyFiscalApiKey] = useState(false);
   const [showFiscalApiKey, setShowFiscalApiKey] = useState(false);
@@ -233,6 +244,19 @@ export function TenantIntegrationsSettings() {
       ? smtpPortSecurityError(settings.email_smtp_port, settings.email_smtp_security)
       : null;
   const canaisDiagnostico = diagnosticarIntegracoesSecretaria(settings);
+  const canalDiagnostico = avaliarCanalEmail({
+    email_provider: settings.email_provider,
+    email_from_name: settings.email_from_name,
+    email_from_address: settings.email_from_address,
+    email_smtp_host: settings.email_smtp_host,
+    email_smtp_port: settings.email_smtp_port,
+    email_smtp_security: settings.email_smtp_security,
+    email_smtp_username: settings.email_smtp_username,
+    has_smtp_secret: settings.has_smtp_secret || Boolean(smtpPassword),
+    has_email_api_secret: settings.has_email_api_secret || Boolean(emailApiSecret),
+    email_last_test_at: settings.email_last_test_at,
+    email_last_test_status: settings.email_last_test_status,
+  });
 
   const update = <K extends keyof IntegrationSettings>(key: K, value: IntegrationSettings[K]) =>
     setSettings((current) => ({ ...current, [key]: value }));
@@ -240,6 +264,7 @@ export function TenantIntegrationsSettings() {
   const load = useCallback(async () => {
     if (!selecionado?.id) {
       setSettings(EMPTY);
+      setSimulacaoAlertas(null);
       return;
     }
     setLoading(true);
@@ -264,19 +289,48 @@ export function TenantIntegrationsSettings() {
     const row = data?.configuration;
     if (!row) {
       setSettings(EMPTY);
-      return;
+    } else {
+      setSettings({
+        ...EMPTY,
+        ...row,
+        email_smtp_port: row.email_smtp_port == null ? "" : String(row.email_smtp_port),
+        retention_days: row.retention_days == null ? "" : String(row.retention_days),
+        retention_policy_text: row.retention_policy_text ?? "",
+        retention_policy_version: row.retention_policy_version ?? "",
+      });
+      if (row.has_fiscalapi_key && selecionado?.id) {
+        removerChaveLegadaFiscalApi(selecionado.id);
+        setHasLegacyFiscalApiKey(false);
+      }
     }
-    setSettings({
-      ...EMPTY,
-      ...row,
-      email_smtp_port: row.email_smtp_port == null ? "" : String(row.email_smtp_port),
-      retention_days: row.retention_days == null ? "" : String(row.retention_days),
-      retention_policy_text: row.retention_policy_text ?? "",
-      retention_policy_version: row.retention_policy_version ?? "",
-    });
-    if (row.has_fiscalapi_key && selecionado?.id) {
-      removerChaveLegadaFiscalApi(selecionado.id);
-      setHasLegacyFiscalApiKey(false);
+
+    try {
+      const contratos = await carregarTodasAsPaginas<{
+        id: string;
+        number: string;
+        object: string | null;
+        end_date: string;
+        status: string;
+      }>((from, to) =>
+        db
+          .from("contracts")
+          .select("id, number, object, end_date, status")
+          .eq("tenant_id", selecionado.id)
+          .eq("status", "vigente")
+          .range(from, to),
+      );
+      const hojeISO = new Date().toISOString().slice(0, 10);
+      const itensSimulacao: AlertaItemParaSimulacao[] = contratos.map((c) => ({
+        id: c.id,
+        entityType: "contract",
+        titulo: `Contrato ${c.number || "s/n"}${c.object ? ` - ${c.object.slice(0, 45)}` : ""}`,
+        dueOn: c.end_date,
+        destinatario: row?.email_from_address || undefined,
+      }));
+      setSimulacaoAlertas(simularLoteAlertasVencimento(itensSimulacao, hojeISO));
+    } catch (simErr) {
+      console.error("Erro ao simular lote de alertas de vencimento:", simErr);
+      setSimulacaoAlertas(null);
     }
   }, [selecionado?.id]);
 
@@ -331,9 +385,12 @@ export function TenantIntegrationsSettings() {
     await load();
   }
 
-  async function testEmail() {
+  async function testEmail(destinatarioSobrescrito?: string) {
     if (!selecionado?.id || testingEmail) return;
-    const recipient = normalizeTestRecipient(testRecipient);
+    const recipient = normalizeTestRecipient(destinatarioSobrescrito ?? testRecipient);
+    if (destinatarioSobrescrito) {
+      setTestRecipient(destinatarioSobrescrito);
+    }
     if (smtpPortError) {
       setTestResult({ outcome: "configuration", message: smtpPortError });
       return;
@@ -582,6 +639,14 @@ export function TenantIntegrationsSettings() {
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
+                  <EmailNotificationsCockpit
+                    diagnostic={canalDiagnostico}
+                    simulacao={simulacaoAlertas}
+                    onTestarEmail={(destinatario) => void testEmail(destinatario)}
+                    isTestingEmail={testingEmail}
+                    testResult={testResult}
+                    canEdit={canEdit}
+                  />
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div className="space-y-2">
                       <Label htmlFor="integration-email-from-name">Nome do remetente</Label>
@@ -1137,6 +1202,14 @@ export function TenantIntegrationsSettings() {
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
+                  <EmailNotificationsCockpit
+                    diagnostic={canalDiagnostico}
+                    simulacao={simulacaoAlertas}
+                    onTestarEmail={(destinatario) => void testEmail(destinatario)}
+                    isTestingEmail={testingEmail}
+                    testResult={testResult}
+                    canEdit={canEdit}
+                  />
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div className="space-y-2">
                       <Label htmlFor="retention-days">Prazo de retenção (dias)</Label>
@@ -1336,74 +1409,6 @@ export function TenantIntegrationsSettings() {
                 )}
               </div>
             </section>
-
-            {canEdit &&
-              (settings.email_provider === "resend" ||
-                settings.email_provider === "smtp_gateway") && (
-                <section className="space-y-3 rounded-lg border border-dashed bg-muted/30 p-4">
-                  <div>
-                    <h3 className="text-sm font-semibold">Teste individual de e-mail</h3>
-                    <p className="text-xs text-muted-foreground">
-                      Envia uma única mensagem ao endereço informado. Não aciona alertas de
-                      contratos, profissionais ou filas. Usa a configuração já salva; salve antes de
-                      testar. Este campo não é gravado na configuração.
-                    </p>
-                  </div>
-                  <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-                    <div className="flex-1 space-y-2">
-                      <Label htmlFor="test-recipient">Destinatário do teste</Label>
-                      <Input
-                        id="test-recipient"
-                        type="email"
-                        maxLength={TEST_EMAIL_MAX_LENGTH}
-                        autoComplete="off"
-                        value={testRecipient}
-                        onChange={(e) => setTestRecipient(e.target.value)}
-                        placeholder="ex: teste@orgao.gov.br"
-                      />
-                    </div>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={
-                        testingEmail ||
-                        saving ||
-                        Boolean(smtpPortError) ||
-                        !normalizeTestRecipient(testRecipient)
-                      }
-                      onClick={() => void testEmail()}
-                    >
-                      {testingEmail ? (
-                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      ) : (
-                        <CheckCircle2 className="mr-2 h-4 w-4" />
-                      )}
-                      {testingEmail ? "Enviando..." : "Enviar 1 e-mail de teste"}
-                    </Button>
-                  </div>
-                  {testResult && (
-                    <Alert variant={testResult.outcome === "accepted" ? "default" : "destructive"}>
-                      {testResult.outcome === "accepted" ? (
-                        <CheckCircle2 className="h-4 w-4" />
-                      ) : (
-                        <AlertCircle className="h-4 w-4" />
-                      )}
-                      <AlertTitle>
-                        {testResult.outcome === "accepted"
-                          ? "Aceito pelo servidor (entrega não confirmada)"
-                          : testResult.outcome === "uncertain"
-                            ? "Resultado incerto"
-                            : testResult.outcome === "rejected"
-                              ? "Rejeitado pelo servidor"
-                              : testResult.outcome === "configuration"
-                                ? "Configuração SMTP inválida"
-                                : "Teste não enviado"}
-                      </AlertTitle>
-                      <AlertDescription>{testResult.message}</AlertDescription>
-                    </Alert>
-                  )}
-                </section>
-              )}
 
             <section className="space-y-4 rounded-xl border bg-muted/15 p-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
