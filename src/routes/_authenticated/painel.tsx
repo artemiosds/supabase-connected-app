@@ -17,6 +17,12 @@ import {
 } from "lucide-react";
 import { MyTasks } from "@/components/dashboard/my-tasks";
 import { ExecutivePipelineCard } from "@/components/dashboard/executive-pipeline-card";
+import { ManagerRadarCard } from "@/components/dashboard/manager-radar-card";
+import {
+  consolidarRadarGestor,
+  type ContratoRadarInput,
+  type ResumoRadarGestor,
+} from "@/lib/manager-radar-helper";
 import {
   avaliarProntidaoSecretaria,
   resumirEsteiraProcessos,
@@ -78,6 +84,7 @@ function Painel() {
   });
   const [loading, setLoading] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  const [radarGestor, setRadarGestor] = useState<ResumoRadarGestor | null>(null);
   const requisicaoRef = useRef(0);
 
   const moduloFornecedores = selecionado
@@ -106,6 +113,7 @@ function Painel() {
         pipeline: null,
         prontidao: null,
       });
+      setRadarGestor(null);
       setErro(null);
       setLoading(false);
       return;
@@ -242,11 +250,7 @@ function Painel() {
             atividades.push(...chunkRows);
           }
           if (req !== requisicaoRef.current) return;
-          stalledProcesses = listarProcessosParados(
-            processosParadosCandidatos,
-            atividades,
-            agora,
-          );
+          stalledProcesses = listarProcessosParados(processosParadosCandidatos, atividades, agora);
         }
       } catch (err) {
         processError = err instanceof Error ? err.message : String(err);
@@ -254,6 +258,36 @@ function Painel() {
     }
 
     if (req !== requisicaoRef.current) return;
+
+    let radarConsolidado: ResumoRadarGestor | null = null;
+    try {
+      const contratosRows = await carregarTodasAsPaginas<ContratoRadarInput>((from, to) =>
+        db
+          .from("contracts")
+          .select("id, number, end_date, status, total_value")
+          .eq("tenant_id", selecionado.id)
+          .eq("status", "vigente")
+          .order("id")
+          .range(from, to),
+      );
+
+      if (req !== requisicaoRef.current) return;
+
+      radarConsolidado = consolidarRadarGestor({
+        tenant: {
+          id: selecionado.id,
+          trade_name: tenantRes.data?.trade_name,
+          manager_name: tenantRes.data?.manager_name,
+          ibge_code: tenantRes.data?.ibge_code,
+        },
+        contratos: contratosRows,
+        processosParadosTotal: stalledProcesses?.length ?? 0,
+        dataBaseISO: hoje,
+      });
+    } catch (err) {
+      console.error("Falha ao consolidar radar do gestor:", err);
+    }
+    setRadarGestor(radarConsolidado);
 
     const failures = [s, d, expired, expiring, m, g]
       .filter((x) => x.error)
@@ -466,9 +500,7 @@ function Painel() {
               <AlertTriangle className="h-4 w-4 text-amber-600" />
               <AlertTitle>Ficha da Secretaria pendente para a Lei nº 14.133/2021</AlertTitle>
               <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-                <span>
-                  Faltando: {indicadores.prontidao.pendencias.join(", ")}.
-                </span>
+                <span>Faltando: {indicadores.prontidao.pendencias.join(", ")}.</span>
                 <Link
                   to="/configuracoes"
                   className="inline-flex items-center gap-1 font-semibold text-primary hover:underline"
@@ -478,6 +510,8 @@ function Painel() {
               </AlertDescription>
             </Alert>
           )}
+
+          {radarGestor && <ManagerRadarCard radar={radarGestor} loading={loading} />}
 
           {session?.user.id && <MyTasks tenantId={selecionado.id} userId={session.user.id} />}
 
