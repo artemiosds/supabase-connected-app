@@ -4,6 +4,7 @@ import {
   Calculator,
   ExternalLink,
   Gavel,
+  HeartPulse,
   Landmark,
   Loader2,
   Newspaper,
@@ -13,6 +14,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { PublicFiscalTransfersTab } from "@/components/shared/public-fiscal-transfers-tab";
+import { PublicHealthTab } from "@/components/shared/public-health-tab";
 import { PublicUtilitiesTab } from "@/components/shared/public-utilities-tab";
 import { useTenant } from "@/hooks/use-tenant";
 import { formatarMoeda } from "@/lib/contratacao";
@@ -49,7 +51,7 @@ import {
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
-type IntelligenceTab = "acordaos" | "diarios" | "calculadora" | "siconfi" | "utilidades";
+type IntelligenceTab = "acordaos" | "diarios" | "calculadora" | "siconfi" | "utilidades" | "saude";
 
 interface Props {
   triggerLabel?: string;
@@ -224,7 +226,7 @@ export function PublicIntelligenceDialog({
           </DialogHeader>
 
           <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)} className="space-y-3">
-            <TabsList className="grid h-auto w-full grid-cols-2 gap-1 sm:grid-cols-5">
+            <TabsList className="grid h-auto w-full grid-cols-2 gap-1 sm:grid-cols-3 lg:grid-cols-6">
               <TabsTrigger value="acordaos" className="gap-1.5 text-xs">
                 <Gavel className="h-3.5 w-3.5" aria-hidden />
                 Acórdãos TCU
@@ -244,6 +246,13 @@ export function PublicIntelligenceDialog({
               <TabsTrigger value="utilidades" className="gap-1.5 text-xs">
                 <Sparkles className="h-3.5 w-3.5" aria-hidden />
                 PTAX, CNAE &amp; Bancos
+              </TabsTrigger>
+              <TabsTrigger
+                value="saude"
+                className="gap-1.5 text-xs text-rose-600 dark:text-rose-400 data-[state=active]:bg-rose-50 dark:data-[state=active]:bg-rose-950/40"
+              >
+                <HeartPulse className="h-3.5 w-3.5" aria-hidden />
+                Saúde &amp; FMS
               </TabsTrigger>
             </TabsList>
 
@@ -695,6 +704,11 @@ export function PublicIntelligenceDialog({
             {/* Aba 5: PTAX BCB, CNAE IBGE, Feriados & Bancos */}
             <TabsContent value="utilidades">
               <PublicUtilitiesTab tenantId={selecionado?.id ?? ""} />
+            </TabsContent>
+
+            {/* Aba 6: Saúde Municipal & FMS (FNS + SIOPS EC 29/2000) */}
+            <TabsContent value="saude" className="space-y-3">
+              <PublicHealthTab tenantId={selecionado?.id ?? ""} />
             </TabsContent>
           </Tabs>
 
