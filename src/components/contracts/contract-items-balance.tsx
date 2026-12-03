@@ -1,4 +1,5 @@
 import { SupplyOrderDialog } from "@/components/contracts/supply-order-dialog";
+import { NfeConferenceDialog } from "@/components/contracts/nfe-conference-dialog";
 import { StockReplenishmentDialog } from "@/components/contracts/stock-replenishment-dialog";
 import { ContractItemsImport } from "@/components/contracts/contract-items-import";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -52,6 +53,7 @@ type Contract = {
   status: string;
   end_date: string;
   process_id: string | null;
+  supplier_id?: string | null;
   object?: string | null;
   manager_user_id?: string | null;
   inspector_user_id?: string | null;
@@ -851,6 +853,23 @@ export function ContractItemsBalance(props: {
                   ),
                 }))}
                 onSuccess={carregar}
+              />
+              <NfeConferenceDialog
+                tenantId={props.tenantId}
+                contractNumber={props.contract.number}
+                supplierId={props.contract.supplier_id}
+                disabled={loading || Boolean(erro)}
+                items={items.map((item) => ({
+                  itemId: item.id,
+                  lineNumber: item.line_number,
+                  description: item.description,
+                  unit: item.unit,
+                  unitValue: Number(item.unit_value),
+                  availableQuantity: calcularSaldoDisponivel(
+                    Number(item.quantity_total),
+                    movementsByItem[item.id] ?? [],
+                  ),
+                }))}
               />
               {canUpdate && props.contract.process_id && props.contract.status === "vigente" && (
                 <ContractItemsImport

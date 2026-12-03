@@ -827,12 +827,14 @@ Deno.serve(async (request: Request) => {
 
   const tenantId = typeof body["tenant_id"] === "string" ? body["tenant_id"].trim() : "";
   const cnpj = typeof body["cnpj"] === "string" ? body["cnpj"].replace(/\D/g, "") : "";
-  const mode = body["mode"] === "fiscalapi" ? "fiscalapi" : "free";
+  const rawMode = typeof body["mode"] === "string" ? body["mode"] : "free";
+  const mode =
+    rawMode === "fiscalapi" || rawMode === "nfe_xml" || rawMode === "nfse" ? rawMode : "free";
 
   if (!UUID.test(tenantId)) {
     return response({ error: "Secretaria inválida." }, 400, origin);
   }
-  if (!CNPJ_DIGITS.test(cnpj)) {
+  if ((mode === "free" || mode === "fiscalapi") && !CNPJ_DIGITS.test(cnpj)) {
     return response({ error: "Informe um CNPJ válido com 14 dígitos para consulta." }, 400, origin);
   }
 
@@ -852,6 +854,170 @@ Deno.serve(async (request: Request) => {
     .maybeSingle();
   if (tenantError || !tenantRow) {
     return response({ error: "Sem permissão para consultar regularidade nesta Secretaria." }, 403, origin);
+  }
+
+  if (mode === "nfe_xml" || mode === "nfse") {
+    if (body["confirmo_custo"] !== true) {
+      return response(
+        { error: "Confirme o consumo de saldo na FiscalAPI antes de baixar o documento fiscal." },
+        400,
+        origin,
+      );
+    }
+
+    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+    if (!serviceRoleKey) {
+      return response({ error: "Serviço de cofre indisponível." }, 503, origin);
+    }
+
+    const admin = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
+    });
+    const { data: settingsRow, error: settingsErr } = await admin
+      .from("tenant_integration_settings")
+      .select("fiscalapi_api_key_ciphertext")
+      .eq("tenant_id", tenantId)
+      .maybeSingle();
+
+    if (settingsErr || !settingsRow?.fiscalapi_api_key_ciphertext) {
+      return response(
+        {
+          ok: false,
+          hasKey: false,
+          error:
+            "Chave FiscalAPI não configurada no cofre desta Secretaria. Configure em Configurações → Integrações ou envie o arquivo .xml diretamente.",
+        },
+        200,
+        origin,
+      );
+    }
+
+    let apiKey: string;
+    try {
+      apiKey = await decryptTenantSecret(String(settingsRow.fiscalapi_api_key_ciphertext));
+    } catch {
+      return response(
+        { error: "Não foi possível decifrar a chave FiscalAPI configurada para esta Secretaria." },
+        500,
+        origin,
+      );
+    }
+
+    if (mode === "nfe_xml") {
+      const chaveNfe =
+        typeof body["chave_nfe"] === "string" ? body["chave_nfe"].replace(/\D/g, "") : "";
+      if (!/^\d{44}$/.test(chaveNfe)) {
+        return response({ error: "A chave de acesso da NF-e deve conter exatamente 44 dígitos." }, 400, origin);
+      }
+
+      try {
+        const resp = await fetch(`${FISCALAPI_BASE_URL}/api/consultar-nfe-xml-sem-certificado`, {
+          method: "POST",
+          headers: {
+            "X-API-Key": apiKey,
+            "Content-Type": "application/json",
+            Accept: "application/json",
+            "User-Agent": "PrimusGestao/1.0",
+          },
+          body: JSON.stringify({ chave: chaveNfe }),
+          signal: AbortSignal.timeout(30_000),
+        });
+        const payload = (await resp.json().catch(() => null)) as Record<string, unknown> | null;
+        if (!resp.ok) {
+          return response(
+            {
+              ok: false,
+              hasKey: true,
+              error:
+                (typeof payload?.["detail"] === "string" && payload["detail"]) ||
+                (typeof payload?.["message"] === "string" && payload["message"]) ||
+                `FiscalAPI respondeu HTTP ${resp.status} ao consultar XML da NF-e.`,
+            },
+            200,
+            origin,
+          );
+        }
+        const xmlRaw =
+          typeof payload?.["xml"] === "string"
+            ? payload["xml"]
+            : typeof (payload?.["data"] as Record<string, unknown> | undefined)?.["xml"] === "string"
+              ? String((payload?.["data"] as Record<string, unknown>)["xml"])
+              : null;
+        return response(
+          {
+            ok: Boolean(xmlRaw),
+            hasKey: true,
+            chave: chaveNfe,
+            xml: xmlRaw,
+            status: payload?.["status"] ?? (xmlRaw ? "ok" : "nao_encontrado"),
+            assinado: Boolean(payload?.["assinado"]),
+          },
+          200,
+          origin,
+        );
+      } catch {
+        return response(
+          { ok: false, hasKey: true, error: "Tempo limite excedido ao baixar XML da NF-e na FiscalAPI." },
+          200,
+          origin,
+        );
+      }
+    }
+
+    const chaveNfse =
+      typeof body["chave_nfse"] === "string" ? body["chave_nfse"].replace(/\D/g, "") : "";
+    if (!/^\d{50}$/.test(chaveNfse)) {
+      return response(
+        { error: "A chave de acesso da NFS-e nacional deve conter exatamente 50 dígitos." },
+        400,
+        origin,
+      );
+    }
+
+    try {
+      const resp = await fetch(
+        `${FISCALAPI_BASE_URL}/api/consultar-nfse?chave=${encodeURIComponent(chaveNfse)}`,
+        {
+          method: "GET",
+          headers: {
+            "X-API-Key": apiKey,
+            Accept: "application/json",
+            "User-Agent": "PrimusGestao/1.0",
+          },
+          signal: AbortSignal.timeout(45_000),
+        },
+      );
+      const payload = (await resp.json().catch(() => null)) as Record<string, unknown> | null;
+      if (!resp.ok) {
+        return response(
+          {
+            ok: false,
+            hasKey: true,
+            error:
+              (typeof payload?.["detail"] === "string" && payload["detail"]) ||
+              `FiscalAPI respondeu HTTP ${resp.status} ao consultar NFS-e.`,
+          },
+          200,
+          origin,
+        );
+      }
+      return response(
+        {
+          ok: true,
+          hasKey: true,
+          chave: chaveNfse,
+          nfse: payload,
+        },
+        200,
+        origin,
+      );
+    } catch {
+      return response(
+        { ok: false, hasKey: true, error: "Tempo limite excedido ao consultar NFS-e na FiscalAPI." },
+        200,
+        origin,
+      );
+    }
   }
 
   if (mode === "fiscalapi") {

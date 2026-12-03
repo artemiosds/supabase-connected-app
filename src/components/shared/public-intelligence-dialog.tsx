@@ -1,0 +1,591 @@
+import { useState } from "react";
+import {
+  BookOpenCheck,
+  Calculator,
+  ExternalLink,
+  Gavel,
+  Loader2,
+  Newspaper,
+  Search,
+  UserCheck,
+} from "lucide-react";
+import { toast } from "sonner";
+import { useTenant } from "@/hooks/use-tenant";
+import { formatarMoeda } from "@/lib/contratacao";
+import {
+  calcularDebitoSelicTcu,
+  consultarAcordaosTcu,
+  consultarCadirregTcu,
+  consultarDiariosOficiais,
+  type AcordaoTcu,
+  type CalculoDebitoTcuResult,
+  type ConsultaCadirregResult,
+  type DiarioDouItem,
+  type DiarioMunicipalItem,
+} from "@/lib/public-intelligence";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+
+interface Props {
+  triggerLabel?: string;
+  initialQuery?: string;
+  defaultTab?: "acordaos" | "diarios" | "calculadora";
+  variant?: "outline" | "secondary" | "default" | "ghost";
+  size?: "sm" | "default";
+}
+
+export function PublicIntelligenceDialog({
+  triggerLabel = "Jurisprudência TCU & Diários",
+  initialQuery = "",
+  defaultTab = "acordaos",
+  variant = "outline",
+  size = "sm",
+}: Props) {
+  const { selecionado } = useTenant();
+  const [open, setOpen] = useState(false);
+  const [tab, setTab] = useState<"acordaos" | "diarios" | "calculadora">(defaultTab);
+
+  // Acórdãos TCU
+  const [tcuQuery, setTcuQuery] = useState(initialQuery);
+  const [tcuColegiado, setTcuColegiado] = useState("todos");
+  const [tcuAno, setTcuAno] = useState("");
+  const [loadingTcu, setLoadingTcu] = useState(false);
+  const [acordaos, setAcordaos] = useState<AcordaoTcu[]>([]);
+  const [totalAcordaos, setTotalAcordaos] = useState<number | null>(null);
+
+  // Diários Oficiais (DOU + Querido Diário)
+  const [diarioQuery, setDiarioQuery] = useState(initialQuery);
+  const [diarioEscopo, setDiarioEscopo] = useState<"ambos" | "municipal" | "federal">("ambos");
+  const [loadingDiarios, setLoadingDiarios] = useState(false);
+  const [municipais, setMunicipais] = useState<DiarioMunicipalItem[]>([]);
+  const [douItems, setDouItems] = useState<DiarioDouItem[]>([]);
+  const [diarioTotais, setDiarioTotais] = useState<{ m: number; d: number } | null>(null);
+
+  // Calculadora SELIC TCU & CADIRREG CPF
+  const [dataFato, setDataFato] = useState("");
+  const [dataAtualizacao, setDataAtualizacao] = useState(() =>
+    new Date().toISOString().slice(0, 10),
+  );
+  const [valorOriginal, setValorOriginal] = useState("");
+  const [aplicaJuros, setAplicaJuros] = useState(true);
+  const [loadingCalc, setLoadingCalc] = useState(false);
+  const [calcResult, setCalcResult] = useState<CalculoDebitoTcuResult | null>(null);
+
+  const [cpfCadirreg, setCpfCadirreg] = useState("");
+  const [loadingCpf, setLoadingCpf] = useState(false);
+  const [cadirregResult, setCadirregResult] = useState<ConsultaCadirregResult | null>(null);
+
+  async function buscarTcu() {
+    if (!selecionado?.id) return;
+    setLoadingTcu(true);
+    try {
+      const res = await consultarAcordaosTcu({
+        tenantId: selecionado.id,
+        query: tcuQuery.trim() || undefined,
+        colegiado: tcuColegiado === "todos" ? undefined : tcuColegiado,
+        ano: tcuAno.trim() || undefined,
+      });
+      setAcordaos(res.items);
+      setTotalAcordaos(res.totalMatched);
+      if (res.items.length === 0) {
+        toast.info("Nenhum acórdão encontrado nos registros recentes para esse filtro.");
+      }
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Erro ao consultar Acórdãos do TCU.");
+    } finally {
+      setLoadingTcu(false);
+    }
+  }
+
+  async function buscarDiarios() {
+    if (!selecionado?.id) return;
+    if (diarioQuery.trim().length < 2) {
+      toast.warning("Informe um CNPJ, empresa ou termo com pelo menos 2 caracteres.");
+      return;
+    }
+    setLoadingDiarios(true);
+    try {
+      const res = await consultarDiariosOficiais({
+        tenantId: selecionado.id,
+        query: diarioQuery.trim(),
+        escopo: diarioEscopo,
+      });
+      setMunicipais(res.municipais.items);
+      setDouItems(res.dou.items);
+      setDiarioTotais({ m: res.municipais.total, d: res.dou.total });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Erro ao consultar Diários Oficiais.");
+    } finally {
+      setLoadingDiarios(false);
+    }
+  }
+
+  async function calcularSelic() {
+    if (!selecionado?.id) return;
+    const val = Number(valorOriginal.replace(",", "."));
+    if (!dataFato || !dataAtualizacao || !Number.isFinite(val) || val <= 0) {
+      toast.warning("Preencha data do fato, data de atualização e valor maior que zero.");
+      return;
+    }
+    setLoadingCalc(true);
+    try {
+      const res = await calcularDebitoSelicTcu({
+        tenantId: selecionado.id,
+        dataFato,
+        dataAtualizacao,
+        valorOriginal: val,
+        aplicaJuros,
+      });
+      setCalcResult(res);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Erro ao calcular atualização SELIC no TCU.");
+    } finally {
+      setLoadingCalc(false);
+    }
+  }
+
+  async function consultarCpfTcu() {
+    if (!selecionado?.id) return;
+    const digits = cpfCadirreg.replace(/\D/g, "");
+    if (digits.length !== 11) {
+      toast.warning("Informe um CPF válido com 11 dígitos.");
+      return;
+    }
+    setLoadingCpf(true);
+    try {
+      const res = await consultarCadirregTcu({ tenantId: selecionado.id, cpf: digits });
+      setCadirregResult(res);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Erro ao consultar CADIRREG no TCU.");
+    } finally {
+      setLoadingCpf(false);
+    }
+  }
+
+  return (
+    <>
+      <Button type="button" size={size} variant={variant} onClick={() => setOpen(true)}>
+        <BookOpenCheck className="mr-1.5 h-4 w-4" aria-hidden />
+        {triggerLabel}
+      </Button>
+
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Gavel className="h-4 w-4 text-primary" aria-hidden />
+              Central de Inteligência Pública (TCU &amp; Diários Oficiais)
+            </DialogTitle>
+            <DialogDescription>
+              Consulte gratuitamente jurisprudência do TCU, publicações no DOU/Diários Municipais e
+              a Calculadora Oficial SELIC do TCU.
+            </DialogDescription>
+          </DialogHeader>
+
+          <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)} className="space-y-3">
+            <TabsList className="grid w-full grid-cols-3">
+              <TabsTrigger value="acordaos" className="gap-1.5 text-xs">
+                <Gavel className="h-3.5 w-3.5" aria-hidden />
+                Acórdãos TCU
+              </TabsTrigger>
+              <TabsTrigger value="diarios" className="gap-1.5 text-xs">
+                <Newspaper className="h-3.5 w-3.5" aria-hidden />
+                Diários Oficiais
+              </TabsTrigger>
+              <TabsTrigger value="calculadora" className="gap-1.5 text-xs">
+                <Calculator className="h-3.5 w-3.5" aria-hidden />
+                SELIC &amp; CADIRREG
+              </TabsTrigger>
+            </TabsList>
+
+            {/* Aba 1: Acórdãos TCU */}
+            <TabsContent value="acordaos" className="space-y-3">
+              <div className="grid gap-2 sm:grid-cols-4">
+                <div className="sm:col-span-2">
+                  <Label htmlFor="tcu-query" className="text-xs">
+                    Palavra-chave no Sumário/Título
+                  </Label>
+                  <Input
+                    id="tcu-query"
+                    value={tcuQuery}
+                    onChange={(e) => setTcuQuery(e.target.value)}
+                    placeholder="Ex: licitação, dispensa, sobrepreço..."
+                    className="h-8 text-xs"
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="tcu-col" className="text-xs">
+                    Colegiado
+                  </Label>
+                  <Select value={tcuColegiado} onValueChange={setTcuColegiado}>
+                    <SelectTrigger id="tcu-col" className="h-8 text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="todos">Todos</SelectItem>
+                      <SelectItem value="Plenário">Plenário</SelectItem>
+                      <SelectItem value="1ª Câmara">1ª Câmara</SelectItem>
+                      <SelectItem value="2ª Câmara">2ª Câmara</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label htmlFor="tcu-ano" className="text-xs">
+                    Ano
+                  </Label>
+                  <Input
+                    id="tcu-ano"
+                    value={tcuAno}
+                    onChange={(e) => setTcuAno(e.target.value)}
+                    placeholder="Ex: 2026"
+                    className="h-8 text-xs"
+                  />
+                </div>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                disabled={loadingTcu}
+                onClick={() => void buscarTcu()}
+              >
+                {loadingTcu ? (
+                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Search className="mr-1.5 h-3.5 w-3.5" />
+                )}
+                Consultar Acórdãos no TCU
+              </Button>
+
+              {totalAcordaos !== null && (
+                <p className="text-xs text-muted-foreground">
+                  {totalAcordaos} acórdão(s) correspondente(s) encontrados (exibindo até 20).
+                </p>
+              )}
+
+              <div className="max-h-72 space-y-2 overflow-y-auto">
+                {acordaos.map((a) => (
+                  <div key={a.key || `${a.numeroAcordao}-${a.anoAcordao}`} className="rounded-md border p-2.5 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold">
+                        Acórdão nº {a.numeroAcordao}/{a.anoAcordao} — {a.colegiado}
+                      </span>
+                      <span className="text-[11px] text-muted-foreground">
+                        Rel. {a.relator} · {a.dataSessao}
+                      </span>
+                    </div>
+                    {a.sumario && <p className="mt-1 text-muted-foreground">{a.sumario}</p>}
+                    {a.urlAcordao && (
+                      <a
+                        href={a.urlAcordao}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
+                      >
+                        Abrir inteiro teor no TCU
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </TabsContent>
+
+            {/* Aba 2: Diários Oficiais */}
+            <TabsContent value="diarios" className="space-y-3">
+              <div className="grid gap-2 sm:grid-cols-3">
+                <div className="sm:col-span-2">
+                  <Label htmlFor="diario-q" className="text-xs">
+                    Termo, CNPJ ou Razão Social
+                  </Label>
+                  <Input
+                    id="diario-q"
+                    value={diarioQuery}
+                    onChange={(e) => setDiarioQuery(e.target.value)}
+                    placeholder="Ex: nome do fornecedor, CNPJ ou número do contrato..."
+                    className="h-8 text-xs"
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="diario-escopo" className="text-xs">
+                    Abrangência
+                  </Label>
+                  <Select
+                    value={diarioEscopo}
+                    onValueChange={(v) => setDiarioEscopo(v as typeof diarioEscopo)}
+                  >
+                    <SelectTrigger id="diario-escopo" className="h-8 text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="ambos">DOU + Municipais</SelectItem>
+                      <SelectItem value="municipal">Somente Municipais</SelectItem>
+                      <SelectItem value="federal">Somente DOU Federal</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                disabled={loadingDiarios}
+                onClick={() => void buscarDiarios()}
+              >
+                {loadingDiarios ? (
+                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Search className="mr-1.5 h-3.5 w-3.5" />
+                )}
+                Pesquisar Diários Oficiais
+              </Button>
+
+              {diarioTotais && (
+                <div className="max-h-72 space-y-3 overflow-y-auto">
+                  {(diarioEscopo === "ambos" || diarioEscopo === "federal") && (
+                    <div className="space-y-1.5">
+                      <p className="text-xs font-semibold">
+                        Diário Oficial da União (DOU) — {diarioTotais.d} resultado(s)
+                      </p>
+                      {douItems.length === 0 ? (
+                        <p className="text-xs text-muted-foreground">
+                          Nenhuma publicação localizada no DOU para o termo.
+                        </p>
+                      ) : (
+                        douItems.map((item, idx) => (
+                          <div key={idx} className="rounded-md border p-2 text-xs">
+                            <div className="flex flex-wrap justify-between gap-1">
+                              <span className="font-medium">{item.titulo || "Publicação DOU"}</span>
+                              <span className="text-[11px] text-muted-foreground">
+                                {item.data} · {item.orgao}
+                              </span>
+                            </div>
+                            {item.resumo && (
+                              <p className="mt-1 text-[11px] text-muted-foreground">{item.resumo}</p>
+                            )}
+                            {item.url && (
+                              <a
+                                href={item.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="mt-1 inline-flex items-center gap-1 text-[11px] text-primary hover:underline"
+                              >
+                                Ler no DOU <ExternalLink className="h-3 w-3" />
+                              </a>
+                            )}
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  )}
+
+                  {(diarioEscopo === "ambos" || diarioEscopo === "municipal") && (
+                    <div className="space-y-1.5">
+                      <p className="text-xs font-semibold">
+                        Diários Oficiais Municipais (Querido Diário) — {diarioTotais.m} resultado(s)
+                      </p>
+                      {municipais.length === 0 ? (
+                        <p className="text-xs text-muted-foreground">
+                          Nenhuma edição municipal localizada para o termo.
+                        </p>
+                      ) : (
+                        municipais.map((m, idx) => (
+                          <div key={idx} className="rounded-md border p-2 text-xs">
+                            <div className="flex flex-wrap justify-between gap-1">
+                              <span className="font-medium">
+                                {m.municipio}/{m.uf} — Edição {m.edicao || "S/N"}
+                              </span>
+                              <span className="text-[11px] text-muted-foreground">{m.data}</span>
+                            </div>
+                            {m.trecho && (
+                              <p className="mt-1 text-[11px] text-muted-foreground">{m.trecho}</p>
+                            )}
+                            {m.url && (
+                              <a
+                                href={m.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="mt-1 inline-flex items-center gap-1 text-[11px] text-primary hover:underline"
+                              >
+                                Abrir edição <ExternalLink className="h-3 w-3" />
+                              </a>
+                            )}
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </TabsContent>
+
+            {/* Aba 3: Calculadora SELIC TCU & CADIRREG */}
+            <TabsContent value="calculadora" className="space-y-4">
+              <div className="space-y-3 rounded-lg border p-3">
+                <p className="text-xs font-semibold">
+                  Calculadora Oficial de Débito / Atualização Monetária (SELIC — TCU)
+                </p>
+                <div className="grid gap-2 sm:grid-cols-3">
+                  <div>
+                    <Label htmlFor="calc-data-fato" className="text-xs">
+                      Data do Fato
+                    </Label>
+                    <Input
+                      id="calc-data-fato"
+                      type="date"
+                      value={dataFato}
+                      onChange={(e) => setDataFato(e.target.value)}
+                      className="h-8 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="calc-data-atu" className="text-xs">
+                      Data de Atualização
+                    </Label>
+                    <Input
+                      id="calc-data-atu"
+                      type="date"
+                      value={dataAtualizacao}
+                      onChange={(e) => setDataAtualizacao(e.target.value)}
+                      className="h-8 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="calc-valor" className="text-xs">
+                      Valor Original (R$)
+                    </Label>
+                    <Input
+                      id="calc-valor"
+                      value={valorOriginal}
+                      onChange={(e) => setValorOriginal(e.target.value)}
+                      placeholder="Ex: 10000,00"
+                      className="h-8 text-xs"
+                    />
+                  </div>
+                </div>
+                <label className="flex items-center gap-2 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={aplicaJuros}
+                    onChange={(e) => setAplicaJuros(e.target.checked)}
+                  />
+                  <span>Aplicar juros de mora / atualização SELIC padrão TCU</span>
+                </label>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={loadingCalc}
+                  onClick={() => void calcularSelic()}
+                >
+                  {loadingCalc ? (
+                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Calculator className="mr-1.5 h-3.5 w-3.5" />
+                  )}
+                  Calcular Atualização SELIC (TCU)
+                </Button>
+
+                {calcResult && (
+                  <Alert>
+                    <AlertTitle className="text-xs">
+                      Resultado Oficial TCU ({calcResult.dataFato} → {calcResult.dataAtualizacao})
+                    </AlertTitle>
+                    <AlertDescription className="mt-1 grid grid-cols-2 gap-1 text-xs sm:grid-cols-4">
+                      <div>
+                        <span className="text-muted-foreground block">Principal</span>
+                        <strong>{formatarMoeda(calcResult.saldoDebito)}</strong>
+                      </div>
+                      <div>
+                        <span className="text-muted-foreground block">Correção SELIC</span>
+                        <strong>{formatarMoeda(calcResult.saldoVariacaoSelic)}</strong>
+                      </div>
+                      <div>
+                        <span className="text-muted-foreground block">Juros</span>
+                        <strong>{formatarMoeda(calcResult.saldoJuros)}</strong>
+                      </div>
+                      <div>
+                        <span className="text-muted-foreground block">Total Atualizado</span>
+                        <strong className="text-primary">
+                          {formatarMoeda(calcResult.saldoTotal)}
+                        </strong>
+                      </div>
+                    </AlertDescription>
+                  </Alert>
+                )}
+              </div>
+
+              <div className="space-y-3 rounded-lg border p-3">
+                <p className="flex items-center gap-1.5 text-xs font-semibold">
+                  <UserCheck className="h-3.5 w-3.5" aria-hidden />
+                  Consulta de Responsável no CADIRREG / Inabilitados (TCU)
+                </p>
+                <div className="flex flex-wrap items-end gap-2">
+                  <div className="w-52">
+                    <Label htmlFor="cpf-cadirreg" className="text-xs">
+                      CPF do Sócio / Responsável
+                    </Label>
+                    <Input
+                      id="cpf-cadirreg"
+                      value={cpfCadirreg}
+                      onChange={(e) => setCpfCadirreg(e.target.value)}
+                      placeholder="000.000.000-00"
+                      className="h-8 text-xs"
+                    />
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    disabled={loadingCpf}
+                    onClick={() => void consultarCpfTcu()}
+                  >
+                    {loadingCpf && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
+                    Consultar CPF no TCU
+                  </Button>
+                </div>
+                {cadirregResult && (
+                  <Alert variant={cadirregResult.regular ? "default" : "destructive"}>
+                    <AlertTitle className="flex items-center gap-2 text-xs">
+                      <span>CPF {cadirregResult.cpfMascarado}</span>
+                      <Badge variant={cadirregResult.regular ? "default" : "destructive"}>
+                        {cadirregResult.regular ? "Nada Consta" : "Consta Ocorrência"}
+                      </Badge>
+                    </AlertTitle>
+                    <AlertDescription className="text-xs">
+                      CADIRREG (Contas Irregulares): {cadirregResult.cadirregCount} registro(s) ·
+                      Inabilitados para Função Pública: {cadirregResult.inabilitadosCount}{" "}
+                      registro(s).
+                    </AlertDescription>
+                  </Alert>
+                )}
+              </div>
+            </TabsContent>
+          </Tabs>
+
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
+              Fechar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}

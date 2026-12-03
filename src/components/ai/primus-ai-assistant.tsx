@@ -13,11 +13,13 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { AssistantComposer } from "@/components/ai/assistant-composer";
+import { PublicIntelligenceDialog } from "@/components/shared/public-intelligence-dialog";
 import { useAuth } from "@/hooks/use-auth";
 import { useTenant } from "@/hooks/use-tenant";
 import { AI_FEATURES, type AiFeatureKey } from "@/lib/ai-capabilities";
 import { loadAiForActiveMembership } from "@/lib/ai-tenant-access";
 import { db } from "@/lib/db";
+import { MODELOS_REDACAO_OFICIAL } from "@/lib/redacao-oficial";
 
 type Message = { role: "user" | "assistant"; content: string };
 type Choice = { id: string; label: string; secondary?: string };
@@ -36,11 +38,10 @@ const ATALHOS_PROMPT: Record<AiFeatureKey, Array<{ label: string; prompt: string
       prompt:
         "Resuma o fluxo completo da contratação na Lei nº 14.133/2021 e os documentos obrigatórios de cada etapa.",
     },
-    {
-      label: "Ofício formal",
-      prompt:
-        "Redija um ofício administrativo formal da Secretaria Municipal de Saúde pronto para assinatura do Ordenador de Despesas.",
-    },
+    ...MODELOS_REDACAO_OFICIAL.slice(0, 4).map((m) => ({
+      label: m.titulo,
+      prompt: m.prompt,
+    })),
   ],
   documents: [
     {
@@ -68,6 +69,10 @@ const ATALHOS_PROMPT: Record<AiFeatureKey, Array<{ label: string; prompt: string
       prompt:
         "Monte a Matriz / Mapa de Riscos da contratação com riscos de planejamento, seleção e gestão contratual e medidas mitigadoras.",
     },
+    ...MODELOS_REDACAO_OFICIAL.slice(0, 3).map((m) => ({
+      label: m.titulo,
+      prompt: m.prompt,
+    })),
   ],
   price_research: [
     {
@@ -518,6 +523,11 @@ export function PrimusAiAssistant() {
               </p>
             </div>
             <div className="flex shrink-0 items-center gap-1">
+              <PublicIntelligenceDialog
+                triggerLabel="TCU & Diários"
+                variant="ghost"
+                size="sm"
+              />
               <Button
                 type="button"
                 size="icon"

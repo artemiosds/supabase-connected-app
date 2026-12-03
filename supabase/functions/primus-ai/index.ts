@@ -100,21 +100,21 @@ function featureInstructions(feature: FeatureKey) {
   ];
   const specific: Record<FeatureKey, string> = {
     assistant:
-      "Ajude o servidor a compreender o trabalho administrativo e a identificar próximos passos sem substituir a análise humana.",
+      "Ajude o servidor a compreender o trabalho administrativo e a identificar próximos passos sem substituir a análise humana. Ao redigir comunicações, aplique o Manual de Redação da Presidência da República (3ª edição): impessoalidade, voz ativa, sem expressões abolidas ('Ilmo./DD.'), com fechos 'Respeitosamente,' ou 'Atenciosamente,'.",
     documents:
-      "Prepare somente rascunhos de DFD, ETP, Termo de Referência, mapa de riscos ou minuta com os dados fornecidos. Use [PENDENTE: ...] para campos ausentes e não declare o documento pronto para assinatura.",
+      "Prepare somente rascunhos de DFD, ETP, Termo de Referência, Portaria, Despacho, Nota Técnica, Ofício, mapa de riscos ou minuta com os dados fornecidos. Siga o Manual de Redação da Presidência da República (3ª ed.), use [PENDENTE: ...] para campos ausentes e não declare o documento pronto para assinatura.",
     price_research:
       "Apoie a análise de preços sem criar cotações nem substituir cálculos do sistema. Não recomende homologação como decisão final. Aponte amostras incomparáveis, ausentes ou que exigem justificativa.",
     supplier_documents:
-      "Apoie a análise cadastral, verificação de certidões, regularidade e habilitação do fornecedor. Destaque pendências, validades expiradas, sanções ou divergências. Prepare minutas orientativas de parecer conclusivo ou de solicitação de complementação para revisão do servidor. Nunca declare homologação ou sanção definitiva de forma autônoma; toda decisão é exclusiva da autoridade competente.",
+      "Apoie a análise cadastral, verificação de certidões, regularidade (Art. 68 da Lei 14.133/2021), enquadramento LC 123/2006 (Simples/MEI) e habilitação do fornecedor. Destaque pendências, validades expiradas, matriz/filial, sanções ou divergências. Prepare minutas orientativas de parecer conclusivo ou de solicitação de complementação para revisão do servidor. Nunca declare homologação ou sanção definitiva de forma autônoma; toda decisão é exclusiva da autoridade competente.",
     contract_monitoring:
-      "Resuma vigência e providências com base nos registros fornecidos. Não decida prorrogação, reajuste, penalidade ou alteração contratual.",
+      "Resuma vigência, ocorrências de fiscalização e providências com base nos registros fornecidos. Não decida prorrogação, reajuste, penalidade ou alteração contratual.",
     delivery_receiving:
-      "Compare ordem e dados de recebimento fornecidos, destaque divergências e prepare checklist. Não ateste nem aceite material.",
+      "Compare ordem, ocorrências e dados de recebimento fornecidos, destaque divergências e prepare checklist ou minuta de Termo de Recebimento (Art. 140). Não ateste nem aceite material.",
     tasks:
       "Organize pendências informadas por prazo e dependência, sem atribuir tarefa ou alterar seu estado no sistema.",
     email_alerts:
-      "Redija uma sugestão de comunicação institucional para revisão. Não envie mensagens nem inclua tokens, links privados ou credenciais.",
+      "Redija uma sugestão de comunicação institucional para revisão seguindo a clareza e formalidade do Manual de Redação Oficial (sem 'Ilmo./DD.'). Não envie mensagens nem inclua tokens, links privados ou credenciais.",
   };
   return [...common, specific[feature]].join(" ");
 }
@@ -155,7 +155,28 @@ async function collectContext(
       .order("line_number")
       .limit(100);
     if (itemError) throw new Error("Itens do processo indisponíveis para esta sessão.");
-    if (feature === "documents") return { process, items: items ?? [] };
+    if (feature === "documents") {
+      const [allocResult, complianceResult] = await Promise.all([
+        userClient
+          .from("procurement_budget_allocations")
+          .select("budget_year,budget_unit,program_work,expense_element,allocated_amount")
+          .eq("tenant_id", tenantId)
+          .eq("process_id", recordId!)
+          .limit(20),
+        userClient
+          .from("procurement_process_compliance")
+          .select("legal_framework,resource_origin,legal_validation_status")
+          .eq("tenant_id", tenantId)
+          .eq("process_id", recordId!)
+          .maybeSingle(),
+      ]);
+      return {
+        process,
+        items: items ?? [],
+        budget_allocations: allocResult.error ? [] : (allocResult.data ?? []),
+        compliance: complianceResult.error ? null : complianceResult.data,
+      };
+    }
 
     const itemIds = (items ?? []).map((item) => item.id).filter(Boolean);
     const quotes = itemIds.length
@@ -186,7 +207,18 @@ async function collectContext(
       : await query.order("end_date", { ascending: true }).limit(40);
     if (contractError || !contracts)
       throw new Error("Contrato indisponível para esta sessão ou Secretaria.");
-    if (feature === "contract_monitoring") return { contracts };
+    if (feature === "contract_monitoring") {
+      const inspQuery = userClient
+        .from("contract_inspection_records")
+        .select("record_number,record_type,severity,status,title,occurred_at,defense_deadline")
+        .eq("tenant_id", tenantId)
+        .order("occurred_at", { ascending: false })
+        .limit(25);
+      const { data: inspections } = recordId
+        ? await inspQuery.eq("contract_id", recordId)
+        : await inspQuery;
+      return { contracts, inspection_records: inspections ?? [] };
+    }
 
     const selected = Array.isArray(contracts) ? contracts[0] : contracts;
     if (!selected) return { notice: "Nenhum contrato encontrado." };
@@ -210,7 +242,7 @@ async function collectContext(
       };
     const { data: supplier, error: supplierError } = await userClient
       .from("suppliers")
-      .select("id,legal_name,trade_name,category,status,city,state")
+      .select("id,cnpj,legal_name,trade_name,category,status,city,state")
       .eq("tenant_id", tenantId)
       .eq("id", recordId)
       .maybeSingle();

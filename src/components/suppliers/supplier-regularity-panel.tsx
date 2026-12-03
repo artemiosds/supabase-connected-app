@@ -70,6 +70,7 @@ import { UFS_BRASIL } from "@/lib/inscricao-estadual";
 import { dataHojeLocalISO, formatarData } from "@/lib/contratacao";
 import { formatarCnpj } from "@/lib/cnpj";
 import { useTenant } from "@/hooks/use-tenant";
+import { PublicIntelligenceDialog } from "@/components/shared/public-intelligence-dialog";
 
 interface SupplierRegularityPanelProps {
   tenantId: string;
@@ -524,6 +525,13 @@ export function SupplierRegularityPanel({
                   Gerar Capa (PDF)
                 </Button>
               )}
+              <PublicIntelligenceDialog
+                triggerLabel="Diários & TCU"
+                initialQuery={supplierName || formatarCnpj(supplierCnpj)}
+                defaultTab="diarios"
+                variant="outline"
+                size="sm"
+              />
               {canEdit && (
                 <Button size="sm" onClick={() => setModalAberta(true)}>
                   <PlusCircle className="mr-1.5 h-4 w-4" />

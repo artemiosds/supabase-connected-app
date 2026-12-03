@@ -513,3 +513,85 @@ export function baixarPdfBase64Certidao(pdfBase64: string, nomeArquivo: string):
   anchor.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+export async function baixarXmlNfeViaServidor(params: {
+  tenantId: string;
+  chaveNfe: string;
+  confirmoCusto: boolean;
+}): Promise<{
+  ok: boolean;
+  hasKey: boolean;
+  chave?: string;
+  xml?: string | null;
+  status?: string;
+  assinado?: boolean;
+  error?: string;
+}> {
+  const { data, error } = await supabase.functions.invoke<{
+    ok?: boolean;
+    hasKey?: boolean;
+    chave?: string;
+    xml?: string | null;
+    status?: string;
+    assinado?: boolean;
+    error?: string;
+  }>("check-supplier-regularity", {
+    body: {
+      tenant_id: params.tenantId,
+      mode: "nfe_xml",
+      chave_nfe: params.chaveNfe.replace(/\D/g, ""),
+      confirmo_custo: params.confirmoCusto,
+    },
+  });
+
+  if (error) {
+    throw new Error(await extractInvokeError(error, "Falha ao baixar XML da NF-e."));
+  }
+  return {
+    ok: Boolean(data?.ok),
+    hasKey: data?.hasKey !== false,
+    ...(data?.chave ? { chave: data.chave } : {}),
+    xml: data?.xml ?? null,
+    ...(data?.status ? { status: data.status } : {}),
+    assinado: Boolean(data?.assinado),
+    ...(data?.error ? { error: data.error } : {}),
+  };
+}
+
+export async function consultarNfseViaServidor(params: {
+  tenantId: string;
+  chaveNfse: string;
+  confirmoCusto: boolean;
+}): Promise<{
+  ok: boolean;
+  hasKey: boolean;
+  chave?: string;
+  nfse?: Record<string, unknown> | null;
+  error?: string;
+}> {
+  const { data, error } = await supabase.functions.invoke<{
+    ok?: boolean;
+    hasKey?: boolean;
+    chave?: string;
+    nfse?: Record<string, unknown> | null;
+    error?: string;
+  }>("check-supplier-regularity", {
+    body: {
+      tenant_id: params.tenantId,
+      mode: "nfse",
+      chave_nfse: params.chaveNfse.replace(/\D/g, ""),
+      confirmo_custo: params.confirmoCusto,
+    },
+  });
+
+  if (error) {
+    throw new Error(await extractInvokeError(error, "Falha ao consultar NFS-e."));
+  }
+  return {
+    ok: Boolean(data?.ok),
+    hasKey: data?.hasKey !== false,
+    ...(data?.chave ? { chave: data.chave } : {}),
+    nfse: data?.nfse ?? null,
+    ...(data?.error ? { error: data.error } : {}),
+  };
+}

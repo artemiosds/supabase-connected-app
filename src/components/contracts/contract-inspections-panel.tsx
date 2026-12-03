@@ -28,6 +28,7 @@ import {
   type TipoRegistroFiscalizacao,
 } from "@/lib/contract-inspections-helper";
 import { ReportExportActions } from "@/components/reports/report-export-actions";
+import { PublicIntelligenceDialog } from "@/components/shared/public-intelligence-dialog";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -456,6 +457,12 @@ export function ContractInspectionsPanel(props: Props) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <PublicIntelligenceDialog
+            triggerLabel="Jurisprudência TCU & SELIC"
+            defaultTab="calculadora"
+            variant="outline"
+            size="sm"
+          />
           <ReportExportActions<RegistroFiscalizacao>
             filename="livro-fiscalizacao-contratos"
             title="Livro Digital de Fiscalização Contratual (Lei nº 14.133/2021, art. 117)"

@@ -52,6 +52,7 @@ describe("invariantes automatizadas de cibersegurança", () => {
       "platform-billing-config",
       "primus-ai",
       "fetch-public-prices",
+      "fetch-public-intelligence",
       "check-supplier-regularity",
       "send-quote-request-email",
       "sign-generated-document",
@@ -80,6 +81,7 @@ describe("invariantes automatizadas de cibersegurança", () => {
       "primus-ai",
       "lookup-cnpj",
       "fetch-public-prices",
+      "fetch-public-intelligence",
       "check-supplier-regularity",
       "send-quote-request-email",
     ];

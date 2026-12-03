@@ -56,6 +56,9 @@ verify_jwt = true
 [functions.check-supplier-regularity]
 verify_jwt = true
 
+[functions.fetch-public-intelligence]
+verify_jwt = true
+
 [functions.platform-commercial-alerts]
 # Aceita chamada agendada via x-expiry-alert-secret ou sessão Master verificada internamente.
 verify_jwt = false
