@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { obterDadosInteligenciaSaude } from "./public-health-intelligence";
+import {
+  buildParecerTecnicoSaudeDocumentText,
+  gerarMinutaFundamentacaoSaude14133,
+  obterDadosInteligenciaSaude,
+} from "./public-health-intelligence";
 
 describe("public-health-intelligence", () => {
   it("retorna parâmetros de referência do FMS de Oriximiná (IBGE 1505304) com SIOPS acima de 15% e blocos FNS íntegros", () => {
@@ -49,5 +53,40 @@ describe("public-health-intelligence", () => {
     expect(padrao.siops.cumpreLimite).toBe(
       padrao.siops.percentualAplicado >= padrao.siops.metaConstitucional,
     );
+  });
+
+  it("gera o texto do parecer técnico com menção à Lei 14.133/2021, EC 29 e blocos FNS", () => {
+    const dados = obterDadosInteligenciaSaude({
+      codIbge: "1505304",
+      municipio: "Oriximiná",
+      uf: "PA",
+    });
+    const doc = buildParecerTecnicoSaudeDocumentText(dados, {
+      secretariaNome: "Secretaria Municipal de Saúde de Oriximiná",
+      responsavelNome: "Gestor FMS",
+      cargo: "Secretário Municipal de Saúde",
+    });
+
+    expect(doc).toContain("PARECER TÉCNICO");
+    expect(doc).toContain("14.133/2021");
+    expect(doc).toContain("EC Nº 29/2000");
+    expect(doc).toContain("ORIXIMINÁ");
+    expect(doc).toContain("1505304");
+    expect(doc).toContain("Atenção Primária à Saúde");
+    expect(doc).toContain("Gestor FMS");
+  });
+
+  it("gera minuta sucinta para ETP/TR com base na Lei 14.133/2021", () => {
+    const dados = obterDadosInteligenciaSaude({
+      codIbge: "1505304",
+      municipio: "Oriximiná",
+      uf: "PA",
+    });
+    const minuta = gerarMinutaFundamentacaoSaude14133(dados);
+
+    expect(minuta).toContain("ADEQUAÇÃO ORÇAMENTÁRIA");
+    expect(minuta).toContain("LEI 14.133/2021");
+    expect(minuta).toContain("Oriximiná/PA");
+    expect(minuta).toContain("15,0%");
   });
 });

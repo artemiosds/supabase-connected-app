@@ -3,15 +3,24 @@ import {
   Activity,
   Building2,
   CheckCircle2,
+  Copy,
   ExternalLink,
+  FileDown,
+  FileText,
   HeartPulse,
+  Loader2,
   RefreshCw,
   ShieldAlert,
   TrendingUp,
 } from "lucide-react";
+import { toast } from "sonner";
 import { db } from "@/lib/db";
 import { formatarMoeda } from "@/lib/contratacao";
-import { obterDadosInteligenciaSaude } from "@/lib/public-health-intelligence";
+import {
+  buildParecerTecnicoSaudeDocumentText,
+  gerarMinutaFundamentacaoSaude14133,
+  obterDadosInteligenciaSaude,
+} from "@/lib/public-health-intelligence";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -46,6 +55,8 @@ export function PublicHealthTab({ tenantId }: PublicHealthTabProps) {
   const [uf, setUf] = useState("PA");
   const [exercicio, setExercicio] = useState(String(new Date().getFullYear()));
   const [tenantNome, setTenantNome] = useState<string | null>(null);
+  const [gerandoPdf, setGerandoPdf] = useState(false);
+  const [copiado, setCopiado] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -88,6 +99,64 @@ export function PublicHealthTab({ tenantId }: PublicHealthTabProps) {
     setMunicipio("Oriximiná");
     setUf("PA");
     setExercicio(String(new Date().getFullYear()));
+  }
+
+  async function handleCopiarFundamentacao() {
+    try {
+      const texto = gerarMinutaFundamentacaoSaude14133(dados);
+      await navigator.clipboard.writeText(texto);
+      setCopiado(true);
+      toast.success("Fundamentação orçamentária copiada!", {
+        description: "Cole no seu Estudo Técnico Preliminar (ETP) ou Termo de Referência (TR).",
+      });
+      window.setTimeout(() => setCopiado(false), 3000);
+    } catch {
+      toast.error("Não foi possível copiar automaticamente para a área de transferência.");
+    }
+  }
+
+  async function handleGerarPdfParecer() {
+    setGerandoPdf(true);
+    try {
+      const [{ carregarTimbradoSecretaria }, { buildDocxFromText, docxToModel, renderPdf }] =
+        await Promise.all([import("@/lib/document-branding"), import("@/lib/docx-engine")]);
+
+      const secretaria = tenantNome || `Fundo Municipal de Saúde de ${dados.municipio}`;
+      const branding = await carregarTimbradoSecretaria(tenantId, secretaria);
+      const docText = buildParecerTecnicoSaudeDocumentText(dados, {
+        secretariaNome: secretaria,
+      });
+      const title = `Parecer Técnico de Saúde — ${dados.municipio}/${dados.uf}`;
+
+      const docxBytes = await buildDocxFromText(docText, title, "portrait");
+      const model = await docxToModel(docxBytes);
+      const pdfBytes = await renderPdf(model, {
+        branding,
+        title,
+        useTemplatePageSize: true,
+      });
+
+      const blob = new Blob([pdfBytes.slice().buffer as ArrayBuffer], {
+        type: "application/pdf",
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `Parecer_Tecnico_Saude_FMS_${dados.municipio}_${dados.exercicio}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+      toast.success("Parecer Técnico Oficial gerado com sucesso!", {
+        description: "O arquivo PDF timbrado foi baixado para o seu computador.",
+      });
+    } catch (err) {
+      console.error("Erro ao gerar PDF do parecer de saúde:", err);
+      toast.error("Erro ao gerar PDF do Parecer Técnico Oficial.");
+    } finally {
+      setGerandoPdf(false);
+    }
   }
 
   return (
@@ -186,6 +255,48 @@ export function PublicHealthTab({ tenantId }: PublicHealthTabProps) {
               Padrão Oriximiná/PA (1505304)
             </Button>
           </div>
+        </CardContent>
+      </Card>
+
+      {/* Ações Documentais Oficiais (Lei 14.133/2021) */}
+      <Card className="border-primary/20 bg-primary/5">
+        <CardHeader className="pb-2">
+          <CardTitle className="flex items-center gap-2 text-sm text-primary">
+            <FileText className="h-4 w-4" aria-hidden />
+            Instrução Processual e Dossiê Oficial (Lei nº 14.133/2021)
+          </CardTitle>
+          <CardDescription className="text-xs">
+            Exporte documentos com timbrado oficial para juntada em processos de contratação ou
+            copie minutas de adequação orçamentária para ETPs e Termos de Referência da Saúde.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-wrap items-center gap-2.5 pt-1">
+          <Button
+            type="button"
+            onClick={() => void handleGerarPdfParecer()}
+            disabled={gerandoPdf}
+            className="gap-2 text-xs"
+          >
+            {gerandoPdf ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+            ) : (
+              <FileDown className="h-3.5 w-3.5" aria-hidden />
+            )}
+            Emitir Parecer Técnico Oficial (PDF Timbrado)
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => void handleCopiarFundamentacao()}
+            className="gap-2 text-xs"
+          >
+            {copiado ? (
+              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" aria-hidden />
+            ) : (
+              <Copy className="h-3.5 w-3.5" aria-hidden />
+            )}
+            {copiado ? "Fundamentação Copiada!" : "Copiar Fundamentação para ETP/TR (14.133)"}
+          </Button>
         </CardContent>
       </Card>
 
