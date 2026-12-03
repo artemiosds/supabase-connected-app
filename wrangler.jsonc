@@ -1,11 +1,5 @@
 {
-  "name": "artemiosds-supabase-connected-app",
+  "name": "primusgestao",
   "compatibility_date": "2026-12-03",
-  "compatibility_flags": ["nodejs_compat"],
-  "observability": {
-    "enabled": true,
-    "traces": {
-      "enabled": true,
-    },
-  },
+  "compatibility_flags": ["nodejs_compat"]
 }
