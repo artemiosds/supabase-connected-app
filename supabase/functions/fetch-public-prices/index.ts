@@ -171,7 +171,11 @@ Deno.serve(async (request: Request) => {
       );
     }
   } else if (!NUMERIC_CODE.test(code)) {
-    return response({ error: "Informe um código numérico CATMAT, PDM ou CATSER válido." }, 400, origin);
+    return response(
+      { error: "Informe um código numérico CATMAT, PDM ou CATSER válido." },
+      400,
+      origin,
+    );
   }
   if (ufRaw && !UF_CODE.test(ufRaw)) {
     return response({ error: "UF inválida. Informe 2 letras (ex: PA, SP)." }, 400, origin);
@@ -187,7 +191,11 @@ Deno.serve(async (request: Request) => {
   });
   const { data: auth, error: authError } = await userClient.auth.getUser(token);
   if (authError || !auth.user || auth.user.is_anonymous || !auth.user.email_confirmed_at) {
-    return response({ error: "Entre com uma conta confirmada para consultar preços públicos." }, 401, origin);
+    return response(
+      { error: "Entre com uma conta confirmada para consultar preços públicos." },
+      401,
+      origin,
+    );
   }
 
   const { data: tenantRow, error: tenantError } = await userClient
@@ -196,7 +204,11 @@ Deno.serve(async (request: Request) => {
     .eq("id", tenantId)
     .maybeSingle();
   if (tenantError || !tenantRow) {
-    return response({ error: "Sem permissão para consultar preços nesta Secretaria." }, 403, origin);
+    return response(
+      { error: "Sem permissão para consultar preços nesta Secretaria." },
+      403,
+      origin,
+    );
   }
 
   const dataFim = new Date().toISOString().slice(0, 10);
@@ -207,11 +219,41 @@ Deno.serve(async (request: Request) => {
     anvisaUrl.searchParams.set("nome", bpsSearchText);
     anvisaUrl.searchParams.set("pagina", String(page));
     anvisaUrl.searchParams.set("limit", String(Math.min(pageSize, 20)));
+    const manualAnvisaUrl = `https://consultas.anvisa.gov.br/#/bulario/q/?nomeProduto=${encodeURIComponent(bpsSearchText)}`;
     try {
       const aResp = await fetch(anvisaUrl.href, {
         headers: { Accept: "application/json", "User-Agent": "PrimusGestao/1.0" },
         signal: AbortSignal.timeout(12_000),
       });
+      const contentType = (aResp.headers.get("content-type") ?? "").toLowerCase();
+      if (
+        aResp.status === 403 ||
+        aResp.status === 429 ||
+        aResp.status === 503 ||
+        contentType.includes("text/html")
+      ) {
+        return response(
+          {
+            queriedAt: new Date().toISOString(),
+            sourceUrl: manualAnvisaUrl,
+            mode,
+            code: bpsSearchText,
+            catalogItem: null,
+            records: [],
+            anvisaRecords: [],
+            blocked: true,
+            portalUrl: manualAnvisaUrl,
+            notice:
+              "O portal da ANVISA aplica proteção antibot para consultas automáticas em servidor. Utilize o link oficial para abrir o Bulário no navegador ou consulte o número de Registro ANVISA diretamente nos resultados do BPS.",
+            stats: computeStats([]),
+            totalRegistros: 0,
+            totalPaginas: 1,
+            pagina: page,
+          },
+          200,
+          origin,
+        );
+      }
       if (!aResp.ok) {
         return response(
           { error: `Portal ANVISA respondeu HTTP ${aResp.status}. Tente novamente.` },
@@ -266,9 +308,36 @@ Deno.serve(async (request: Request) => {
   }
 
   if (mode === "bps") {
-    const offset = (page - 1) * 1000;
+    const cleanBpsDigits = bpsSearchText.toUpperCase().startsWith("BR")
+      ? bpsSearchText.slice(2).replace(/\D/g, "").replace(/^0+/, "") || "0"
+      : bpsSearchText.replace(/\D/g, "");
+    const hasLetters = /[a-zA-Z]/.test(bpsSearchText.replace(/^BR\s*/i, ""));
+
+    if (
+      hasLetters ||
+      (cleanBpsDigits.length !== 14 && (cleanBpsDigits.length < 3 || cleanBpsDigits.length > 10))
+    ) {
+      return response(
+        {
+          error:
+            "A API oficial do BPS (Ministério da Saúde) exige o código numérico CATMAT/BR (ex.: 267203 ou BR0267203) ou o CNPJ de 14 dígitos da instituição compradora.",
+        },
+        400,
+        origin,
+      );
+    }
+
+    const offset = (page - 1) * 100;
     const bpsUrl = new URL(BPS_MS_URL);
-    bpsUrl.searchParams.set("limit", "1000");
+    if (cleanBpsDigits.length === 14) {
+      bpsUrl.searchParams.set("cnpjInstituicao", cleanBpsDigits);
+    } else {
+      bpsUrl.searchParams.set("codigoCatmat", cleanBpsDigits);
+    }
+    if (ufRaw) {
+      bpsUrl.searchParams.set("estado", ufRaw);
+    }
+    bpsUrl.searchParams.set("limit", "100");
     bpsUrl.searchParams.set("offset", String(offset));
 
     let bpsResp: Response;
@@ -294,73 +363,97 @@ Deno.serve(async (request: Request) => {
     }
 
     const rawBps = (await bpsResp.json().catch(() => null)) as
-      | Record<string, unknown>
-      | unknown[]
-      | null;
+      Record<string, unknown> | unknown[] | null;
     const rawItems = Array.isArray(rawBps)
       ? rawBps
       : Array.isArray((rawBps as Record<string, unknown> | null)?.bps)
         ? ((rawBps as Record<string, unknown>).bps as unknown[])
         : [];
 
-    const searchUpper = bpsSearchText.toUpperCase();
-    const isNumericSearch = /^\d+$/.test(bpsSearchText);
-
     const records = rawItems
       .map((entry: unknown, idx: number) => {
         if (!entry || typeof entry !== "object") return null;
         const item = entry as Record<string, unknown>;
-        const codigoBr = normalizeText(item.codigo_br) || String(item.codigo_br ?? "");
-        const desc = normalizeText(item.descricao_catmat);
-        const ufItem = normalizeText(item.uf_da_instituicao).toUpperCase();
+        const codigoCatmat =
+          normalizeText(item.codigoCatmat) ||
+          normalizeText(item.codigo_br) ||
+          String(item.codigoCatmat ?? item.codigo_br ?? "");
+        const desc = normalizeText(item.descricaoItem) || normalizeText(item.descricao_catmat);
+        const ufItem = (
+          normalizeText(item.estado) || normalizeText(item.uf_da_instituicao)
+        ).toUpperCase();
 
-        if (ufRaw && ufItem !== ufRaw) return null;
-        if (isNumericSearch) {
-          if (codigoBr !== bpsSearchText) return null;
-        } else {
-          if (!desc.toUpperCase().includes(searchUpper) && codigoBr !== bpsSearchText) return null;
-        }
+        if (ufRaw && ufItem && ufItem !== ufRaw) return null;
 
-        const unitPrice = toFiniteNumber(item.preco_unitario);
+        const unitPrice = toFiniteNumber(item.precoUnitario ?? item.preco_unitario);
         if (unitPrice === null || unitPrice <= 0) return null;
 
-        const rawDate = normalizeText(item.data_da_compra) || dataFim;
-        const purchaseDate = /^\d{4}-\d{2}-\d{2}/.test(rawDate)
-          ? rawDate.slice(0, 10)
-          : dataFim;
+        const rawDate =
+          normalizeText(item.dataCompra) || normalizeText(item.data_da_compra) || dataFim;
+        const purchaseDate = /^\d{4}-\d{2}-\d{2}/.test(rawDate) ? rawDate.slice(0, 10) : dataFim;
+        if (purchaseDate < dataInicio) return null;
         const clampedDate = purchaseDate > dataFim ? dataFim : purchaseDate;
 
         const municipio =
+          normalizeText(item.municipio) ||
           normalizeText(item[BPS_MUNICIPIO_KEY]) ||
           normalizeText(item.nome_do_municipio_da_instituicao);
-        const anvisaNum = normalizeText(item.anvisa) || null;
-        const fabricante = normalizeText(item.fabricante) || null;
-        const supplierCnpjRaw = normalizeText(item.cnpj_do_fornecedor);
-        const organName = normalizeText(item.nome_da_instituicao) || "Secretaria / Órgão SUS";
+        const anvisaNum = normalizeText(item.registroAnvisa) || normalizeText(item.anvisa) || null;
+        const fabricante =
+          normalizeText(item.nomeFabricante) || normalizeText(item.fabricante) || null;
+        const supplierCnpjRaw =
+          normalizeText(item.cnpjFornecedor) || normalizeText(item.cnpj_do_fornecedor);
+        const supplierName =
+          normalizeText(item.nomeFornecedor) || normalizeText(item.fornecedor) || null;
+        const organName =
+          normalizeText(item.nomeInstituicao) ||
+          normalizeText(item.nome_da_instituicao) ||
+          "Secretaria / Órgão SUS";
+        const organCnpj =
+          normalizeText(item.cnpjInstituicao) || normalizeText(item.cnpj_da_instituicao);
+        const unit =
+          normalizeText(item.unidadeFornecimento) ||
+          normalizeText(item.unidade_de_fornecimento) ||
+          "UN";
+        const quantity = toFiniteNumber(item.quantidade ?? item.quantidade_itens_comprados) ?? 1;
+        const modalidade =
+          normalizeText(item.modalidade) ||
+          normalizeText(item.modalidade_da_compra) ||
+          "Compra Saúde";
+        const processo = normalizeText(item.numeroProcessoCompra);
+        const ata = normalizeText(item.numeroAta);
+        const esfera = normalizeText(item.esfera) || "SUS / BPS";
+
+        const summaryParts = [
+          modalidade,
+          processo ? `Proc. ${processo}` : null,
+          ata ? `Ata ${ata}` : null,
+          anvisaNum ? `Reg. ANVISA: ${anvisaNum}` : null,
+        ].filter(Boolean);
 
         return {
-          id: `bps-${offset}-${idx}-${codigoBr}`,
-          idCompra: `BPS-${codigoBr || idx}`,
+          id: `bps-${offset}-${idx}-${codigoCatmat}`,
+          idCompra: `BPS-${codigoCatmat || idx}`,
           numeroItemCompra: idx + 1,
-          codigoItemCatalogo: codigoBr || bpsSearchText,
+          codigoItemCatalogo: codigoCatmat || cleanBpsDigits,
           description: desc || "Item cadastrado no BPS",
-          unit: normalizeText(item.unidade_de_fornecimento) || "UN",
-          quantity: toFiniteNumber(item.quantidade_itens_comprados) ?? 1,
+          unit,
+          quantity,
           unitPrice,
           brand: fabricante,
-          supplierName: normalizeText(item.fornecedor) || null,
+          supplierName,
           supplierCnpj: supplierCnpjRaw ? formatCnpj(supplierCnpjRaw) : null,
           organName,
-          uasgCode: normalizeText(item.cnpj_da_instituicao),
+          uasgCode: organCnpj,
           uasgName: organName,
           uf: ufItem,
           municipio,
-          esfera: "SUS / BPS",
+          esfera,
           poder: "Executivo",
           purchaseDate: clampedDate,
-          objectSummary: `${normalizeText(item.modalidade_da_compra) || "Compra Saúde"}${anvisaNum ? ` · Reg. ANVISA: ${anvisaNum}` : ""}`,
-          referenceIdentifier: `BPS/MS · BR ${codigoBr || bpsSearchText}${anvisaNum ? ` · ANVISA ${anvisaNum}` : ""}`,
-          referenceUrl: BPS_MS_URL,
+          objectSummary: summaryParts.join(" · "),
+          referenceIdentifier: `BPS/MS · CATMAT ${codigoCatmat || cleanBpsDigits}${anvisaNum ? ` · ANVISA ${anvisaNum}` : ""}`,
+          referenceUrl: bpsUrl.href,
           anvisaNumber: anvisaNum,
           sourcePortal: "bps_ms" as const,
         };
@@ -373,12 +466,12 @@ Deno.serve(async (request: Request) => {
         queriedAt: new Date().toISOString(),
         sourceUrl: bpsUrl.href,
         mode,
-        code: bpsSearchText,
+        code: cleanBpsDigits,
         catalogItem: null,
         records: sliced,
         stats: computeStats(sliced.map((r) => r.unitPrice)),
         totalRegistros: records.length,
-        totalPaginas: rawItems.length === 1000 ? page + 1 : page,
+        totalPaginas: rawItems.length >= 100 ? page + 1 : page,
         pagina: page,
       },
       200,
@@ -490,11 +583,13 @@ Deno.serve(async (request: Request) => {
       const idItemCompra = normalizeText(item.idItemCompra) || String(item.idItemCompra ?? "");
       const numeroItemCompra = toFiniteNumber(item.numeroItemCompra) ?? 1;
       const catalogCode = String(item.codigoItemCatalogo ?? code);
-      const organName = normalizeText(item.nomeOrgao) || normalizeText(item.nomeUasg) || "Órgão Público";
+      const organName =
+        normalizeText(item.nomeOrgao) || normalizeText(item.nomeUasg) || "Órgão Público";
       const uf = normalizeText(item.estado);
       const municipio = normalizeText(item.municipio);
       const supplierCnpjRaw = normalizeText(item.niFornecedor);
-      const purchaseDate = normalizeText(item.dataResultado) || normalizeText(item.dataCompra) || dataFim;
+      const purchaseDate =
+        normalizeText(item.dataResultado) || normalizeText(item.dataCompra) || dataFim;
 
       return {
         id: `${idCompra}-${idItemCompra || numeroItemCompra}`,

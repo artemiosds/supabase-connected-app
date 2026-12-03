@@ -78,7 +78,15 @@ export function PublicIntelligenceDialog({
   const [loadingDiarios, setLoadingDiarios] = useState(false);
   const [municipais, setMunicipais] = useState<DiarioMunicipalItem[]>([]);
   const [douItems, setDouItems] = useState<DiarioDouItem[]>([]);
-  const [diarioTotais, setDiarioTotais] = useState<{ m: number; d: number } | null>(null);
+  const [diarioTotais, setDiarioTotais] = useState<{
+    m: number;
+    d: number;
+    mNote?: string | null;
+    mPortalUrl?: string | null;
+    dBlocked?: boolean;
+    dNote?: string | null;
+    dPortalUrl?: string | null;
+  } | null>(null);
 
   // Calculadora SELIC TCU & CADIRREG CPF
   const [dataFato, setDataFato] = useState("");
@@ -131,7 +139,15 @@ export function PublicIntelligenceDialog({
       });
       setMunicipais(res.municipais.items);
       setDouItems(res.dou.items);
-      setDiarioTotais({ m: res.municipais.total, d: res.dou.total });
+      setDiarioTotais({
+        m: res.municipais.total,
+        d: res.dou.total,
+        mNote: res.municipais.unavailable ? (res.municipais.note ?? null) : null,
+        mPortalUrl: res.municipais.portalUrl ?? null,
+        dBlocked: Boolean(res.dou.blocked),
+        dNote: res.dou.note ?? null,
+        dPortalUrl: res.dou.portalUrl ?? null,
+      });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Erro ao consultar Diários Oficiais.");
     } finally {
@@ -283,7 +299,10 @@ export function PublicIntelligenceDialog({
 
               <div className="max-h-72 space-y-2 overflow-y-auto">
                 {acordaos.map((a) => (
-                  <div key={a.key || `${a.numeroAcordao}-${a.anoAcordao}`} className="rounded-md border p-2.5 text-xs">
+                  <div
+                    key={a.key || `${a.numeroAcordao}-${a.anoAcordao}`}
+                    className="rounded-md border p-2.5 text-xs"
+                  >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-semibold">
                         Acórdão nº {a.numeroAcordao}/{a.anoAcordao} — {a.colegiado}
@@ -365,9 +384,24 @@ export function PublicIntelligenceDialog({
                         Diário Oficial da União (DOU) — {diarioTotais.d} resultado(s)
                       </p>
                       {douItems.length === 0 ? (
-                        <p className="text-xs text-muted-foreground">
-                          Nenhuma publicação localizada no DOU para o termo.
-                        </p>
+                        <div className="space-y-1.5 rounded-md border bg-muted/20 p-2 text-xs text-muted-foreground">
+                          <p>
+                            {diarioTotais.dBlocked && diarioTotais.dNote
+                              ? diarioTotais.dNote
+                              : "Nenhuma publicação localizada no DOU para o termo."}
+                          </p>
+                          {diarioTotais.dPortalUrl && (
+                            <a
+                              href={diarioTotais.dPortalUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                            >
+                              Pesquisar diretamente no Portal DOU{" "}
+                              <ExternalLink className="h-3 w-3" />
+                            </a>
+                          )}
+                        </div>
                       ) : (
                         douItems.map((item, idx) => (
                           <div key={idx} className="rounded-md border p-2 text-xs">
@@ -378,7 +412,9 @@ export function PublicIntelligenceDialog({
                               </span>
                             </div>
                             {item.resumo && (
-                              <p className="mt-1 text-[11px] text-muted-foreground">{item.resumo}</p>
+                              <p className="mt-1 text-[11px] text-muted-foreground">
+                                {item.resumo}
+                              </p>
                             )}
                             {item.url && (
                               <a
@@ -402,9 +438,22 @@ export function PublicIntelligenceDialog({
                         Diários Oficiais Municipais (Querido Diário) — {diarioTotais.m} resultado(s)
                       </p>
                       {municipais.length === 0 ? (
-                        <p className="text-xs text-muted-foreground">
-                          Nenhuma edição municipal localizada para o termo.
-                        </p>
+                        <div className="space-y-1 text-xs text-muted-foreground">
+                          <p>
+                            {diarioTotais.mNote ||
+                              "Nenhuma edição municipal localizada para o termo."}
+                          </p>
+                          {diarioTotais.mPortalUrl && (
+                            <a
+                              href={diarioTotais.mPortalUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                            >
+                              Abrir pesquisa no Querido Diário <ExternalLink className="h-3 w-3" />
+                            </a>
+                          )}
+                        </div>
                       ) : (
                         municipais.map((m, idx) => (
                           <div key={idx} className="rounded-md border p-2 text-xs">
@@ -561,17 +610,63 @@ export function PublicIntelligenceDialog({
                   </Button>
                 </div>
                 {cadirregResult && (
-                  <Alert variant={cadirregResult.regular ? "default" : "destructive"}>
+                  <Alert variant={cadirregResult.regular === false ? "destructive" : "default"}>
                     <AlertTitle className="flex items-center gap-2 text-xs">
                       <span>CPF {cadirregResult.cpfMascarado}</span>
-                      <Badge variant={cadirregResult.regular ? "default" : "destructive"}>
-                        {cadirregResult.regular ? "Nada Consta" : "Consta Ocorrência"}
+                      <Badge
+                        variant={
+                          cadirregResult.regular === false
+                            ? "destructive"
+                            : cadirregResult.regular === true
+                              ? "default"
+                              : "secondary"
+                        }
+                      >
+                        {cadirregResult.regular === false
+                          ? "Consta Ocorrência"
+                          : cadirregResult.regular === true
+                            ? "Nada Consta (CADIRREG)"
+                            : "Consulta Indisponível no TCU"}
                       </Badge>
                     </AlertTitle>
-                    <AlertDescription className="text-xs">
-                      CADIRREG (Contas Irregulares): {cadirregResult.cadirregCount} registro(s) ·
-                      Inabilitados para Função Pública: {cadirregResult.inabilitadosCount}{" "}
-                      registro(s).
+                    <AlertDescription className="space-y-1 text-xs">
+                      <p>
+                        CADIRREG (Contas Irregulares):{" "}
+                        {cadirregResult.cadirregAvailable === false
+                          ? "API TCU temporariamente indisponível/limitada"
+                          : `${cadirregResult.cadirregCount} registro(s)`}
+                        {" · "}
+                        Inabilitados:{" "}
+                        {cadirregResult.inabilitadosAvailable === false
+                          ? "API ORDS do TCU indisponível"
+                          : `${cadirregResult.inabilitadosCount} registro(s)`}
+                        .
+                      </p>
+                      {(cadirregResult.cadirregAvailable === false ||
+                        cadirregResult.inabilitadosAvailable === false) && (
+                        <div className="flex flex-wrap gap-3 pt-1">
+                          {cadirregResult.cadirregPortalUrl && (
+                            <a
+                              href={cadirregResult.cadirregPortalUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-primary hover:underline"
+                            >
+                              Portal CADIRREG <ExternalLink className="h-3 w-3" />
+                            </a>
+                          )}
+                          {cadirregResult.inabilitadosPortalUrl && (
+                            <a
+                              href={cadirregResult.inabilitadosPortalUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-primary hover:underline"
+                            >
+                              Portal Inabilitados TCU <ExternalLink className="h-3 w-3" />
+                            </a>
+                          )}
+                        </div>
+                      )}
                     </AlertDescription>
                   </Alert>
                 )}

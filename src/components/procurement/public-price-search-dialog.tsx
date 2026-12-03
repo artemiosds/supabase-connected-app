@@ -122,6 +122,9 @@ export function PublicPriceSearchDialog({
   const [anvisaQuery, setAnvisaQuery] = useState("");
   const [anvisaLoading, setAnvisaLoading] = useState(false);
   const [anvisaRecords, setAnvisaRecords] = useState<AnvisaMedicamentoRecord[] | null>(null);
+  const [anvisaNotice, setAnvisaNotice] = useState<{ notice: string; portalUrl: string } | null>(
+    null,
+  );
 
   useEffect(() => {
     if (!targetItemId && activeItems[0]) {
@@ -149,8 +152,14 @@ export function PublicPriceSearchDialog({
     const trimmed = code.trim();
     const cleanCode = code.replace(/\D/g, "");
     if (mode === "bps") {
-      if (trimmed.length < 2) {
-        toast.error("Informe o código BR/CATMAT ou o nome do medicamento para buscar no BPS.");
+      const digitsOnly = trimmed.toUpperCase().startsWith("BR")
+        ? trimmed.slice(2).replace(/\D/g, "")
+        : trimmed.replace(/\D/g, "");
+      const hasLetters = /[a-zA-Z]/.test(trimmed.replace(/^BR\s*/i, ""));
+      if (hasLetters || !digitsOnly || (digitsOnly.length !== 14 && digitsOnly.length < 3)) {
+        toast.error(
+          "No BPS/MS, informe o código numérico CATMAT/BR (ex.: 267203) ou CNPJ (14 dígitos).",
+        );
         return;
       }
     } else if (!cleanCode) {
@@ -178,9 +187,7 @@ export function PublicPriceSearchDialog({
       }
     } catch (err) {
       toast.error(
-        err instanceof Error
-          ? err.message
-          : "Erro ao consultar a base pública de preços.",
+        err instanceof Error ? err.message : "Erro ao consultar a base pública de preços.",
       );
     } finally {
       setLoading(false);
@@ -198,11 +205,18 @@ export function PublicPriceSearchDialog({
       return;
     }
     setAnvisaLoading(true);
+    setAnvisaNotice(null);
     try {
       const data = await consultarMedicamentoAnvisa({ tenantId, query: q });
       if (!inScope()) return;
       setAnvisaRecords(data.anvisaRecords);
-      if (data.anvisaRecords.length === 0) {
+      if (data.blocked && data.portalUrl) {
+        setAnvisaNotice({
+          notice:
+            data.notice || "O portal da ANVISA aplica proteção antibot para consultas automáticas.",
+          portalUrl: data.portalUrl,
+        });
+      } else if (data.anvisaRecords.length === 0) {
         toast.info("Nenhum registro encontrado no Bulário Eletrônico da ANVISA para essa busca.");
       }
     } catch (err) {
@@ -254,7 +268,9 @@ export function PublicPriceSearchDialog({
     try {
       const access = await db.rpc("get_document_capabilities", { p_tenant_id: tenantId });
       if (access.error || !access.data?.[0]?.can_create) {
-        throw new Error("Seu perfil não possui permissão para cadastrar cotações nesta Secretaria.");
+        throw new Error(
+          "Seu perfil não possui permissão para cadastrar cotações nesta Secretaria.",
+        );
       }
       if (!inScope()) return;
       const payloads = selectedRecords.map((record) =>
@@ -347,12 +363,12 @@ export function PublicPriceSearchDialog({
             </div>
 
             <div className="space-y-1 sm:col-span-3">
-              <Label>{mode === "bps" ? "Código BR ou medicamento *" : "Código oficial *"}</Label>
+              <Label>{mode === "bps" ? "CATMAT/BR ou CNPJ *" : "Código oficial *"}</Label>
               <Input
                 inputMode={mode === "bps" ? "text" : "numeric"}
                 placeholder={
                   mode === "bps"
-                    ? "Ex: DIPIRONA ou 267203"
+                    ? "Ex: 267203 ou CNPJ"
                     : mode === "pdm"
                       ? "Ex: 17708"
                       : mode === "catser"
@@ -655,6 +671,23 @@ export function PublicPriceSearchDialog({
               </Button>
             </div>
 
+            {anvisaNotice && (
+              <Alert className="mt-3 border-amber-400/60 bg-amber-500/10">
+                <AlertTriangle className="h-4 w-4 text-amber-600" />
+                <AlertDescription className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span>{anvisaNotice.notice}</span>
+                  <a
+                    href={anvisaNotice.portalUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 font-medium text-primary underline"
+                  >
+                    Abrir Bulário Oficial ANVISA <ExternalLink className="h-3 w-3" />
+                  </a>
+                </AlertDescription>
+              </Alert>
+            )}
+
             {anvisaRecords && anvisaRecords.length > 0 && (
               <div className="mt-3 max-h-44 overflow-auto rounded-md border bg-background">
                 <table className="w-full text-left text-xs">
@@ -668,7 +701,10 @@ export function PublicPriceSearchDialog({
                   </thead>
                   <tbody>
                     {anvisaRecords.map((med) => (
-                      <tr key={med.idProduto || med.numeroRegistro} className="border-b last:border-b-0">
+                      <tr
+                        key={med.idProduto || med.numeroRegistro}
+                        className="border-b last:border-b-0"
+                      >
                         <td className="p-2">
                           <span className="font-medium">{med.nomeProduto}</span>
                           {med.principioAtivo && (
@@ -681,12 +717,8 @@ export function PublicPriceSearchDialog({
                         <td className="p-2 text-[11px] text-muted-foreground">
                           {med.razaoSocial || "—"}
                         </td>
-                        <td className="p-2 font-mono text-[11px]">
-                          {med.numeroRegistro || "—"}
-                        </td>
-                        <td className="p-2 text-[11px]">
-                          {med.dataVencimentoRegistro || "—"}
-                        </td>
+                        <td className="p-2 font-mono text-[11px]">{med.numeroRegistro || "—"}</td>
+                        <td className="p-2 text-[11px]">{med.dataVencimentoRegistro || "—"}</td>
                       </tr>
                     ))}
                   </tbody>

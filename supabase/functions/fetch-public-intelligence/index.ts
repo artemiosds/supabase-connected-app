@@ -6,10 +6,11 @@ const DATE_BR = /^\d{2}\/\d{2}\/\d{4}$/;
 const CPF_DIGITS = /^\d{11}$/;
 
 const TCU_ACORDAOS_URL = "https://dados-abertos.apps.tcu.gov.br/api/acordao/recupera-acordaos";
-const TCU_DEBITO_URL = "https://divida.apps.tcu.gov.br/api/publico/calculadora/calcular-saldos-debito";
+const TCU_DEBITO_URL =
+  "https://divida.apps.tcu.gov.br/api/publico/calculadora/calcular-saldos-debito";
 const TCU_CADIRREG_URL = "https://dados-abertos.apps.tcu.gov.br/api/recuperapessoacadirreg";
 const TCU_INABILITADOS_URL = "https://contas.tcu.gov.br/ords/condenacao/consulta/inabilitados";
-const QUERIDO_DIARIO_URL = "https://api.queridodiario.ok.org.br/gazettes";
+const QUERIDO_DIARIO_URL = "https://queridodiario.ok.org.br/api/gazettes";
 const DOU_SEARCH_URL = "https://www.in.gov.br/consulta/-/buscar/dou";
 const DOU_ARTICLE_URL = "https://www.in.gov.br/en/web/dou/-";
 const DOU_SCRIPT_RE =
@@ -45,7 +46,10 @@ function toBrDate(raw: string): string | null {
 }
 
 function stripTags(html: string): string {
-  return html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  return html
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 Deno.serve(async (request: Request) => {
@@ -139,12 +143,24 @@ Deno.serve(async (request: Request) => {
         headers: { Accept: "application/json", "User-Agent": "PrimusGestao/1.0" },
         signal: AbortSignal.timeout(15_000),
       });
+      if (res.status === 429) {
+        return response(
+          {
+            error:
+              "O portal de Acórdãos do TCU limitou temporariamente as requisições (429). Aguarde alguns segundos e tente novamente.",
+          },
+          429,
+          origin,
+        );
+      }
       if (!res.ok) {
         return response({ error: `Portal TCU respondeu HTTP ${res.status}.` }, 502, origin);
       }
       const raw = (await res.json().catch(() => null)) as unknown[] | null;
       let list = Array.isArray(raw)
-        ? raw.filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object"))
+        ? raw.filter((item): item is Record<string, unknown> =>
+            Boolean(item && typeof item === "object"),
+          )
         : [];
 
       if (colegiado) {
@@ -211,7 +227,15 @@ Deno.serve(async (request: Request) => {
               headers: { Accept: "application/json", "User-Agent": "PrimusGestao/1.0" },
               signal: AbortSignal.timeout(12_000),
             });
-            if (!r.ok) return { total: 0, items: [] };
+            if (!r.ok) {
+              return {
+                total: 0,
+                items: [],
+                unavailable: true,
+                portalUrl: `https://queridodiario.ok.org.br/pesquisa?q=${encodeURIComponent(query)}`,
+                note: `API do Querido Diário respondeu HTTP ${r.status}.`,
+              };
+            }
             const data = (await r.json().catch(() => null)) as Record<string, unknown> | null;
             const gazettes = Array.isArray(data?.["gazettes"]) ? data["gazettes"] : [];
             return {
@@ -225,14 +249,24 @@ Deno.serve(async (request: Request) => {
                   data: textVal(g["date"]),
                   edicao: textVal(g["edition_number"]),
                   extra: Boolean(g["is_extra_edition"]),
-                  trecho: Array.isArray(g["excerpts"]) && typeof g["excerpts"][0] === "string"
-                    ? stripTags(g["excerpts"][0]).slice(0, 380)
-                    : "",
+                  trecho:
+                    Array.isArray(g["excerpts"]) && typeof g["excerpts"][0] === "string"
+                      ? stripTags(g["excerpts"][0]).slice(0, 380)
+                      : "",
                   url: textVal(g["txt_url"]) || textVal(g["url"]) || null,
                 })),
+              unavailable: false,
+              portalUrl: `https://queridodiario.ok.org.br/pesquisa?q=${encodeURIComponent(query)}`,
+              note: null,
             };
-          })().catch(() => ({ total: 0, items: [] }))
-        : Promise.resolve({ total: 0, items: [] });
+          })().catch(() => ({
+            total: 0,
+            items: [],
+            unavailable: true,
+            portalUrl: `https://queridodiario.ok.org.br/pesquisa?q=${encodeURIComponent(query)}`,
+            note: "A API do Querido Diário não respondeu dentro do tempo limite.",
+          }))
+        : Promise.resolve({ total: 0, items: [], unavailable: false, portalUrl: null, note: null });
 
     const douPromise =
       escopo === "federal" || escopo === "ambos"
@@ -259,10 +293,35 @@ Deno.serve(async (request: Request) => {
               },
               signal: AbortSignal.timeout(12_000),
             });
-            if (!r.ok) return { total: 0, items: [] };
+            if (!r.ok) {
+              return {
+                total: 0,
+                items: [],
+                blocked: true,
+                portalUrl: douUrl.href,
+                note: `Portal DOU (in.gov.br) respondeu HTTP ${r.status}. Consulte diretamente no link oficial.`,
+              };
+            }
             const html = await r.text();
+            if (html.includes("Request Rejected")) {
+              return {
+                total: 0,
+                items: [],
+                blocked: true,
+                portalUrl: douUrl.href,
+                note: "O firewall da Imprensa Nacional (in.gov.br) bloqueia consultas automáticas em servidor. Utilize o link oficial para pesquisar no DOU pelo navegador.",
+              };
+            }
             const match = DOU_SCRIPT_RE.exec(html);
-            if (!match?.[1]) return { total: 0, items: [] };
+            if (!match?.[1]) {
+              return {
+                total: 0,
+                items: [],
+                blocked: true,
+                portalUrl: douUrl.href,
+                note: "Não foi possível extrair os resultados do portal DOU. Utilize o link oficial para pesquisar diretamente.",
+              };
+            }
             const parsed = JSON.parse(match[1]) as Record<string, unknown>;
             const arr = Array.isArray(parsed["jsonArray"]) ? parsed["jsonArray"] : [];
             return {
@@ -276,11 +335,22 @@ Deno.serve(async (request: Request) => {
                   orgao: textVal(p["pubName"]),
                   tipo: textVal(p["artType"]),
                   data: textVal(p["pubDate"]),
-                  url: textVal(p["urlTitle"]) ? `${DOU_ARTICLE_URL}/${textVal(p["urlTitle"])}` : null,
+                  url: textVal(p["urlTitle"])
+                    ? `${DOU_ARTICLE_URL}/${textVal(p["urlTitle"])}`
+                    : null,
                 })),
+              blocked: false,
+              portalUrl: douUrl.href,
+              note: null,
             };
-          })().catch(() => ({ total: 0, items: [] }))
-        : Promise.resolve({ total: 0, items: [] });
+          })().catch(() => ({
+            total: 0,
+            items: [],
+            blocked: true,
+            portalUrl: `${DOU_SEARCH_URL}?q=${encodeURIComponent(query)}`,
+            note: "A consulta automática ao DOU (in.gov.br) não respondeu a tempo. Utilize o link oficial abaixo.",
+          }))
+        : Promise.resolve({ total: 0, items: [], blocked: false, portalUrl: null, note: null });
 
     const [municipais, dou] = await Promise.all([qdPromise, douPromise]);
     return response({ mode, query, municipais, dou }, 200, origin);
@@ -322,11 +392,7 @@ Deno.serve(async (request: Request) => {
         signal: AbortSignal.timeout(12_000),
       });
       if (!res.ok) {
-        return response(
-          { error: `Calculadora do TCU respondeu HTTP ${res.status}.` },
-          502,
-          origin,
-        );
+        return response({ error: `Calculadora do TCU respondeu HTTP ${res.status}.` }, 502, origin);
       }
       const data = (await res.json().catch(() => null)) as Record<string, unknown> | null;
       if (!data) {
@@ -373,13 +439,40 @@ Deno.serve(async (request: Request) => {
         }).catch(() => null),
       ]);
 
-      const cadRaw = cadRes?.ok ? ((await cadRes.json().catch(() => [])) as unknown) : [];
-      const cadItems = Array.isArray(cadRaw) ? cadRaw : [];
+      let cadItems: unknown[] = [];
+      let cadirregAvailable = false;
+      if (cadRes) {
+        const ct = (cadRes.headers.get("content-type") ?? "").toLowerCase();
+        if (cadRes.ok && ct.includes("application/json")) {
+          const cadRaw = (await cadRes.json().catch(() => null)) as unknown;
+          if (Array.isArray(cadRaw)) {
+            cadItems = cadRaw;
+            cadirregAvailable = true;
+          }
+        } else if (cadRes.status === 404 && ct.includes("application/json")) {
+          // Spring Boot /recuperapessoacadirreg/{cpf} returns 404 JSON when CPF is absent from CADIRREG
+          cadItems = [];
+          cadirregAvailable = true;
+        }
+      }
 
-      const inabRaw = inabRes?.ok
-        ? ((await inabRes.json().catch(() => ({}))) as Record<string, unknown>)
-        : {};
-      const inabItems = Array.isArray(inabRaw["items"]) ? inabRaw["items"] : [];
+      let inabItems: unknown[] = [];
+      let inabilitadosAvailable = false;
+      if (inabRes) {
+        const ct = (inabRes.headers.get("content-type") ?? "").toLowerCase();
+        if (inabRes.ok && ct.includes("application/json")) {
+          const inabRaw = (await inabRes.json().catch(() => null)) as Record<
+            string,
+            unknown
+          > | null;
+          if (inabRaw && Array.isArray(inabRaw["items"])) {
+            inabItems = inabRaw["items"];
+            inabilitadosAvailable = true;
+          }
+        }
+      }
+
+      const regular = cadirregAvailable ? cadItems.length === 0 && inabItems.length === 0 : null;
 
       return response(
         {
@@ -387,9 +480,13 @@ Deno.serve(async (request: Request) => {
           cpfMascarado: `***.${cpf.slice(3, 6)}.${cpf.slice(6, 9)}-**`,
           cadirregCount: cadItems.length,
           inabilitadosCount: inabItems.length,
-          regular: cadItems.length === 0 && inabItems.length === 0,
+          cadirregAvailable,
+          inabilitadosAvailable,
+          regular,
           cadirreg: cadItems,
           inabilitados: inabItems,
+          cadirregPortalUrl: "https://contasirregulares.tcu.gov.br/ordsext/f?p=105:2",
+          inabilitadosPortalUrl: "https://contas.tcu.gov.br/ords/f?p=704144:3:0",
         },
         200,
         origin,
@@ -405,8 +502,7 @@ Deno.serve(async (request: Request) => {
 
   return response(
     {
-      error:
-        "Modo inválido. Use tcu_acordaos, diarios_oficiais, tcu_debito ou tcu_cadirreg.",
+      error: "Modo inválido. Use tcu_acordaos, diarios_oficiais, tcu_debito ou tcu_cadirreg.",
     },
     400,
     origin,

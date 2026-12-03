@@ -45,9 +45,13 @@ export interface ConsultaCadirregResult {
   cpfMascarado: string;
   cadirregCount: number;
   inabilitadosCount: number;
-  regular: boolean;
+  cadirregAvailable?: boolean;
+  inabilitadosAvailable?: boolean;
+  regular: boolean | null;
   cadirreg: Array<Record<string, unknown>>;
   inabilitados: Array<Record<string, unknown>>;
+  cadirregPortalUrl?: string;
+  inabilitadosPortalUrl?: string;
 }
 
 async function invokeIntelligence<T>(body: Record<string, unknown>): Promise<T> {
@@ -98,8 +102,20 @@ export async function consultarDiariosOficiais(params: {
   dataFim?: string | undefined;
 }): Promise<{
   query: string;
-  municipais: { total: number; items: DiarioMunicipalItem[] };
-  dou: { total: number; items: DiarioDouItem[] };
+  municipais: {
+    total: number;
+    items: DiarioMunicipalItem[];
+    unavailable?: boolean;
+    portalUrl?: string | null;
+    note?: string | null;
+  };
+  dou: {
+    total: number;
+    items: DiarioDouItem[];
+    blocked?: boolean;
+    portalUrl?: string | null;
+    note?: string | null;
+  };
 }> {
   return invokeIntelligence({
     tenant_id: params.tenantId,

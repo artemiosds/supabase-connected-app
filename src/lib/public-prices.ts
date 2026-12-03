@@ -199,12 +199,18 @@ export async function consultarMedicamentoAnvisa(params: {
   queriedAt: string;
   anvisaRecords: AnvisaMedicamentoRecord[];
   totalRegistros: number;
+  blocked?: boolean;
+  portalUrl?: string | null;
+  notice?: string | null;
 }> {
   const cleanQuery = params.query.trim();
   const { data, error } = await supabase.functions.invoke<{
     queriedAt: string;
     anvisaRecords?: AnvisaMedicamentoRecord[];
     totalRegistros?: number;
+    blocked?: boolean;
+    portalUrl?: string | null;
+    notice?: string | null;
     error?: string;
   }>("fetch-public-prices", {
     body: {
@@ -237,5 +243,8 @@ export async function consultarMedicamentoAnvisa(params: {
     queriedAt: data.queriedAt,
     anvisaRecords: data.anvisaRecords ?? [],
     totalRegistros: data.totalRegistros ?? 0,
+    ...(data.blocked ? { blocked: true } : {}),
+    ...(data.portalUrl !== undefined ? { portalUrl: data.portalUrl } : {}),
+    ...(data.notice !== undefined ? { notice: data.notice } : {}),
   };
 }
