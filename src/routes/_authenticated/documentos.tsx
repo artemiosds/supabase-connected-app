@@ -32,6 +32,8 @@ import { toast } from "sonner";
 import { ReportExportActions } from "@/components/reports/report-export-actions";
 import { DocumentExpiryCockpit } from "@/components/documents/document-expiry-cockpit";
 import { SupplierComplianceSheet } from "@/components/documents/supplier-compliance-sheet";
+import { UnifiedDossiersTab } from "@/components/documents/unified-dossiers-tab";
+import type { OfficialDossierItem } from "@/lib/unified-dossier-helper";
 import type { CsvColumn } from "@/lib/csv-export";
 import { ETAPAS } from "@/lib/contratacao";
 import { gerarRoteiroEstruturadoAgu } from "@/lib/agu-etp-tr-helper";
@@ -324,6 +326,113 @@ function Documentos() {
     () => new Map(fluxosGerados.map((f) => [f.document_id, f])),
     [fluxosGerados],
   );
+  const itensDossies = useMemo<OfficialDossierItem[]>(() => {
+    const hoje = new Date().toISOString().slice(0, 10);
+    const items: OfficialDossierItem[] = [];
+
+    for (const p of processos) {
+      const resp = p.responsible_name?.trim() || p.requesting_unit?.trim() || "";
+      items.push({
+        id: `proc-${p.id}`,
+        type: "processo",
+        title: p.title || p.number,
+        referenceNumber: p.number,
+        category: "Processos",
+        date: (p.due_date || hoje).slice(0, 10),
+        ...(resp ? { responsibleName: resp } : {}),
+        badgeLabel: p.status || p.stage || "Processo",
+        badgeVariant: "default",
+        summary:
+          p.description?.trim() || `Modalidade: ${p.modality || "Lei 14.133"} · Etapa: ${p.stage}`,
+      });
+    }
+
+    for (const c of contratos) {
+      const resp = c.manager_name?.trim() || c.inspector_name?.trim() || "";
+      items.push({
+        id: `cont-${c.id}`,
+        type: "contrato",
+        title: c.object || c.number,
+        referenceNumber: c.number,
+        category: "Contratos",
+        date: (c.start_date || c.end_date || hoje).slice(0, 10),
+        ...(resp ? { responsibleName: resp } : {}),
+        badgeLabel: c.status || c.instrument_type || "Contrato",
+        badgeVariant: c.status === "vigente" ? "secondary" : "outline",
+        summary: `Vigência: ${c.start_date} a ${c.end_date} · ${c.instrument_type || "Contrato"}`,
+      });
+    }
+
+    const docsPorFornecedor = new Map<string, DocumentoFornecedor[]>();
+    for (const d of documentos) {
+      if (!d.supplier_id) continue;
+      const listaDocs = docsPorFornecedor.get(d.supplier_id) ?? [];
+      listaDocs.push(d);
+      docsPorFornecedor.set(d.supplier_id, listaDocs);
+    }
+
+    for (const f of fornecedores) {
+      const docsForn = docsPorFornecedor.get(f.id) ?? [];
+      if (docsForn.length === 0) continue;
+      const latestDoc = docsForn.reduce(
+        (maxDate, doc) =>
+          doc.updated_at.slice(0, 10) > maxDate ? doc.updated_at.slice(0, 10) : maxDate,
+        docsForn[0]!.updated_at.slice(0, 10),
+      );
+      const temVencido = docsForn.some((doc) => doc.expires_at && doc.expires_at < hoje);
+      items.push({
+        id: `hab-${f.id}`,
+        type: "habilitacao_fiscal",
+        title: `Habilitação Art. 68 — ${f.legal_name}`,
+        referenceNumber: f.cnpj,
+        category: "Fornecedores",
+        date: latestDoc || hoje,
+        badgeLabel: temVencido ? "Atenção / Vencido" : "Regular",
+        badgeVariant: temVencido ? "destructive" : "default",
+        summary: `${f.trade_name ? `${f.trade_name} · ` : ""}${docsForn.length} certidão(ões)/documento(s) no repositório da Secretaria.`,
+      });
+    }
+
+    const mun = municipioSecretaria.trim() || "Oriximiná";
+    const uf = ufSecretaria.trim().toUpperCase() || "PA";
+    const ibge = codigoIbgeSecretaria.replace(/\D/g, "") || "1505304";
+    items.push({
+      id: "saude-fms-referencia",
+      type: "parecer_saude",
+      title: `Parecer Técnico de Saúde / FMS (${mun}/${uf})`,
+      referenceNumber: `SIOPS-${ibge}`,
+      category: "Saúde & FMS",
+      date: hoje,
+      ...(selecionado?.nome ? { responsibleName: selecionado.nome } : {}),
+      badgeLabel: "EC 29 / FNS",
+      badgeVariant: "secondary",
+      summary: "Demonstrativo constitucional ASPS (mínimo 15%) e blocos de repasse FNS.",
+    });
+
+    items.push({
+      id: "relatorio-executivo-geral",
+      type: "relatorio_executivo",
+      title: `Relatório Executivo Consolidado — ${selecionado?.nome ?? "Secretaria"}`,
+      referenceNumber: `EXEC-${new Date().getFullYear()}`,
+      category: "Executivo",
+      date: hoje,
+      ...(selecionado?.nome ? { responsibleName: selecionado.nome } : {}),
+      badgeLabel: "Timbrado",
+      badgeVariant: "outline",
+      summary: `Consolidado gerencial com ${processos.length} processo(s), ${contratos.length} contrato(s) e ${fornecedores.length} fornecedor(es).`,
+    });
+
+    return items;
+  }, [
+    processos,
+    contratos,
+    fornecedores,
+    documentos,
+    municipioSecretaria,
+    ufSecretaria,
+    codigoIbgeSecretaria,
+    selecionado?.nome,
+  ]);
   const [loading, setLoading] = useState(true);
   const [tenantCarregadoId, setTenantCarregadoId] = useState<string | null>(null);
   const requisicaoRef = useRef(0);
@@ -2707,6 +2816,7 @@ function Documentos() {
                 </TabsTrigger>
               )}
               <TabsTrigger value="gerados">Gerados ({gerados.length})</TabsTrigger>
+              <TabsTrigger value="dossies">Dossiês &amp; Peças ({itensDossies.length})</TabsTrigger>
               {moduloModelosAtivo && capacidades.can_manage_templates && (
                 <TabsTrigger value="biblioteca">Biblioteca-base ({catalogo.length})</TabsTrigger>
               )}
@@ -3530,6 +3640,15 @@ function Documentos() {
                   </table>
                 </div>
               </div>
+            </TabsContent>
+            <TabsContent value="dossies" className="mt-4 space-y-4">
+              <UnifiedDossiersTab
+                itens={itensDossies}
+                loading={loading}
+                onVisualizarItem={(item) => {
+                  toast.info(`Selecionado: ${item.title}`);
+                }}
+              />
             </TabsContent>
           </Tabs>
         </>
