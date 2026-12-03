@@ -32,4 +32,3 @@ describe("certificate-pdf-reader: extração de situação, validade e CNPJ", ()
     expect(res.cnpjConfere).toBe(false);
   });
 });
-
