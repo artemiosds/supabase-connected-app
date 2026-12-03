@@ -4,12 +4,16 @@ import {
   Calculator,
   ExternalLink,
   Gavel,
+  Landmark,
   Loader2,
   Newspaper,
   Search,
+  Sparkles,
   UserCheck,
 } from "lucide-react";
 import { toast } from "sonner";
+import { PublicFiscalTransfersTab } from "@/components/shared/public-fiscal-transfers-tab";
+import { PublicUtilitiesTab } from "@/components/shared/public-utilities-tab";
 import { useTenant } from "@/hooks/use-tenant";
 import { formatarMoeda } from "@/lib/contratacao";
 import {
@@ -45,16 +49,18 @@ import {
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
+type IntelligenceTab = "acordaos" | "diarios" | "calculadora" | "siconfi" | "utilidades";
+
 interface Props {
   triggerLabel?: string;
   initialQuery?: string;
-  defaultTab?: "acordaos" | "diarios" | "calculadora";
+  defaultTab?: IntelligenceTab;
   variant?: "outline" | "secondary" | "default" | "ghost";
   size?: "sm" | "default";
 }
 
 export function PublicIntelligenceDialog({
-  triggerLabel = "Jurisprudência TCU & Diários",
+  triggerLabel = "Inteligência Pública & Dados Oficiais",
   initialQuery = "",
   defaultTab = "acordaos",
   variant = "outline",
@@ -62,7 +68,7 @@ export function PublicIntelligenceDialog({
 }: Props) {
   const { selecionado } = useTenant();
   const [open, setOpen] = useState(false);
-  const [tab, setTab] = useState<"acordaos" | "diarios" | "calculadora">(defaultTab);
+  const [tab, setTab] = useState<IntelligenceTab>(defaultTab);
 
   // Acórdãos TCU
   const [tcuQuery, setTcuQuery] = useState(initialQuery);
@@ -212,13 +218,13 @@ export function PublicIntelligenceDialog({
               Central de Inteligência Pública (TCU &amp; Diários Oficiais)
             </DialogTitle>
             <DialogDescription>
-              Consulte gratuitamente jurisprudência do TCU, publicações no DOU/Diários Municipais e
-              a Calculadora Oficial SELIC do TCU.
+              Consulte gratuitamente TCU, Diários Oficiais, Tesouro Nacional (SICONFI),
+              Transferegov, PTAX do Banco Central, IBGE CNAE, Bancos e Feriados.
             </DialogDescription>
           </DialogHeader>
 
           <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)} className="space-y-3">
-            <TabsList className="grid w-full grid-cols-3">
+            <TabsList className="grid h-auto w-full grid-cols-2 gap-1 sm:grid-cols-5">
               <TabsTrigger value="acordaos" className="gap-1.5 text-xs">
                 <Gavel className="h-3.5 w-3.5" aria-hidden />
                 Acórdãos TCU
@@ -230,6 +236,14 @@ export function PublicIntelligenceDialog({
               <TabsTrigger value="calculadora" className="gap-1.5 text-xs">
                 <Calculator className="h-3.5 w-3.5" aria-hidden />
                 SELIC &amp; CADIRREG
+              </TabsTrigger>
+              <TabsTrigger value="siconfi" className="gap-1.5 text-xs">
+                <Landmark className="h-3.5 w-3.5" aria-hidden />
+                SICONFI &amp; Transferegov
+              </TabsTrigger>
+              <TabsTrigger value="utilidades" className="gap-1.5 text-xs">
+                <Sparkles className="h-3.5 w-3.5" aria-hidden />
+                PTAX, CNAE &amp; Bancos
               </TabsTrigger>
             </TabsList>
 
@@ -671,6 +685,16 @@ export function PublicIntelligenceDialog({
                   </Alert>
                 )}
               </div>
+            </TabsContent>
+
+            {/* Aba 4: Tesouro Nacional SICONFI & Transferegov */}
+            <TabsContent value="siconfi">
+              <PublicFiscalTransfersTab tenantId={selecionado?.id ?? ""} />
+            </TabsContent>
+
+            {/* Aba 5: PTAX BCB, CNAE IBGE, Feriados & Bancos */}
+            <TabsContent value="utilidades">
+              <PublicUtilitiesTab tenantId={selecionado?.id ?? ""} />
             </TabsContent>
           </Tabs>
 

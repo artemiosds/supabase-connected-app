@@ -39,11 +39,13 @@ import { db } from "@/lib/db";
 import { normalizeHealthUnit } from "@/lib/procurement-items-parser";
 import {
   calcularEstatisticasPrecosPublicos,
+  consultarAtasRegistroPreco,
   consultarMedicamentoAnvisa,
   consultarNcmOficial,
   consultarPrecosPublicos,
   montarPayloadCotacaoPublica,
   type AnvisaMedicamentoRecord,
+  type ArpRecord,
   type NcmRecord,
   type PublicPriceSearchMode,
   type PublicPriceSearchResult,
@@ -130,6 +132,9 @@ export function PublicPriceSearchDialog({
   const [ncmQuery, setNcmQuery] = useState("");
   const [ncmLoading, setNcmLoading] = useState(false);
   const [ncmRecords, setNcmRecords] = useState<NcmRecord[] | null>(null);
+  const [arpQuery, setArpQuery] = useState("");
+  const [arpLoading, setArpLoading] = useState(false);
+  const [arpRecords, setArpRecords] = useState<ArpRecord[] | null>(null);
 
   useEffect(() => {
     if (!targetItemId && activeItems[0]) {
@@ -253,6 +258,37 @@ export function PublicPriceSearchDialog({
       toast.error(err instanceof Error ? err.message : "Falha ao consultar NCM oficial.");
     } finally {
       setNcmLoading(false);
+    }
+  }
+
+  async function handleSearchArp() {
+    if (!inScope()) {
+      toast.error("A sessão ou a Secretaria mudou. Reabra o processo.");
+      return;
+    }
+    const q = arpQuery.trim();
+    if (q.length < 2) {
+      toast.error("Informe palavra-chave do objeto para buscar Atas de Registro de Preços.");
+      return;
+    }
+    setArpLoading(true);
+    try {
+      const data = await consultarAtasRegistroPreco({
+        tenantId,
+        query: q,
+        months: Number(months) as 6 | 12 | 24,
+      });
+      if (!inScope()) return;
+      setArpRecords(data.arpRecords);
+      if (data.arpRecords.length === 0) {
+        toast.info("Nenhuma Ata de Registro de Preços encontrada para essa palavra-chave.");
+      }
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Falha ao consultar Atas de Registro de Preços.",
+      );
+    } finally {
+      setArpLoading(false);
     }
   }
 
@@ -810,6 +846,95 @@ export function PublicPriceSearchDialog({
                         <td className="p-2 text-[11px] text-muted-foreground">
                           {[item.tipoAto, item.numeroAto, item.anoAto].filter(Boolean).join(" ") ||
                             "—"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          <div className="rounded-lg border bg-muted/15 p-3">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+              <div className="flex-1 space-y-1">
+                <Label htmlFor="arp-busca" className="flex items-center gap-1.5 text-xs">
+                  <Database className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                  Pesquisar Atas de Registro de Preços Vigentes — Compras.gov.br (Carona / Adesão)
+                </Label>
+                <Input
+                  id="arp-busca"
+                  placeholder="Ex: dipirona, notebook, mobiliário escolar..."
+                  value={arpQuery}
+                  onChange={(e) => setArpQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      void handleSearchArp();
+                    }
+                  }}
+                />
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={arpLoading}
+                onClick={() => void handleSearchArp()}
+              >
+                {arpLoading ? (
+                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Search className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                Consultar Atas ARP
+              </Button>
+            </div>
+            {arpRecords && arpRecords.length > 0 && (
+              <div className="mt-3 max-h-48 overflow-auto rounded-md border bg-background">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b bg-muted/40 text-[11px] uppercase text-muted-foreground">
+                    <tr>
+                      <th className="p-2">Ata / Órgão</th>
+                      <th className="p-2">Objeto</th>
+                      <th className="p-2">Vigência</th>
+                      <th className="p-2">Valor Total</th>
+                      <th className="p-2">PNCP</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {arpRecords.map((ata) => (
+                      <tr key={ata.id} className="border-b last:border-b-0">
+                        <td className="p-2">
+                          <span className="font-mono font-semibold">{ata.numeroAta}</span>
+                          <span className="block text-[10px] text-muted-foreground">
+                            {ata.nomeOrgao}
+                          </span>
+                        </td>
+                        <td className="p-2 max-w-xs truncate" title={ata.objeto}>
+                          {ata.objeto || "—"}
+                        </td>
+                        <td className="p-2 whitespace-nowrap text-[11px]">
+                          {ata.dataVigenciaFinal
+                            ? `até ${formatarData(ata.dataVigenciaFinal)}`
+                            : "—"}
+                        </td>
+                        <td className="p-2 whitespace-nowrap font-medium">
+                          {ata.valorTotal !== null ? formatarMoeda(ata.valorTotal) : "—"}
+                        </td>
+                        <td className="p-2">
+                          {ata.linkAtaPNCP ? (
+                            <a
+                              href={ata.linkAtaPNCP}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 text-primary underline"
+                            >
+                              Ata <ExternalLink className="h-3 w-3" />
+                            </a>
+                          ) : (
+                            "—"
+                          )}
                         </td>
                       </tr>
                     ))}

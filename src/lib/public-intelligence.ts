@@ -54,6 +54,66 @@ export interface ConsultaCadirregResult {
   inabilitadosPortalUrl?: string;
 }
 
+export interface SiconfiFiscalResult {
+  codIbge: string;
+  exercicio: number;
+  instituicao: string;
+  uf: string | null;
+  populacao: number | null;
+  rreoTotalItens: number;
+  rgfTotalItens: number;
+  rreoResumo: {
+    previsaoAtualizadaReceita: number | null;
+    receitaRealizadaBimestre: number | null;
+    despesaDotacaoAtualizada: number | null;
+    despesaEmpenhada: number | null;
+    despesaLiquidada: number | null;
+    despesaPaga: number | null;
+  };
+  rgfResumo: {
+    despesaLiquidaPessoal: number | null;
+    receitaCorrenteLiquida: number | null;
+    percentualPessoalRcl: number | null;
+  };
+  rreoAmostra: Array<{ conta: string; coluna: string; valor: number | null }>;
+  rgfAmostra: Array<{ conta: string; coluna: string; valor: number | null }>;
+}
+
+export interface TransferegovPlanoItem {
+  id: number;
+  codigo: string;
+  ano: number;
+  situacao: string;
+  cnpjBeneficiario: string;
+  beneficiario: string;
+  uf: string;
+  banco: string;
+  parlamentar: string | null;
+  emenda: string | null;
+  areas: string | null;
+  impedimento: string | null;
+  valorCusteio: number;
+  valorInvestimento: number;
+  valorTotal: number;
+}
+
+export interface BcbPtaxCotacao {
+  compra: number | null;
+  venda: number | null;
+  dataHora: string;
+}
+
+export interface IbgeCnaeDetalhe {
+  id: string;
+  descricao: string;
+  classe: string | null;
+  grupo: string | null;
+  divisao: string | null;
+  secao: string | null;
+  atividades: string[];
+  observacoes: string[];
+}
+
 async function invokeIntelligence<T>(body: Record<string, unknown>): Promise<T> {
   const { data, error } = await supabase.functions.invoke<T & { error?: string }>(
     "fetch-public-intelligence",
@@ -152,5 +212,57 @@ export async function consultarCadirregTcu(params: {
     tenant_id: params.tenantId,
     mode: "tcu_cadirreg",
     cpf: params.cpf.replace(/\D/g, ""),
+  });
+}
+
+export async function consultarSiconfiFiscal(params: {
+  tenantId: string;
+  codIbge?: string | undefined;
+  municipio?: string | undefined;
+  uf?: string | undefined;
+  exercicio?: number | undefined;
+}): Promise<SiconfiFiscalResult> {
+  return invokeIntelligence<SiconfiFiscalResult>({
+    tenant_id: params.tenantId,
+    mode: "siconfi_fiscal",
+    ...(params.codIbge ? { cod_ibge: params.codIbge.replace(/\D/g, "") } : {}),
+    ...(params.municipio ? { municipio: params.municipio } : {}),
+    ...(params.uf ? { uf: params.uf } : {}),
+    ...(params.exercicio ? { exercicio: params.exercicio } : {}),
+  });
+}
+
+export async function consultarTransferegovEspecial(params: {
+  tenantId: string;
+  cnpj?: string | undefined;
+  uf?: string | undefined;
+  ano?: string | undefined;
+}): Promise<{ sourceUrl: string; total: number; items: TransferegovPlanoItem[] }> {
+  return invokeIntelligence({
+    tenant_id: params.tenantId,
+    mode: "transferegov",
+    ...(params.cnpj ? { cnpj: params.cnpj.replace(/\D/g, "") } : {}),
+    ...(params.uf ? { uf: params.uf } : {}),
+    ...(params.ano ? { ano: params.ano } : {}),
+  });
+}
+
+export async function consultarBcbPtax(params: {
+  tenantId: string;
+}): Promise<{ cotacoes: BcbPtaxCotacao[] }> {
+  return invokeIntelligence({
+    tenant_id: params.tenantId,
+    mode: "bcb_ptax",
+  });
+}
+
+export async function consultarIbgeCnae(params: {
+  tenantId: string;
+  cnae: string;
+}): Promise<IbgeCnaeDetalhe> {
+  return invokeIntelligence({
+    tenant_id: params.tenantId,
+    mode: "ibge_cnae",
+    cnae: params.cnae.replace(/\D/g, ""),
   });
 }

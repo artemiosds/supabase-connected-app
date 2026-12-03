@@ -8,9 +8,10 @@ const COMPRAS_GOV_BASE = "https://dadosabertos.compras.gov.br";
 const BPS_MS_URL = "https://apidadosabertos.saude.gov.br/economia-da-saude/bps";
 const ANVISA_BULARIO_URL = "https://consultas.anvisa.gov.br/api/consulta/bulario";
 const BRASILAPI_NCM_URL = "https://brasilapi.com.br/api/ncm/v1";
+const COMPRAS_ARP_URL = `${COMPRAS_GOV_BASE}/modulo-arp/1_consultarARP`;
 const BPS_MUNICIPIO_KEY = `nome_do_munica\u00adpio_da_instituicao`;
 
-type SearchMode = "catmat" | "pdm" | "catser" | "bps" | "anvisa" | "ncm";
+type SearchMode = "catmat" | "pdm" | "catser" | "bps" | "anvisa" | "ncm" | "arp";
 
 function response(payload: Record<string, unknown>, status: number, origin: string) {
   return new Response(JSON.stringify(payload), {
@@ -149,17 +150,18 @@ Deno.serve(async (request: Request) => {
     modeRaw !== "catser" &&
     modeRaw !== "bps" &&
     modeRaw !== "anvisa" &&
-    modeRaw !== "ncm"
+    modeRaw !== "ncm" &&
+    modeRaw !== "arp"
   ) {
     return response(
-      { error: "Modo de busca inválido. Use catmat, pdm, catser, bps, anvisa ou ncm." },
+      { error: "Modo de busca inválido. Use catmat, pdm, catser, bps, anvisa, ncm ou arp." },
       400,
       origin,
     );
   }
   const mode: SearchMode = modeRaw;
 
-  if (mode === "bps" || mode === "anvisa" || mode === "ncm") {
+  if (mode === "bps" || mode === "anvisa" || mode === "ncm" || mode === "arp") {
     if (bpsSearchText.length < 2) {
       return response(
         {
@@ -168,7 +170,9 @@ Deno.serve(async (request: Request) => {
               ? "Informe o nome do medicamento ou princípio ativo (mínimo 2 caracteres)."
               : mode === "ncm"
                 ? "Informe o código ou descrição do NCM (mínimo 2 caracteres)."
-                : "Informe o código BR/CATMAT ou nome do medicamento para buscar no BPS.",
+                : mode === "arp"
+                  ? "Informe palavra-chave do objeto para pesquisar Atas de Registro de Preços (mínimo 2 caracteres)."
+                  : "Informe o código BR/CATMAT ou nome do medicamento para buscar no BPS.",
         },
         400,
         origin,
@@ -266,7 +270,92 @@ Deno.serve(async (request: Request) => {
       );
     } catch {
       return response(
-        { error: "A consulta de NCM não respondeu dentro do tempo limite." },
+        {
+          error: "A consulta de NCM não respondeu dentro do tempo limite.",
+        },
+        504,
+        origin,
+      );
+    }
+  }
+
+  if (mode === "arp") {
+    const arpInicio = isoDateDaysAgo(Math.min(months, 12) * 30);
+    const arpUrl = new URL(COMPRAS_ARP_URL);
+    arpUrl.searchParams.set("pagina", String(page));
+    arpUrl.searchParams.set("tamanhoPagina", String(pageSize));
+    arpUrl.searchParams.set("dataVigenciaInicialMin", arpInicio);
+    arpUrl.searchParams.set("dataVigenciaInicialMax", dataFim);
+    arpUrl.searchParams.set("palavraChave", bpsSearchText);
+    try {
+      const aResp = await fetch(arpUrl.href, {
+        headers: { Accept: "application/json", "User-Agent": "PrimusGestao/1.0" },
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (aResp.status === 204 || aResp.status === 404) {
+        return response(
+          {
+            queriedAt: new Date().toISOString(),
+            sourceUrl: arpUrl.href,
+            mode,
+            code: bpsSearchText,
+            arpRecords: [],
+            totalRegistros: 0,
+            totalPaginas: 0,
+            pagina: page,
+          },
+          200,
+          origin,
+        );
+      }
+      if (!aResp.ok) {
+        return response(
+          { error: `Portal ARP Compras.gov.br respondeu HTTP ${aResp.status}. Tente novamente.` },
+          502,
+          origin,
+        );
+      }
+      const rawArp = (await aResp.json().catch(() => null)) as Record<string, unknown> | null;
+      const rows = Array.isArray(rawArp?.resultado) ? rawArp.resultado : [];
+      const arpRecords = rows
+        .filter((e): e is Record<string, unknown> => Boolean(e && typeof e === "object"))
+        .filter((item) => item.ataExcluido !== true)
+        .map((item) => ({
+          id: `${normalizeText(item.idCompra)}-${normalizeText(item.numeroAtaRegistroPreco)}`,
+          numeroAta: normalizeText(item.numeroAtaRegistroPreco),
+          codigoUnidadeGerenciadora: normalizeText(item.codigoUnidadeGerenciadora),
+          nomeUnidadeGerenciadora: normalizeText(item.nomeUnidadeGerenciadora),
+          nomeOrgao: normalizeText(item.nomeOrgao) || normalizeText(item.nomeUnidadeGerenciadora),
+          modalidade: normalizeText(item.nomeModalidadeCompra) || "Pregão",
+          numeroCompra: normalizeText(item.numeroCompra),
+          anoCompra: normalizeText(item.anoCompra),
+          objeto: normalizeText(item.objeto),
+          valorTotal: toFiniteNumber(item.valorTotal),
+          quantidadeItens: toFiniteNumber(item.quantidadeItens),
+          dataVigenciaInicial: normalizeText(item.dataVigenciaInicial).slice(0, 10) || null,
+          dataVigenciaFinal: normalizeText(item.dataVigenciaFinal).slice(0, 10) || null,
+          linkAtaPNCP: normalizeText(item.linkAtaPNCP) || null,
+          linkCompraPNCP: normalizeText(item.linkCompraPNCP) || null,
+          numeroControlePncpAta: normalizeText(item.numeroControlePncpAta) || null,
+        }));
+
+      return response(
+        {
+          queriedAt: new Date().toISOString(),
+          sourceUrl: arpUrl.href,
+          mode,
+          code: bpsSearchText,
+          arpRecords,
+          totalRegistros: toFiniteNumber(rawArp?.totalRegistros) ?? arpRecords.length,
+          totalPaginas: toFiniteNumber(rawArp?.totalPaginas) ?? 1,
+          pagina: page,
+        },
+        200,
+        origin,
+      );
+    } catch {
+      return response(
+        { error: "O portal de Atas de Registro de Preços (Compras.gov.br) não respondeu a tempo." },
         504,
         origin,
       );

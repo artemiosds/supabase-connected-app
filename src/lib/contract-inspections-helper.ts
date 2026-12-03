@@ -3,22 +3,15 @@
 // Primus Gestão — Lei nº 14.133/2021, arts. 117 e 156
 // =============================================================================
 
+import { adicionarDiasUteis } from "@/lib/business-days";
+
 export type TipoRegistroFiscalizacao =
-  | "vistoria"
-  | "medicao"
-  | "atesto"
-  | "ocorrencia"
-  | "notificacao"
-  | "penalidade";
+  "vistoria" | "medicao" | "atesto" | "ocorrencia" | "notificacao" | "penalidade";
 
 export type SeveridadeFiscalizacao = "informativa" | "atencao" | "critica";
 
 export type StatusFiscalizacao =
-  | "registrada"
-  | "aguardando_defesa"
-  | "regularizada"
-  | "encerrada"
-  | "encaminhada_sancao";
+  "registrada" | "aguardando_defesa" | "regularizada" | "encerrada" | "encaminhada_sancao";
 
 export const ROTULOS_TIPO_FISCALIZACAO: Record<TipoRegistroFiscalizacao, string> = {
   vistoria: "Vistoria / Inspeção in loco",
@@ -81,26 +74,12 @@ export function sugerirProximoNumeroFiscalizacao(
   return `${prefixo}-${proximo}/${anoReferencia}`;
 }
 
-export function calcularPrazoDefesaUtil(dataBaseISO: string, diasUteis: number): string | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dataBaseISO.trim());
-  if (!match || !Number.isFinite(diasUteis) || diasUteis < 1) return null;
-  const data = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
-  if (!Number.isFinite(data.getTime())) return null;
-
-  let restantes = Math.floor(diasUteis);
-  while (restantes > 0) {
-    data.setUTCDate(data.getUTCDate() + 1);
-    const diaSemana = data.getUTCDay();
-    if (diaSemana !== 0 && diaSemana !== 6) {
-      restantes -= 1;
-    }
-  }
-
-  return [
-    String(data.getUTCFullYear()).padStart(4, "0"),
-    String(data.getUTCMonth() + 1).padStart(2, "0"),
-    String(data.getUTCDate()).padStart(2, "0"),
-  ].join("-");
+export function calcularPrazoDefesaUtil(
+  dataBaseISO: string,
+  diasUteis: number,
+  feriados?: ReadonlySet<string>,
+): string | null {
+  return adicionarDiasUteis(dataBaseISO, diasUteis, feriados);
 }
 
 export function validarRegistroFiscalizacao(

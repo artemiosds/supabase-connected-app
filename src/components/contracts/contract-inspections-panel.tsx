@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { carregarTodasAsPaginas, db } from "@/lib/db";
+import { carregarConjuntoFeriados } from "@/lib/business-days";
 import { dataHojeLocalISO, formatarData } from "@/lib/contratacao";
 import type { CsvColumn } from "@/lib/csv-export";
 import {
@@ -371,10 +372,16 @@ export function ContractInspectionsPanel(props: Props) {
     { header: "Contrato", value: (r) => contratosPorId.get(r.contract_id)?.number ?? "" },
     { header: "Fornecedor", value: (r) => contratosPorId.get(r.contract_id)?.supplier_name ?? "" },
     { header: "Tipo", value: (r) => ROTULOS_TIPO_FISCALIZACAO[r.record_type] ?? r.record_type },
-    { header: "Gravidade", value: (r) => ROTULOS_SEVERIDADE_FISCALIZACAO[r.severity] ?? r.severity },
+    {
+      header: "Gravidade",
+      value: (r) => ROTULOS_SEVERIDADE_FISCALIZACAO[r.severity] ?? r.severity,
+    },
     { header: "Status", value: (r) => ROTULOS_STATUS_FISCALIZACAO[r.status] ?? r.status },
     { header: "Data ocorrência", value: (r) => formatarData(r.occurred_at) },
-    { header: "Prazo defesa", value: (r) => (r.defense_deadline ? formatarData(r.defense_deadline) : "") },
+    {
+      header: "Prazo defesa",
+      value: (r) => (r.defense_deadline ? formatarData(r.defense_deadline) : ""),
+    },
     { header: "Fiscal", value: (r) => r.inspector_name },
     { header: "Assunto", value: (r) => r.title },
     { header: "Relato", value: (r) => r.description },
@@ -511,7 +518,9 @@ export function ContractInspectionsPanel(props: Props) {
                         <Badge variant="outline" className="font-mono text-xs">
                           {item.record_number}
                         </Badge>
-                        <Badge variant={item.record_type === "notificacao" ? "default" : "secondary"}>
+                        <Badge
+                          variant={item.record_type === "notificacao" ? "default" : "secondary"}
+                        >
                           {ROTULOS_TIPO_FISCALIZACAO[item.record_type]}
                         </Badge>
                         <Badge
@@ -546,17 +555,14 @@ export function ContractInspectionsPanel(props: Props) {
                         {item.defense_deadline && (
                           <>
                             {" "}
-                            · Prazo de defesa: <strong>{formatarData(item.defense_deadline)}</strong>
+                            · Prazo de defesa:{" "}
+                            <strong>{formatarData(item.defense_deadline)}</strong>
                           </>
                         )}
                       </CardDescription>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => imprimirNotificacao(item)}
-                      >
+                      <Button size="sm" variant="outline" onClick={() => imprimirNotificacao(item)}>
                         <Printer className="h-3.5 w-3.5" /> Imprimir / PDF
                       </Button>
                       <Button size="sm" variant="secondary" onClick={() => abrirDesfecho(item)}>
@@ -689,9 +695,7 @@ export function ContractInspectionsPanel(props: Props) {
                 />
               </div>
               <div className="grid gap-1.5">
-                <Label>
-                  Prazo defesa {recordType === "notificacao" ? "*" : "(opcional)"}
-                </Label>
+                <Label>Prazo defesa {recordType === "notificacao" ? "*" : "(opcional)"}</Label>
                 <Input
                   type="date"
                   required={recordType === "notificacao"}
@@ -704,7 +708,7 @@ export function ContractInspectionsPanel(props: Props) {
 
             {recordType === "notificacao" && (
               <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                <span>Atalhos de prazo legal (dias úteis):</span>
+                <span>Atalhos de prazo legal (dias úteis c/ feriados nacionais):</span>
                 {[5, 10, 15].map((dias) => (
                   <Button
                     key={dias}
@@ -712,7 +716,14 @@ export function ContractInspectionsPanel(props: Props) {
                     size="sm"
                     variant="outline"
                     className="h-7 px-2 text-xs"
-                    onClick={() => setDefenseDeadline(calcularPrazoDefesaUtil(occurredAt, dias) ?? "")}
+                    onClick={() => {
+                      const anoBase = Number(occurredAt.slice(0, 4)) || new Date().getFullYear();
+                      void carregarConjuntoFeriados(anoBase).then((feriados) => {
+                        setDefenseDeadline(
+                          calcularPrazoDefesaUtil(occurredAt, dias, feriados) ?? "",
+                        );
+                      });
+                    }}
                   >
                     +{dias} dias úteis
                   </Button>
@@ -780,9 +791,7 @@ export function ContractInspectionsPanel(props: Props) {
       <Dialog open={!!editandoDesfecho} onOpenChange={(o) => !o && setEditandoDesfecho(null)}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>
-              Desfecho da Fiscalização — {editandoDesfecho?.record_number}
-            </DialogTitle>
+            <DialogTitle>Desfecho da Fiscalização — {editandoDesfecho?.record_number}</DialogTitle>
           </DialogHeader>
           <form onSubmit={salvarDesfecho} className="grid gap-3.5">
             <div className="grid gap-1.5">

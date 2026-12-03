@@ -21,6 +21,7 @@ import {
   salvarChaveFiscalApiServidor,
   testarConexaoFiscalApiServidor,
 } from "@/lib/fiscalapi-client";
+import { SystemIntegrationsCatalog } from "@/components/settings/system-integrations-catalog";
 import { useTenant } from "@/hooks/use-tenant";
 import { db } from "@/lib/db";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -511,6 +512,12 @@ export function TenantIntegrationsSettings() {
                 </AlertDescription>
               </Alert>
             )}
+            <SystemIntegrationsCatalog
+              hasFiscalApiKey={settings.has_fiscalapi_key}
+              pncpEnabled={settings.pncp_enabled}
+              govbrEnabled={settings.govbr_enabled}
+              driveEnabled={settings.drive_enabled}
+            />
             <div className="space-y-3 rounded-xl border bg-muted/20 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
@@ -570,223 +577,224 @@ export function TenantIntegrationsSettings() {
                     1. E-mail Institucional & Motor de Alertas Automáticos
                   </CardTitle>
                   <CardDescription>
-                    Remetente, credenciais operacionais e régua oficial de notificações da Secretaria.
+                    Remetente, credenciais operacionais e régua oficial de notificações da
+                    Secretaria.
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="space-y-2">
-                    <Label htmlFor="integration-email-from-name">Nome do remetente</Label>
-                    <Input
-                      id="integration-email-from-name"
-                      maxLength={160}
-                      value={settings.email_from_name}
-                      onChange={(e) => update("email_from_name", e.target.value)}
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="integration-email-from">E-mail do remetente</Label>
-                    <Input
-                      id="integration-email-from"
-                      type="email"
-                      maxLength={254}
-                      value={settings.email_from_address}
-                      onChange={(e) => update("email_from_address", e.target.value)}
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="integration-email-reply">Responder para</Label>
-                    <Input
-                      id="integration-email-reply"
-                      type="email"
-                      maxLength={254}
-                      value={settings.email_reply_to}
-                      onChange={(e) => update("email_reply_to", e.target.value)}
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="integration-email-domain">Domínio institucional</Label>
-                    <Input
-                      id="integration-email-domain"
-                      maxLength={253}
-                      value={settings.email_domain}
-                      onChange={(e) => update("email_domain", e.target.value.toLowerCase())}
-                      placeholder="saude.municipio.gov.br"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="integration-email-provider">Provedor operacional</Label>
-                    <select
-                      id="integration-email-provider"
-                      className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
-                      value={settings.email_provider}
-                      onChange={(e) =>
-                        update(
-                          "email_provider",
-                          e.target.value as IntegrationSettings["email_provider"],
-                        )
-                      }
-                    >
-                      <option value="none">Ainda não configurado</option>
-                      <option value="resend">Resend (API)</option>
-                      <option value="smtp_gateway">SMTP institucional</option>
-                    </select>
-                  </div>
-                </div>
-                {settings.email_provider === "smtp_gateway" && (
-                  <div className="grid gap-4 rounded-lg border p-4 sm:grid-cols-2">
+                  <div className="grid gap-4 sm:grid-cols-2">
                     <div className="space-y-2">
-                      <Label htmlFor="smtp-host">Servidor SMTP</Label>
+                      <Label htmlFor="integration-email-from-name">Nome do remetente</Label>
                       <Input
-                        id="smtp-host"
-                        value={settings.email_smtp_host}
-                        onChange={(e) => update("email_smtp_host", e.target.value)}
-                        placeholder="smtp.seudominio.gov.br"
+                        id="integration-email-from-name"
+                        maxLength={160}
+                        value={settings.email_from_name}
+                        onChange={(e) => update("email_from_name", e.target.value)}
                       />
                     </div>
                     <div className="space-y-2">
-                      <Label htmlFor="smtp-port">Porta</Label>
+                      <Label htmlFor="integration-email-from">E-mail do remetente</Label>
                       <Input
-                        id="smtp-port"
-                        inputMode="numeric"
-                        value={settings.email_smtp_port}
-                        onChange={(e) => update("email_smtp_port", e.target.value)}
+                        id="integration-email-from"
+                        type="email"
+                        maxLength={254}
+                        value={settings.email_from_address}
+                        onChange={(e) => update("email_from_address", e.target.value)}
                       />
                     </div>
                     <div className="space-y-2">
-                      <Label htmlFor="smtp-security">Segurança</Label>
+                      <Label htmlFor="integration-email-reply">Responder para</Label>
+                      <Input
+                        id="integration-email-reply"
+                        type="email"
+                        maxLength={254}
+                        value={settings.email_reply_to}
+                        onChange={(e) => update("email_reply_to", e.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="integration-email-domain">Domínio institucional</Label>
+                      <Input
+                        id="integration-email-domain"
+                        maxLength={253}
+                        value={settings.email_domain}
+                        onChange={(e) => update("email_domain", e.target.value.toLowerCase())}
+                        placeholder="saude.municipio.gov.br"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="integration-email-provider">Provedor operacional</Label>
                       <select
-                        id="smtp-security"
+                        id="integration-email-provider"
                         className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
-                        value={settings.email_smtp_security}
+                        value={settings.email_provider}
                         onChange={(e) =>
-                          update("email_smtp_security", e.target.value as "tls" | "starttls")
+                          update(
+                            "email_provider",
+                            e.target.value as IntegrationSettings["email_provider"],
+                          )
                         }
                       >
-                        <option value="tls">TLS</option>
-                        <option value="starttls">STARTTLS</option>
+                        <option value="none">Ainda não configurado</option>
+                        <option value="resend">Resend (API)</option>
+                        <option value="smtp_gateway">SMTP institucional</option>
                       </select>
                     </div>
-                    {smtpPortError && (
-                      <p role="alert" className="text-sm text-destructive sm:col-span-2">
-                        {smtpPortError}
-                      </p>
-                    )}
-                    <div className="space-y-2">
-                      <Label htmlFor="smtp-user">Usuário SMTP</Label>
-                      <Input
-                        id="smtp-user"
-                        autoComplete="off"
-                        value={settings.email_smtp_username}
-                        onChange={(e) => update("email_smtp_username", e.target.value)}
-                      />
-                    </div>
-                    <div className="space-y-2 sm:col-span-2">
-                      <Label htmlFor="smtp-password">
-                        Senha SMTP{" "}
-                        {settings.has_smtp_secret
-                          ? "(já cadastrada; deixe em branco para manter)"
-                          : ""}
-                      </Label>
-                      <Input
-                        id="smtp-password"
-                        type="password"
-                        autoComplete="new-password"
-                        value={smtpPassword}
-                        onChange={(e) => setSmtpPassword(e.target.value)}
-                      />
-                    </div>
-                    <Alert>
-                      <AlertTitle>Conexão SMTP para alertas</AlertTitle>
-                      <AlertDescription>
-                        Use TLS na porta 465 ou STARTTLS na porta 2525, conforme o provedor. A TI
-                        deve autorizar o servidor de saída e confirmar a entrega em uma caixa
-                        monitorada.
-                      </AlertDescription>
-                    </Alert>
                   </div>
-                )}
-                {settings.email_provider === "resend" && (
-                  <div className="space-y-3">
-                    <div className="space-y-2">
-                      <Label htmlFor="email-api-secret">
-                        Chave API Resend{" "}
-                        {settings.has_email_api_secret
-                          ? "(já cadastrada; deixe em branco para manter)"
-                          : ""}
-                      </Label>
-                      <Input
-                        id="email-api-secret"
-                        type="password"
-                        autoComplete="new-password"
-                        value={emailApiSecret}
-                        onChange={(e) => setEmailApiSecret(e.target.value)}
-                      />
-                    </div>
-                    {settings.email_domain_verified_at ? (
-                      <p className="flex items-center gap-2 text-xs text-muted-foreground">
-                        <CheckCircle2 className="h-4 w-4" /> Domínio verificado em{" "}
-                        {new Date(settings.email_domain_verified_at).toLocaleString("pt-BR")}.
-                      </p>
-                    ) : (
-                      <p className="text-xs text-muted-foreground">
-                        Adicione e valide os registros DNS do domínio no painel do Resend antes de
-                        verificar aqui.
-                      </p>
-                    )}
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={
-                        verifyingDomain ||
-                        saving ||
-                        !settings.email_domain ||
-                        !settings.has_email_api_secret
-                      }
-                      onClick={() => void verifyEmailDomain()}
-                    >
-                      {verifyingDomain ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                      Verificar domínio no Resend
-                    </Button>
-                  </div>
-                )}
-                <Alert>
-                  <AlertTitle>SMTP do Supabase Auth</AlertTitle>
-                  <AlertDescription>
-                    Convites, confirmação de conta e recuperação de senha usam o SMTP global do
-                    Supabase Auth. Configure esse serviço no painel do projeto Supabase, em
-                    Authentication → SMTP Settings; esta tela não altera essa configuração global.
-                  </AlertDescription>
-                </Alert>
-
-                <div className="space-y-3 rounded-lg border bg-muted/20 p-4">
-                  <div className="flex items-center gap-2">
-                    <Clock className="h-4 w-4 text-primary" />
-                    <h4 className="text-sm font-semibold">
-                      Regras de Disparo Automático de Alertas da Saúde
-                    </h4>
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    Os avisos de vencimento de contratos e certidões são encaminhados aos fiscais e
-                    gestores responsáveis com registros gravados em auditoria protegida.
-                  </p>
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    {REGRAS_ALERTAS_VENCIMENTO.map((regra) => (
-                      <div
-                        key={regra.dias}
-                        className="flex items-start gap-2.5 rounded-md border bg-card p-2.5 text-xs"
-                      >
-                        <Badge
-                          variant={regra.nivel === "critico" ? "destructive" : "secondary"}
-                          className="shrink-0 font-semibold"
-                        >
-                          {regra.dias} dias · {regra.rotulo}
-                        </Badge>
-                        <span className="text-muted-foreground">{regra.descricao}</span>
+                  {settings.email_provider === "smtp_gateway" && (
+                    <div className="grid gap-4 rounded-lg border p-4 sm:grid-cols-2">
+                      <div className="space-y-2">
+                        <Label htmlFor="smtp-host">Servidor SMTP</Label>
+                        <Input
+                          id="smtp-host"
+                          value={settings.email_smtp_host}
+                          onChange={(e) => update("email_smtp_host", e.target.value)}
+                          placeholder="smtp.seudominio.gov.br"
+                        />
                       </div>
-                    ))}
+                      <div className="space-y-2">
+                        <Label htmlFor="smtp-port">Porta</Label>
+                        <Input
+                          id="smtp-port"
+                          inputMode="numeric"
+                          value={settings.email_smtp_port}
+                          onChange={(e) => update("email_smtp_port", e.target.value)}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="smtp-security">Segurança</Label>
+                        <select
+                          id="smtp-security"
+                          className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                          value={settings.email_smtp_security}
+                          onChange={(e) =>
+                            update("email_smtp_security", e.target.value as "tls" | "starttls")
+                          }
+                        >
+                          <option value="tls">TLS</option>
+                          <option value="starttls">STARTTLS</option>
+                        </select>
+                      </div>
+                      {smtpPortError && (
+                        <p role="alert" className="text-sm text-destructive sm:col-span-2">
+                          {smtpPortError}
+                        </p>
+                      )}
+                      <div className="space-y-2">
+                        <Label htmlFor="smtp-user">Usuário SMTP</Label>
+                        <Input
+                          id="smtp-user"
+                          autoComplete="off"
+                          value={settings.email_smtp_username}
+                          onChange={(e) => update("email_smtp_username", e.target.value)}
+                        />
+                      </div>
+                      <div className="space-y-2 sm:col-span-2">
+                        <Label htmlFor="smtp-password">
+                          Senha SMTP{" "}
+                          {settings.has_smtp_secret
+                            ? "(já cadastrada; deixe em branco para manter)"
+                            : ""}
+                        </Label>
+                        <Input
+                          id="smtp-password"
+                          type="password"
+                          autoComplete="new-password"
+                          value={smtpPassword}
+                          onChange={(e) => setSmtpPassword(e.target.value)}
+                        />
+                      </div>
+                      <Alert>
+                        <AlertTitle>Conexão SMTP para alertas</AlertTitle>
+                        <AlertDescription>
+                          Use TLS na porta 465 ou STARTTLS na porta 2525, conforme o provedor. A TI
+                          deve autorizar o servidor de saída e confirmar a entrega em uma caixa
+                          monitorada.
+                        </AlertDescription>
+                      </Alert>
+                    </div>
+                  )}
+                  {settings.email_provider === "resend" && (
+                    <div className="space-y-3">
+                      <div className="space-y-2">
+                        <Label htmlFor="email-api-secret">
+                          Chave API Resend{" "}
+                          {settings.has_email_api_secret
+                            ? "(já cadastrada; deixe em branco para manter)"
+                            : ""}
+                        </Label>
+                        <Input
+                          id="email-api-secret"
+                          type="password"
+                          autoComplete="new-password"
+                          value={emailApiSecret}
+                          onChange={(e) => setEmailApiSecret(e.target.value)}
+                        />
+                      </div>
+                      {settings.email_domain_verified_at ? (
+                        <p className="flex items-center gap-2 text-xs text-muted-foreground">
+                          <CheckCircle2 className="h-4 w-4" /> Domínio verificado em{" "}
+                          {new Date(settings.email_domain_verified_at).toLocaleString("pt-BR")}.
+                        </p>
+                      ) : (
+                        <p className="text-xs text-muted-foreground">
+                          Adicione e valide os registros DNS do domínio no painel do Resend antes de
+                          verificar aqui.
+                        </p>
+                      )}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={
+                          verifyingDomain ||
+                          saving ||
+                          !settings.email_domain ||
+                          !settings.has_email_api_secret
+                        }
+                        onClick={() => void verifyEmailDomain()}
+                      >
+                        {verifyingDomain ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                        Verificar domínio no Resend
+                      </Button>
+                    </div>
+                  )}
+                  <Alert>
+                    <AlertTitle>SMTP do Supabase Auth</AlertTitle>
+                    <AlertDescription>
+                      Convites, confirmação de conta e recuperação de senha usam o SMTP global do
+                      Supabase Auth. Configure esse serviço no painel do projeto Supabase, em
+                      Authentication → SMTP Settings; esta tela não altera essa configuração global.
+                    </AlertDescription>
+                  </Alert>
+
+                  <div className="space-y-3 rounded-lg border bg-muted/20 p-4">
+                    <div className="flex items-center gap-2">
+                      <Clock className="h-4 w-4 text-primary" />
+                      <h4 className="text-sm font-semibold">
+                        Regras de Disparo Automático de Alertas da Saúde
+                      </h4>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Os avisos de vencimento de contratos e certidões são encaminhados aos fiscais
+                      e gestores responsáveis com registros gravados em auditoria protegida.
+                    </p>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {REGRAS_ALERTAS_VENCIMENTO.map((regra) => (
+                        <div
+                          key={regra.dias}
+                          className="flex items-start gap-2.5 rounded-md border bg-card p-2.5 text-xs"
+                        >
+                          <Badge
+                            variant={regra.nivel === "critico" ? "destructive" : "secondary"}
+                            className="shrink-0 font-semibold"
+                          >
+                            {regra.dias} dias · {regra.rotulo}
+                          </Badge>
+                          <span className="text-muted-foreground">{regra.descricao}</span>
+                        </div>
+                      ))}
+                    </div>
                   </div>
-                </div>
                 </CardContent>
               </Card>
 
@@ -801,309 +809,320 @@ export function TenantIntegrationsSettings() {
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-6">
-              <section className="space-y-4">
-                <div>
-                  <h3 className="font-medium">Google Drive</h3>
-                  <p className="text-sm text-muted-foreground">
-                    Credenciais OAuth e pasta de destino. A sincronização só deve ser ativada após
-                    concluir o callback OAuth e validar a conexão.
-                  </p>
-                </div>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="space-y-2">
-                    <Label htmlFor="drive-client-id">OAuth Client ID</Label>
-                    <Input
-                      id="drive-client-id"
-                      value={settings.drive_client_id}
-                      onChange={(e) => update("drive_client_id", e.target.value)}
-                      maxLength={512}
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="drive-client-secret">
-                      OAuth Client Secret{" "}
-                      {settings.has_drive_client_secret
-                        ? "(já cadastrada; deixe em branco para manter)"
-                        : ""}
-                    </Label>
-                    <Input
-                      id="drive-client-secret"
-                      type="password"
-                      autoComplete="new-password"
-                      value={driveClientSecret}
-                      onChange={(e) => setDriveClientSecret(e.target.value)}
-                    />
-                  </div>
-                  <div className="space-y-2 sm:col-span-2">
-                    <Label htmlFor="drive-root-folder">ID da pasta raiz no Drive</Label>
-                    <Input
-                      id="drive-root-folder"
-                      value={settings.drive_root_folder_id}
-                      onChange={(e) => update("drive_root_folder_id", e.target.value)}
-                      maxLength={512}
-                    />
-                  </div>
-                </div>
-                {settings.has_drive_refresh_token && settings.drive_connected_at ? (
-                  <p className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <CheckCircle2 className="h-4 w-4" /> Conta Google autorizada em{" "}
-                    {new Date(settings.drive_connected_at).toLocaleString("pt-BR")}. A sincronização
-                    automática ainda não está habilitada.
-                  </p>
-                ) : (
-                  <p className="text-xs text-muted-foreground">
-                    Após salvar as credenciais, conecte a conta Google. A autorização usa escopo
-                    mínimo drive.file e não transfere arquivos automaticamente.
-                  </p>
-                )}
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={
-                      connectingDrive ||
-                      saving ||
-                      !settings.drive_client_id ||
-                      !settings.has_drive_client_secret
-                    }
-                    onClick={() => void connectDrive()}
-                  >
-                    {connectingDrive ? (
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    ) : (
-                      <CheckCircle2 className="mr-2 h-4 w-4" />
-                    )}
-                    {connectingDrive
-                      ? "Conectando..."
-                      : settings.has_drive_refresh_token
-                        ? "Reautorizar Google Drive"
-                        : "Conectar Google Drive"}
-                  </Button>
-                  <Button
-                    type="button"
-                    disabled={
-                      syncingDrive || connectingDrive || saving || !settings.has_drive_refresh_token
-                    }
-                    onClick={() => void syncDrive()}
-                  >
-                    {syncingDrive ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                    {syncingDrive ? "Sincronizando..." : "Sincronizar documentos (até 25)"}
-                  </Button>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  A sincronização copia até 25 documentos privados por execução. Os originais
-                  permanecem no armazenamento da plataforma; resultados incertos não são reenviados
-                  automaticamente para evitar duplicatas.
-                </p>
-                {settings.drive_last_sync_at && (
-                  <p className="text-xs text-muted-foreground">
-                    Última execução: {new Date(settings.drive_last_sync_at).toLocaleString("pt-BR")}
-                    .
-                  </p>
-                )}
-              </section>
-
-              <section className="space-y-4 border-t pt-6">
-                <div>
-                  <h3 className="font-medium">PNCP — Envio Direto via API (Opcional)</h3>
-                  <p className="text-sm text-muted-foreground">
-                    Permite publicar PCA, Processos e Contratos diretamente no Portal Nacional de
-                    Contratações Públicas. Se mantido desativado, o sistema continua gerando os
-                    arquivos JSON/XML normalmente para envio manual.
-                  </p>
-                </div>
-                <label className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={settings.pncp_enabled}
-                    onChange={(e) => update("pncp_enabled", e.target.checked)}
-                  />
-                  <span>Habilitar envio direto opcional ao PNCP nesta Secretaria</span>
-                </label>
-                {settings.pncp_enabled && (
-                  <div className="space-y-4 rounded-md border bg-muted/20 p-4">
+                  <section className="space-y-4">
+                    <div>
+                      <h3 className="font-medium">Google Drive</h3>
+                      <p className="text-sm text-muted-foreground">
+                        Credenciais OAuth e pasta de destino. A sincronização só deve ser ativada
+                        após concluir o callback OAuth e validar a conexão.
+                      </p>
+                    </div>
                     <div className="grid gap-4 sm:grid-cols-2">
                       <div className="space-y-2">
-                        <Label htmlFor="pncp-env">Ambiente PNCP</Label>
-                        <select
-                          id="pncp-env"
-                          className="h-9 w-full rounded-md border bg-background px-3 text-sm"
-                          value={settings.pncp_environment}
-                          onChange={(e) =>
-                            update(
-                              "pncp_environment",
-                              e.target.value === "producao" ? "producao" : "treinamento",
-                            )
-                          }
-                        >
-                          <option value="treinamento">
-                            Treinamento / Homologação (sem efeito legal)
-                          </option>
-                          <option value="producao">Produção oficial (pncp.gov.br)</option>
-                        </select>
-                      </div>
-                      <div className="space-y-2">
-                        <Label htmlFor="pncp-unidade">Código Unidade Compradora (opcional)</Label>
+                        <Label htmlFor="drive-client-id">OAuth Client ID</Label>
                         <Input
-                          id="pncp-unidade"
-                          value={settings.pncp_unidade_compradora}
-                          onChange={(e) => update("pncp_unidade_compradora", e.target.value)}
-                          placeholder="Ex.: 987654"
-                          maxLength={80}
+                          id="drive-client-id"
+                          value={settings.drive_client_id}
+                          onChange={(e) => update("drive_client_id", e.target.value)}
+                          maxLength={512}
                         />
                       </div>
                       <div className="space-y-2">
-                        <Label htmlFor="pncp-login">Login de API PNCP</Label>
-                        <Input
-                          id="pncp-login"
-                          value={settings.pncp_login}
-                          onChange={(e) => update("pncp_login", e.target.value)}
-                          maxLength={254}
-                        />
-                      </div>
-                      <div className="space-y-2">
-                        <Label htmlFor="pncp-password">
-                          Senha de API PNCP{" "}
-                          {settings.has_pncp_password
+                        <Label htmlFor="drive-client-secret">
+                          OAuth Client Secret{" "}
+                          {settings.has_drive_client_secret
                             ? "(já cadastrada; deixe em branco para manter)"
                             : ""}
                         </Label>
                         <Input
-                          id="pncp-password"
+                          id="drive-client-secret"
                           type="password"
                           autoComplete="new-password"
-                          value={pncpPassword}
-                          onChange={(e) => setPncpPassword(e.target.value)}
+                          value={driveClientSecret}
+                          onChange={(e) => setDriveClientSecret(e.target.value)}
+                        />
+                      </div>
+                      <div className="space-y-2 sm:col-span-2">
+                        <Label htmlFor="drive-root-folder">ID da pasta raiz no Drive</Label>
+                        <Input
+                          id="drive-root-folder"
+                          value={settings.drive_root_folder_id}
+                          onChange={(e) => update("drive_root_folder_id", e.target.value)}
+                          maxLength={512}
                         />
                       </div>
                     </div>
-                    <div className="flex flex-wrap items-center gap-3">
+                    {settings.has_drive_refresh_token && settings.drive_connected_at ? (
+                      <p className="flex items-center gap-2 text-xs text-muted-foreground">
+                        <CheckCircle2 className="h-4 w-4" /> Conta Google autorizada em{" "}
+                        {new Date(settings.drive_connected_at).toLocaleString("pt-BR")}. A
+                        sincronização automática ainda não está habilitada.
+                      </p>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">
+                        Após salvar as credenciais, conecte a conta Google. A autorização usa escopo
+                        mínimo drive.file e não transfere arquivos automaticamente.
+                      </p>
+                    )}
+                    <div className="flex flex-wrap gap-2">
                       <Button
                         type="button"
                         variant="outline"
-                        disabled={testingPncp || !settings.pncp_login || !settings.has_pncp_password}
-                        onClick={() => void testPncp()}
-                      >
-                        {testingPncp ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                        Testar autenticação PNCP
-                      </Button>
-                      {settings.pncp_last_test_status && (
-                        <span className="text-xs text-muted-foreground">
-                          Último teste: {settings.pncp_last_test_status}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                )}
-              </section>
-
-              <section className="space-y-4 border-t pt-6">
-                <div>
-                  <h3 className="font-medium">Assinatura Eletrônica Gov.br (Opcional)</h3>
-                  <p className="text-sm text-muted-foreground">
-                    Permite oferecer a assinatura via conta Gov.br (Prata/Ouro) como opção
-                    adicional à assinatura eletrônica SHA-256 nativa do sistema.
-                  </p>
-                </div>
-                <label className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={settings.govbr_enabled}
-                    onChange={(e) => update("govbr_enabled", e.target.checked)}
-                  />
-                  <span>Habilitar opção de assinatura Gov.br nos documentos</span>
-                </label>
-                {settings.govbr_enabled && (
-                  <div className="grid gap-4 rounded-md border bg-muted/20 p-4 sm:grid-cols-2">
-                    <div className="space-y-2">
-                      <Label htmlFor="govbr-env">Ambiente Gov.br</Label>
-                      <select
-                        id="govbr-env"
-                        className="h-9 w-full rounded-md border bg-background px-3 text-sm"
-                        value={settings.govbr_environment}
-                        onChange={(e) =>
-                          update(
-                            "govbr_environment",
-                            e.target.value === "producao" ? "producao" : "homologacao",
-                          )
+                        disabled={
+                          connectingDrive ||
+                          saving ||
+                          !settings.drive_client_id ||
+                          !settings.has_drive_client_secret
                         }
+                        onClick={() => void connectDrive()}
                       >
-                        <option value="homologacao">Homologação (sso.staging.acesso.gov.br)</option>
-                        <option value="producao">Produção oficial (sso.acesso.gov.br)</option>
-                      </select>
+                        {connectingDrive ? (
+                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        ) : (
+                          <CheckCircle2 className="mr-2 h-4 w-4" />
+                        )}
+                        {connectingDrive
+                          ? "Conectando..."
+                          : settings.has_drive_refresh_token
+                            ? "Reautorizar Google Drive"
+                            : "Conectar Google Drive"}
+                      </Button>
+                      <Button
+                        type="button"
+                        disabled={
+                          syncingDrive ||
+                          connectingDrive ||
+                          saving ||
+                          !settings.has_drive_refresh_token
+                        }
+                        onClick={() => void syncDrive()}
+                      >
+                        {syncingDrive ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                        {syncingDrive ? "Sincronizando..." : "Sincronizar documentos (até 25)"}
+                      </Button>
                     </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="govbr-client-id">Gov.br Client ID</Label>
-                      <Input
-                        id="govbr-client-id"
-                        value={settings.govbr_client_id}
-                        onChange={(e) => update("govbr_client_id", e.target.value)}
-                        maxLength={512}
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="govbr-secret">
-                        Gov.br Client Secret{" "}
-                        {settings.has_govbr_client_secret
-                          ? "(já cadastrado; deixe em branco para manter)"
-                          : ""}
-                      </Label>
-                      <Input
-                        id="govbr-secret"
-                        type="password"
-                        autoComplete="new-password"
-                        value={govbrClientSecret}
-                        onChange={(e) => setGovbrClientSecret(e.target.value)}
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="govbr-redirect">Redirect URI autorizada</Label>
-                      <Input
-                        id="govbr-redirect"
-                        value={settings.govbr_redirect_uri}
-                        onChange={(e) => update("govbr_redirect_uri", e.target.value)}
-                        placeholder="https://seu-dominio/govbr/callback"
-                        maxLength={512}
-                      />
-                    </div>
-                  </div>
-                )}
-              </section>
+                    <p className="text-xs text-muted-foreground">
+                      A sincronização copia até 25 documentos privados por execução. Os originais
+                      permanecem no armazenamento da plataforma; resultados incertos não são
+                      reenviados automaticamente para evitar duplicatas.
+                    </p>
+                    {settings.drive_last_sync_at && (
+                      <p className="text-xs text-muted-foreground">
+                        Última execução:{" "}
+                        {new Date(settings.drive_last_sync_at).toLocaleString("pt-BR")}.
+                      </p>
+                    )}
+                  </section>
 
-              <section className="space-y-3 border-t pt-6">
-                <div>
-                  <h3 className="font-medium">
-                    Assistente AGU para ETP e Termo de Referência (Opcional)
-                  </h3>
-                  <p className="text-sm text-muted-foreground">
-                    Disponibiliza um botão opcional no módulo Documentos para inserir roteiros e
-                    cláusulas orientativas da AGU (IN SEGES nº 58/2022 e nº 81/2022) sem alterar os
-                    modelos existentes.
-                  </p>
-                </div>
-                <label className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={settings.agu_assistant_enabled}
-                    onChange={(e) => update("agu_assistant_enabled", e.target.checked)}
-                  />
-                  <span>Disponibilizar Assistente AGU (ETP/TR) como opção para os profissionais</span>
-                </label>
-              </section>
+                  <section className="space-y-4 border-t pt-6">
+                    <div>
+                      <h3 className="font-medium">PNCP — Envio Direto via API (Opcional)</h3>
+                      <p className="text-sm text-muted-foreground">
+                        Permite publicar PCA, Processos e Contratos diretamente no Portal Nacional
+                        de Contratações Públicas. Se mantido desativado, o sistema continua gerando
+                        os arquivos JSON/XML normalmente para envio manual.
+                      </p>
+                    </div>
+                    <label className="flex items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={settings.pncp_enabled}
+                        onChange={(e) => update("pncp_enabled", e.target.checked)}
+                      />
+                      <span>Habilitar envio direto opcional ao PNCP nesta Secretaria</span>
+                    </label>
+                    {settings.pncp_enabled && (
+                      <div className="space-y-4 rounded-md border bg-muted/20 p-4">
+                        <div className="grid gap-4 sm:grid-cols-2">
+                          <div className="space-y-2">
+                            <Label htmlFor="pncp-env">Ambiente PNCP</Label>
+                            <select
+                              id="pncp-env"
+                              className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+                              value={settings.pncp_environment}
+                              onChange={(e) =>
+                                update(
+                                  "pncp_environment",
+                                  e.target.value === "producao" ? "producao" : "treinamento",
+                                )
+                              }
+                            >
+                              <option value="treinamento">
+                                Treinamento / Homologação (sem efeito legal)
+                              </option>
+                              <option value="producao">Produção oficial (pncp.gov.br)</option>
+                            </select>
+                          </div>
+                          <div className="space-y-2">
+                            <Label htmlFor="pncp-unidade">
+                              Código Unidade Compradora (opcional)
+                            </Label>
+                            <Input
+                              id="pncp-unidade"
+                              value={settings.pncp_unidade_compradora}
+                              onChange={(e) => update("pncp_unidade_compradora", e.target.value)}
+                              placeholder="Ex.: 987654"
+                              maxLength={80}
+                            />
+                          </div>
+                          <div className="space-y-2">
+                            <Label htmlFor="pncp-login">Login de API PNCP</Label>
+                            <Input
+                              id="pncp-login"
+                              value={settings.pncp_login}
+                              onChange={(e) => update("pncp_login", e.target.value)}
+                              maxLength={254}
+                            />
+                          </div>
+                          <div className="space-y-2">
+                            <Label htmlFor="pncp-password">
+                              Senha de API PNCP{" "}
+                              {settings.has_pncp_password
+                                ? "(já cadastrada; deixe em branco para manter)"
+                                : ""}
+                            </Label>
+                            <Input
+                              id="pncp-password"
+                              type="password"
+                              autoComplete="new-password"
+                              value={pncpPassword}
+                              onChange={(e) => setPncpPassword(e.target.value)}
+                            />
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-3">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            disabled={
+                              testingPncp || !settings.pncp_login || !settings.has_pncp_password
+                            }
+                            onClick={() => void testPncp()}
+                          >
+                            {testingPncp ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                            Testar autenticação PNCP
+                          </Button>
+                          {settings.pncp_last_test_status && (
+                            <span className="text-xs text-muted-foreground">
+                              Último teste: {settings.pncp_last_test_status}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </section>
 
-              <section className="space-y-3 border-t pt-6">
-                <div>
-                  <h3 className="font-medium">Modelos oficiais DOCX</h3>
-                  <p className="text-sm text-muted-foreground">
-                    O módulo Documentos já possui cadastro de modelos, fontes DOCX privadas, versões
-                    e motor de geração. Cadastre ou atualize os modelos oficiais por lá; não há uma
-                    segunda biblioteca de modelos nesta tela.
-                  </p>
-                </div>
-                <Button type="button" variant="outline" asChild>
-                  <Link to="/documentos">Abrir gestão de modelos e documentos</Link>
-                </Button>
-              </section>
+                  <section className="space-y-4 border-t pt-6">
+                    <div>
+                      <h3 className="font-medium">Assinatura Eletrônica Gov.br (Opcional)</h3>
+                      <p className="text-sm text-muted-foreground">
+                        Permite oferecer a assinatura via conta Gov.br (Prata/Ouro) como opção
+                        adicional à assinatura eletrônica SHA-256 nativa do sistema.
+                      </p>
+                    </div>
+                    <label className="flex items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={settings.govbr_enabled}
+                        onChange={(e) => update("govbr_enabled", e.target.checked)}
+                      />
+                      <span>Habilitar opção de assinatura Gov.br nos documentos</span>
+                    </label>
+                    {settings.govbr_enabled && (
+                      <div className="grid gap-4 rounded-md border bg-muted/20 p-4 sm:grid-cols-2">
+                        <div className="space-y-2">
+                          <Label htmlFor="govbr-env">Ambiente Gov.br</Label>
+                          <select
+                            id="govbr-env"
+                            className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+                            value={settings.govbr_environment}
+                            onChange={(e) =>
+                              update(
+                                "govbr_environment",
+                                e.target.value === "producao" ? "producao" : "homologacao",
+                              )
+                            }
+                          >
+                            <option value="homologacao">
+                              Homologação (sso.staging.acesso.gov.br)
+                            </option>
+                            <option value="producao">Produção oficial (sso.acesso.gov.br)</option>
+                          </select>
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor="govbr-client-id">Gov.br Client ID</Label>
+                          <Input
+                            id="govbr-client-id"
+                            value={settings.govbr_client_id}
+                            onChange={(e) => update("govbr_client_id", e.target.value)}
+                            maxLength={512}
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor="govbr-secret">
+                            Gov.br Client Secret{" "}
+                            {settings.has_govbr_client_secret
+                              ? "(já cadastrado; deixe em branco para manter)"
+                              : ""}
+                          </Label>
+                          <Input
+                            id="govbr-secret"
+                            type="password"
+                            autoComplete="new-password"
+                            value={govbrClientSecret}
+                            onChange={(e) => setGovbrClientSecret(e.target.value)}
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor="govbr-redirect">Redirect URI autorizada</Label>
+                          <Input
+                            id="govbr-redirect"
+                            value={settings.govbr_redirect_uri}
+                            onChange={(e) => update("govbr_redirect_uri", e.target.value)}
+                            placeholder="https://seu-dominio/govbr/callback"
+                            maxLength={512}
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </section>
+
+                  <section className="space-y-3 border-t pt-6">
+                    <div>
+                      <h3 className="font-medium">
+                        Assistente AGU para ETP e Termo de Referência (Opcional)
+                      </h3>
+                      <p className="text-sm text-muted-foreground">
+                        Disponibiliza um botão opcional no módulo Documentos para inserir roteiros e
+                        cláusulas orientativas da AGU (IN SEGES nº 58/2022 e nº 81/2022) sem alterar
+                        os modelos existentes.
+                      </p>
+                    </div>
+                    <label className="flex items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={settings.agu_assistant_enabled}
+                        onChange={(e) => update("agu_assistant_enabled", e.target.checked)}
+                      />
+                      <span>
+                        Disponibilizar Assistente AGU (ETP/TR) como opção para os profissionais
+                      </span>
+                    </label>
+                  </section>
+
+                  <section className="space-y-3 border-t pt-6">
+                    <div>
+                      <h3 className="font-medium">Modelos oficiais DOCX</h3>
+                      <p className="text-sm text-muted-foreground">
+                        O módulo Documentos já possui cadastro de modelos, fontes DOCX privadas,
+                        versões e motor de geração. Cadastre ou atualize os modelos oficiais por lá;
+                        não há uma segunda biblioteca de modelos nesta tela.
+                      </p>
+                    </div>
+                    <Button type="button" variant="outline" asChild>
+                      <Link to="/documentos">Abrir gestão de modelos e documentos</Link>
+                    </Button>
+                  </section>
                 </CardContent>
               </Card>
 
@@ -1113,62 +1132,63 @@ export function TenantIntegrationsSettings() {
                     3. Governança LGPD e Retenção Documental
                   </CardTitle>
                   <CardDescription>
-                    Defina a política institucional de guarda. O prazo não dispara exclusão automática.
+                    Defina a política institucional de guarda. O prazo não dispara exclusão
+                    automática.
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="space-y-2">
-                    <Label htmlFor="retention-days">Prazo de retenção (dias)</Label>
-                    <Input
-                      id="retention-days"
-                      type="number"
-                      min={30}
-                      max={36500}
-                      value={settings.retention_days}
-                      onChange={(e) => update("retention_days", e.target.value)}
-                    />
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      <Label htmlFor="retention-days">Prazo de retenção (dias)</Label>
+                      <Input
+                        id="retention-days"
+                        type="number"
+                        min={30}
+                        max={36500}
+                        value={settings.retention_days}
+                        onChange={(e) => update("retention_days", e.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="retention-version">Versão da política</Label>
+                      <Input
+                        id="retention-version"
+                        maxLength={40}
+                        value={settings.retention_policy_version}
+                        onChange={(e) => update("retention_policy_version", e.target.value)}
+                        placeholder="Ex.: 1.0 - 2026"
+                      />
+                    </div>
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="retention-version">Versão da política</Label>
-                    <Input
-                      id="retention-version"
-                      maxLength={40}
-                      value={settings.retention_policy_version}
-                      onChange={(e) => update("retention_policy_version", e.target.value)}
-                      placeholder="Ex.: 1.0 - 2026"
+                    <Label htmlFor="retention-text">Texto da política aprovada</Label>
+                    <Textarea
+                      id="retention-text"
+                      rows={5}
+                      maxLength={8000}
+                      value={settings.retention_policy_text}
+                      onChange={(e) => update("retention_policy_text", e.target.value)}
+                      placeholder="Descreva finalidade, base legal, prazos, responsáveis, exceções legais e procedimento de descarte seguro."
                     />
                   </div>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="retention-text">Texto da política aprovada</Label>
-                  <Textarea
-                    id="retention-text"
-                    rows={5}
-                    maxLength={8000}
-                    value={settings.retention_policy_text}
-                    onChange={(e) => update("retention_policy_text", e.target.value)}
-                    placeholder="Descreva finalidade, base legal, prazos, responsáveis, exceções legais e procedimento de descarte seguro."
-                  />
-                </div>
-                <label className="flex items-start gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={approvePolicy}
-                    onChange={(e) => setApprovePolicy(e.target.checked)}
-                    className="mt-1"
-                  />
-                  <span>
-                    Confirmo que esta política foi revisada e aprovada pela autoridade responsável
-                    da Secretaria. Não estou autorizando exclusão automática de registros.
-                  </span>
-                </label>
-                {settings.retention_approved_at && (
-                  <p className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <CheckCircle2 className="h-4 w-4" /> Política registrada em{" "}
-                    {new Date(settings.retention_approved_at).toLocaleString("pt-BR")}.
-                  </p>
-                )}
+                  <label className="flex items-start gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={approvePolicy}
+                      onChange={(e) => setApprovePolicy(e.target.checked)}
+                      className="mt-1"
+                    />
+                    <span>
+                      Confirmo que esta política foi revisada e aprovada pela autoridade responsável
+                      da Secretaria. Não estou autorizando exclusão automática de registros.
+                    </span>
+                  </label>
+                  {settings.retention_approved_at && (
+                    <p className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <CheckCircle2 className="h-4 w-4" /> Política registrada em{" "}
+                      {new Date(settings.retention_approved_at).toLocaleString("pt-BR")}.
+                    </p>
+                  )}
                 </CardContent>
               </Card>
             </fieldset>

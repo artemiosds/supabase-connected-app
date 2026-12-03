@@ -11,6 +11,15 @@ const TCU_DEBITO_URL =
 const TCU_CADIRREG_URL = "https://dados-abertos.apps.tcu.gov.br/api/recuperapessoacadirreg";
 const TCU_INABILITADOS_URL = "https://contas.tcu.gov.br/ords/condenacao/consulta/inabilitados";
 const QUERIDO_DIARIO_URL = "https://queridodiario.ok.org.br/api/gazettes";
+const SICONFI_BASE_URL = "https://apidatalake.tesouro.gov.br/ords/siconfi/tt";
+const TRANSFEREGOV_PLANO_URL =
+  "https://api.transferegov.gestao.gov.br/transferenciasespeciais/plano_acao_especial";
+const BCB_PTAX_PERIODO_URL =
+  "https://olinda.bcb.gov.br/olinda/servico/PTAX/versao/v1/odata/CotacaoDolarPeriodo(dataInicial=@di,dataFinalCotacao=@df)";
+const IBGE_CNAE_SUBCLASSE_URL = "https://servicodados.ibge.gov.br/api/v2/cnae/subclasses";
+const IBGE_DIGIT = /^\d{7}$/;
+const CNPJ_DIGITS = /^\d{14}$/;
+const UF_CODE = /^[A-Z]{2}$/;
 const DOU_SEARCH_URL = "https://www.in.gov.br/consulta/-/buscar/dou";
 const DOU_ARTICLE_URL = "https://www.in.gov.br/en/web/dou/-";
 const DOU_SCRIPT_RE =
@@ -500,9 +509,360 @@ Deno.serve(async (request: Request) => {
     }
   }
 
+  if (mode === "siconfi_fiscal") {
+    let codIbge = textVal(body["cod_ibge"]).replace(/\D/g, "");
+    const uf = textVal(body["uf"]).toUpperCase();
+    const municipio = textVal(body["municipio"]);
+    const yearRaw = Number(body["exercicio"]);
+    const exercicio =
+      Number.isInteger(yearRaw) && yearRaw >= 2015 && yearRaw <= 2030
+        ? yearRaw
+        : new Date().getUTCFullYear() - 1;
+
+    if (!IBGE_DIGIT.test(codIbge) && (!UF_CODE.test(uf) || municipio.length < 2)) {
+      return response(
+        {
+          error:
+            "Informe o código IBGE (7 dígitos) da Prefeitura ou informe UF e nome do município.",
+        },
+        400,
+        origin,
+      );
+    }
+
+    try {
+      let enteInfo: Record<string, unknown> | null = null;
+      if (!IBGE_DIGIT.test(codIbge)) {
+        const entesRes = await fetch(`${SICONFI_BASE_URL}/entes`, {
+          headers: { Accept: "application/json", "User-Agent": "PrimusGestao/1.0" },
+          signal: AbortSignal.timeout(15_000),
+        });
+        if (!entesRes.ok) {
+          return response(
+            { error: `SICONFI/Tesouro Nacional respondeu HTTP ${entesRes.status}.` },
+            502,
+            origin,
+          );
+        }
+        const entesJson = (await entesRes.json().catch(() => null)) as { items?: unknown[] } | null;
+        const list = Array.isArray(entesJson?.items) ? entesJson.items : [];
+        const munUpper = municipio
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .toUpperCase();
+        const found = list.find((e) => {
+          if (!e || typeof e !== "object") return false;
+          const rec = e as Record<string, unknown>;
+          if (String(rec["uf"] ?? "").toUpperCase() !== uf) return false;
+          const nameNorm = String(rec["ente"] ?? "")
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .toUpperCase();
+          return nameNorm.includes(munUpper);
+        }) as Record<string, unknown> | undefined;
+        if (!found?.["cod_ibge"]) {
+          return response(
+            { error: `Município "${municipio}/${uf}" não encontrado no cadastro do SICONFI.` },
+            404,
+            origin,
+          );
+        }
+        codIbge = String(found["cod_ibge"]);
+        enteInfo = found;
+      }
+
+      const rreoUrl = `${SICONFI_BASE_URL}/rreo?an_exercicio=${exercicio}&nr_periodo=6&co_tipo_demonstrativo=RREO&no_anexo=${encodeURIComponent("RREO-Anexo 01")}&id_ente=${codIbge}`;
+      const rgfUrl = `${SICONFI_BASE_URL}/rgf?an_exercicio=${exercicio}&in_periodicidade=Q&nr_periodo=3&co_tipo_demonstrativo=RGF&co_poder=E&id_ente=${codIbge}`;
+
+      const [rreoRes, rgfRes] = await Promise.all([
+        fetch(rreoUrl, {
+          headers: { Accept: "application/json", "User-Agent": "PrimusGestao/1.0" },
+          signal: AbortSignal.timeout(15_000),
+        }).catch(() => null),
+        fetch(rgfUrl, {
+          headers: { Accept: "application/json", "User-Agent": "PrimusGestao/1.0" },
+          signal: AbortSignal.timeout(15_000),
+        }).catch(() => null),
+      ]);
+
+      const rreoJson = rreoRes?.ok
+        ? ((await rreoRes.json().catch(() => null)) as { items?: unknown[] } | null)
+        : null;
+      const rgfJson = rgfRes?.ok
+        ? ((await rgfRes.json().catch(() => null)) as { items?: unknown[] } | null)
+        : null;
+
+      const rreoItems = (Array.isArray(rreoJson?.items) ? rreoJson.items : []).filter(
+        (i): i is Record<string, unknown> => Boolean(i && typeof i === "object"),
+      );
+      const rgfItems = (Array.isArray(rgfJson?.items) ? rgfJson.items : []).filter(
+        (i): i is Record<string, unknown> => Boolean(i && typeof i === "object"),
+      );
+
+      const firstItem = rreoItems[0] ?? rgfItems[0] ?? enteInfo;
+      const findValor = (
+        rows: Record<string, unknown>[],
+        codConta: string,
+        colunaPart: string,
+      ): number | null => {
+        const hit = rows.find(
+          (r) =>
+            String(r["cod_conta"] ?? "") === codConta &&
+            String(r["coluna"] ?? "")
+              .toUpperCase()
+              .includes(colunaPart.toUpperCase()),
+        );
+        return typeof hit?.["valor"] === "number" ? hit["valor"] : null;
+      };
+
+      const rreoResumo = {
+        previsaoAtualizadaReceita: findValor(
+          rreoItems,
+          "ReceitasExcetoIntraOrcamentarias",
+          "PREVISÃO ATUALIZADA",
+        ),
+        receitaRealizadaBimestre: findValor(
+          rreoItems,
+          "ReceitasExcetoIntraOrcamentarias",
+          "Até o Bimestre",
+        ),
+        despesaDotacaoAtualizada: findValor(
+          rreoItems,
+          "DespesasExcetoIntraOrcamentarias",
+          "DOTAÇÃO ATUALIZADA",
+        ),
+        despesaEmpenhada: findValor(
+          rreoItems,
+          "DespesasExcetoIntraOrcamentarias",
+          "DESPESAS EMPENHADAS ATÉ",
+        ),
+        despesaLiquidada: findValor(
+          rreoItems,
+          "DespesasExcetoIntraOrcamentarias",
+          "DESPESAS LIQUIDADAS ATÉ",
+        ),
+        despesaPaga: findValor(rreoItems, "DespesasExcetoIntraOrcamentarias", "DESPESAS PAGAS ATÉ"),
+      };
+
+      const rgfResumo = {
+        despesaLiquidaPessoal: findValor(rgfItems, "DespesaComPessoalLiquida", "VALOR"),
+        receitaCorrenteLiquida: findValor(rgfItems, "ReceitaCorrenteLiquida", "VALOR"),
+        percentualPessoalRcl: findValor(rgfItems, "DespesaComPessoalLiquida", "% sobre"),
+      };
+
+      return response(
+        {
+          mode,
+          codIbge,
+          exercicio,
+          instituicao:
+            textVal(firstItem?.["instituicao"]) ||
+            textVal(firstItem?.["ente"]) ||
+            `IBGE ${codIbge}`,
+          uf: textVal(firstItem?.["uf"]) || uf || null,
+          populacao: typeof firstItem?.["populacao"] === "number" ? firstItem["populacao"] : null,
+          rreoTotalItens: rreoItems.length,
+          rgfTotalItens: rgfItems.length,
+          rreoResumo,
+          rgfResumo,
+          rreoAmostra: rreoItems.slice(0, 15).map((r) => ({
+            conta: textVal(r["conta"]),
+            coluna: textVal(r["coluna"]),
+            valor: typeof r["valor"] === "number" ? r["valor"] : null,
+          })),
+          rgfAmostra: rgfItems.slice(0, 15).map((r) => ({
+            conta: textVal(r["conta"]),
+            coluna: textVal(r["coluna"]),
+            valor: typeof r["valor"] === "number" ? r["valor"] : null,
+          })),
+        },
+        200,
+        origin,
+      );
+    } catch {
+      return response(
+        { error: "O Tesouro Nacional (SICONFI) não respondeu a tempo. Tente novamente." },
+        504,
+        origin,
+      );
+    }
+  }
+
+  if (mode === "transferegov") {
+    const cnpj = textVal(body["cnpj"]).replace(/\D/g, "");
+    const uf = textVal(body["uf"]).toUpperCase();
+    const ano = textVal(body["ano"]).replace(/\D/g, "");
+
+    if (!CNPJ_DIGITS.test(cnpj) && !UF_CODE.test(uf)) {
+      return response(
+        {
+          error:
+            "Informe o CNPJ da Prefeitura/Secretaria (14 dígitos) ou uma UF válida (2 letras).",
+        },
+        400,
+        origin,
+      );
+    }
+
+    try {
+      const url = new URL(TRANSFEREGOV_PLANO_URL);
+      if (CNPJ_DIGITS.test(cnpj)) {
+        url.searchParams.set("cnpj_beneficiario_plano_acao", `eq.${cnpj}`);
+      } else {
+        url.searchParams.set("uf_beneficiario_plano_acao", `eq.${uf}`);
+      }
+      if (/^\d{4}$/.test(ano)) {
+        url.searchParams.set("ano_plano_acao", `eq.${ano}`);
+      }
+      url.searchParams.set("order", "ano_plano_acao.desc,id_plano_acao.desc");
+      url.searchParams.set("limit", "25");
+
+      const tRes = await fetch(url.href, {
+        headers: { Accept: "application/json", "User-Agent": "PrimusGestao/1.0" },
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (!tRes.ok) {
+        return response(
+          { error: `Portal Transferegov respondeu HTTP ${tRes.status}.` },
+          502,
+          origin,
+        );
+      }
+      const raw = (await tRes.json().catch(() => [])) as unknown;
+      const items = (Array.isArray(raw) ? raw : [])
+        .filter((e): e is Record<string, unknown> => Boolean(e && typeof e === "object"))
+        .map((p) => {
+          const custeio =
+            typeof p["valor_custeio_plano_acao"] === "number" ? p["valor_custeio_plano_acao"] : 0;
+          const investimento =
+            typeof p["valor_investimento_plano_acao"] === "number"
+              ? p["valor_investimento_plano_acao"]
+              : 0;
+          return {
+            id: Number(p["id_plano_acao"] ?? 0),
+            codigo: textVal(p["codigo_plano_acao"]),
+            ano: Number(p["ano_plano_acao"] ?? 0),
+            situacao: textVal(p["situacao_plano_acao"]),
+            cnpjBeneficiario: textVal(p["cnpj_beneficiario_plano_acao"]),
+            beneficiario: textVal(p["nome_beneficiario_plano_acao"]),
+            uf: textVal(p["uf_beneficiario_plano_acao"]),
+            banco: textVal(p["nome_banco_plano_acao"]),
+            parlamentar: textVal(p["nome_parlamentar_emenda_plano_acao"]) || null,
+            emenda: textVal(p["numero_emenda_parlamentar_plano_acao"]) || null,
+            areas: textVal(p["codigo_descricao_areas_politicas_publicas_plano_acao"]) || null,
+            impedimento: textVal(p["motivo_impedimento_plano_acao"]) || null,
+            valorCusteio: custeio,
+            valorInvestimento: investimento,
+            valorTotal: custeio + investimento,
+          };
+        });
+
+      return response({ mode, sourceUrl: url.href, total: items.length, items }, 200, origin);
+    } catch {
+      return response(
+        { error: "O portal Transferegov não respondeu a tempo. Tente novamente." },
+        504,
+        origin,
+      );
+    }
+  }
+
+  if (mode === "bcb_ptax") {
+    const now = new Date();
+    const past = new Date(now.getTime() - 12 * 86_400_000);
+    const fmt = (d: Date) =>
+      `${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}-${d.getUTCFullYear()}`;
+    const url = `${BCB_PTAX_PERIODO_URL}?@di='${fmt(past)}'&@df='${fmt(now)}'&$top=10&$orderby=${encodeURIComponent("dataHoraCotacao desc")}&$format=json`;
+    try {
+      const bRes = await fetch(url, {
+        headers: { Accept: "application/json", "User-Agent": "PrimusGestao/1.0" },
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!bRes.ok) {
+        return response(
+          { error: `Banco Central PTAX respondeu HTTP ${bRes.status}.` },
+          502,
+          origin,
+        );
+      }
+      const json = (await bRes.json().catch(() => null)) as { value?: unknown[] } | null;
+      const cotacoes = (Array.isArray(json?.value) ? json.value : [])
+        .filter((e): e is Record<string, unknown> => Boolean(e && typeof e === "object"))
+        .map((c) => ({
+          compra: typeof c["cotacaoCompra"] === "number" ? c["cotacaoCompra"] : null,
+          venda: typeof c["cotacaoVenda"] === "number" ? c["cotacaoVenda"] : null,
+          dataHora: textVal(c["dataHoraCotacao"]),
+        }));
+      return response({ mode, cotacoes }, 200, origin);
+    } catch {
+      return response(
+        { error: "O Banco Central (Olinda PTAX) não respondeu a tempo." },
+        504,
+        origin,
+      );
+    }
+  }
+
+  if (mode === "ibge_cnae") {
+    const cnaeDigits = textVal(body["cnae"]).replace(/\D/g, "");
+    if (!IBGE_DIGIT.test(cnaeDigits)) {
+      return response(
+        { error: "Informe um código CNAE subclasse válido com 7 dígitos (ex.: 4751201)." },
+        400,
+        origin,
+      );
+    }
+    try {
+      const cRes = await fetch(`${IBGE_CNAE_SUBCLASSE_URL}/${cnaeDigits}`, {
+        headers: { Accept: "application/json", "User-Agent": "PrimusGestao/1.0" },
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (cRes.status === 404) {
+        return response(
+          { error: `CNAE ${cnaeDigits} não encontrado na base do IBGE.` },
+          404,
+          origin,
+        );
+      }
+      if (!cRes.ok) {
+        return response({ error: `Portal IBGE CNAE respondeu HTTP ${cRes.status}.` }, 502, origin);
+      }
+      const raw = (await cRes.json().catch(() => null)) as Record<string, unknown> | null;
+      if (!raw) {
+        return response({ error: "Resposta inválida do IBGE para CNAE." }, 502, origin);
+      }
+      const classe = (raw["classe"] as Record<string, unknown> | undefined) ?? {};
+      const grupo = (classe["grupo"] as Record<string, unknown> | undefined) ?? {};
+      const divisao = (grupo["divisao"] as Record<string, unknown> | undefined) ?? {};
+      const secao = (divisao["secao"] as Record<string, unknown> | undefined) ?? {};
+      return response(
+        {
+          mode,
+          id: textVal(raw["id"]) || cnaeDigits,
+          descricao: textVal(raw["descricao"]),
+          classe: textVal(classe["descricao"]) || null,
+          grupo: textVal(grupo["descricao"]) || null,
+          divisao: textVal(divisao["descricao"]) || null,
+          secao: textVal(secao["descricao"]) || null,
+          atividades: Array.isArray(raw["atividades"])
+            ? raw["atividades"].map((a) => String(a)).slice(0, 15)
+            : [],
+          observacoes: Array.isArray(raw["observacoes"])
+            ? raw["observacoes"].map((o) => String(o)).slice(0, 8)
+            : [],
+        },
+        200,
+        origin,
+      );
+    } catch {
+      return response({ error: "O serviço IBGE CNAE não respondeu a tempo." }, 504, origin);
+    }
+  }
+
   return response(
     {
-      error: "Modo inválido. Use tcu_acordaos, diarios_oficiais, tcu_debito ou tcu_cadirreg.",
+      error:
+        "Modo inválido. Use tcu_acordaos, diarios_oficiais, tcu_debito, tcu_cadirreg, siconfi_fiscal, transferegov, bcb_ptax ou ibge_cnae.",
     },
     400,
     origin,

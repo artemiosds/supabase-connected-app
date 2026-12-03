@@ -17,6 +17,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { formatarCnpj } from "@/lib/cnpj";
 import { formatarData, formatarMoeda } from "@/lib/contratacao";
 import { db } from "@/lib/db";
+import { consultarIbgeCnae, type IbgeCnaeDetalhe } from "@/lib/public-intelligence";
 import {
   consultarRegularidadeAutomatica,
   type AutomatedRegularityResult,
@@ -47,6 +48,7 @@ export function SupplierEnterpriseXray({
   const [erro, setErro] = useState<string | null>(null);
   const [rfbData, setRfbData] = useState<CnpjLookupData | null>(null);
   const [autoData, setAutoData] = useState<AutomatedRegularityResult | null>(null);
+  const [cnaeDetalhe, setCnaeDetalhe] = useState<IbgeCnaeDetalhe | null>(null);
 
   const cleanCnpj = supplierCnpj.replace(/\D/g, "");
 
@@ -66,7 +68,14 @@ export function SupplierEnterpriseXray({
       ]);
 
       if (rfbRes.status === "fulfilled" && rfbRes.value.data?.data) {
-        setRfbData(rfbRes.value.data.data);
+        const parsedRfb = rfbRes.value.data.data;
+        setRfbData(parsedRfb);
+        const cnaeDigits = (parsedRfb.main_activity?.code ?? "").replace(/\D/g, "");
+        if (cnaeDigits.length === 7) {
+          void consultarIbgeCnae({ tenantId, cnae: cnaeDigits })
+            .then(setCnaeDetalhe)
+            .catch(() => null);
+        }
       }
       if (autoRes.status === "fulfilled") {
         setAutoData(autoRes.value);
@@ -261,6 +270,14 @@ export function SupplierEnterpriseXray({
                   ? `${rfbData.main_activity.code} — ${rfbData.main_activity.description}`
                   : "—"}
               </strong>
+              {cnaeDetalhe && (
+                <span className="mt-0.5 block text-[11px] text-muted-foreground">
+                  IBGE:{" "}
+                  {[cnaeDetalhe.secao, cnaeDetalhe.grupo, cnaeDetalhe.classe]
+                    .filter(Boolean)
+                    .join(" › ")}
+                </span>
+              )}
             </div>
             {rfbData.secondary_activities.length > 0 && (
               <div className="sm:col-span-3">

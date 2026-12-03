@@ -51,6 +51,25 @@ export type NcmRecord = {
   anoAto: string | null;
 };
 
+export type ArpRecord = {
+  id: string;
+  numeroAta: string;
+  codigoUnidadeGerenciadora: string;
+  nomeUnidadeGerenciadora: string;
+  nomeOrgao: string;
+  modalidade: string;
+  numeroCompra: string;
+  anoCompra: string;
+  objeto: string;
+  valorTotal: number | null;
+  quantidadeItens: number | null;
+  dataVigenciaInicial: string | null;
+  dataVigenciaFinal: string | null;
+  linkAtaPNCP: string | null;
+  linkCompraPNCP: string | null;
+  numeroControlePncpAta: string | null;
+};
+
 export type PublicPriceStats = {
   count: number;
   min: number | null;
@@ -295,5 +314,65 @@ export async function consultarNcmOficial(params: { tenantId: string; query: str
   return {
     queriedAt: data.queriedAt,
     ncmRecords: data.ncmRecords ?? [],
+  };
+}
+
+export async function consultarAtasRegistroPreco(params: {
+  tenantId: string;
+  query: string;
+  months?: 6 | 12 | 24;
+  page?: number;
+}): Promise<{
+  queriedAt: string;
+  sourceUrl: string;
+  arpRecords: ArpRecord[];
+  totalRegistros: number;
+  totalPaginas: number;
+  pagina: number;
+}> {
+  const cleanQuery = params.query.trim();
+  const { data, error } = await supabase.functions.invoke<{
+    queriedAt: string;
+    sourceUrl?: string;
+    arpRecords?: ArpRecord[];
+    totalRegistros?: number;
+    totalPaginas?: number;
+    pagina?: number;
+    error?: string;
+  }>("fetch-public-prices", {
+    body: {
+      tenant_id: params.tenantId,
+      mode: "arp",
+      query: cleanQuery,
+      months: params.months ?? 12,
+      page: params.page ?? 1,
+      page_size: 20,
+    },
+  });
+
+  if (error) {
+    let message = error.message || "Falha ao consultar Atas de Registro de Preços.";
+    const ctx = (error as { context?: Response }).context;
+    if (ctx && typeof ctx.json === "function") {
+      const errBody = (await ctx.json().catch(() => null)) as Record<string, unknown> | null;
+      if (errBody && typeof errBody["error"] === "string") {
+        message = errBody["error"];
+      }
+    }
+    throw new Error(message);
+  }
+  if (!data || typeof data !== "object") {
+    throw new Error("Resposta inválida do serviço de Atas de Registro de Preços.");
+  }
+  if (data.error) {
+    throw new Error(data.error);
+  }
+  return {
+    queriedAt: data.queriedAt,
+    sourceUrl: data.sourceUrl ?? "",
+    arpRecords: data.arpRecords ?? [],
+    totalRegistros: data.totalRegistros ?? 0,
+    totalPaginas: data.totalPaginas ?? 1,
+    pagina: data.pagina ?? 1,
   };
 }
