@@ -1,9 +1,12 @@
+import { supabase } from "@/integrations/supabase/client";
+import type { SimplesNacionalInfo } from "./supplier-regularity-lookup";
+
 // =============================================================================
-// fiscalapi-client.ts — Cliente e Normalizador FiscalAPI (Etapa 2)
-// Consulta de CNDT, CRF/FGTS, CND Federal e CND Estadual — Primus Gestão
+// fiscalapi-client.ts — Cliente, Proxy Seguro e Normalizador FiscalAPI
+// Consulta de CNDT, CRF/FGTS, CND Federal, CND Estadual e Simples Nacional
 // =============================================================================
 
-export type TipoCertidaoFiscal = "cndt" | "fgts" | "federal" | "estadual";
+export type TipoCertidaoFiscal = "cndt" | "fgts" | "federal" | "estadual" | "simples";
 
 export type FonteCertidaoFiscal = "tst_cndt" | "caixa_fgts" | "rfb_cnpj" | "sefaz_estadual";
 
@@ -18,7 +21,18 @@ export interface ResultadoCertidaoFiscal {
   emissaoData: string | null;
   validadeData: string | null;
   pdfDownloadUrl: string | null;
+  pdfBase64?: string | null;
+  simplesNacional?: SimplesNacionalInfo | null;
   mensagem: string;
+}
+
+export interface ConsultaFiscalServidorResponse {
+  checkedAt: string;
+  mode: "fiscalapi";
+  hasKey: boolean;
+  cnpj: string;
+  results: ResultadoCertidaoFiscal[];
+  simplesNacional?: SimplesNacionalInfo | null;
 }
 
 const STORAGE_PREFIX = "primus_fiscalapi_key__";
@@ -56,6 +70,12 @@ const META_CERTIDAO: Record<
     fonteRotulo: "CND Estadual (SEFAZ)",
     endpointPath: "api/consultar-cnd",
     portalGratuito: "https://www.gov.br/pt-br/servicos/emitir-certidao-negativa-de-debitos",
+  },
+  simples: {
+    fonte: "rfb_cnpj",
+    fonteRotulo: "Simples Nacional / SIMEI (Receita Federal)",
+    endpointPath: "api/consultar-simples-nacional",
+    portalGratuito: "https://consopt.www8.receita.fazenda.gov.br/consultaoptantes",
   },
 };
 
@@ -96,6 +116,10 @@ export function salvarChaveFiscalApi(tenantId: string, chave: string): void {
   } catch {
     // Ignora falha de armazenamento em contexto restrito
   }
+}
+
+export function removerChaveLegadaFiscalApi(tenantId: string): void {
+  salvarChaveFiscalApi(tenantId, "");
 }
 
 function asRecord(value: unknown): Record<string, unknown> {
@@ -348,4 +372,144 @@ export async function testarConexaoFiscalApi(
       mensagem: "Não foi possível conectar ao servidor da FiscalAPI. Verifique a conexão de rede.",
     };
   }
+}
+
+async function extractInvokeError(error: unknown, fallback: string): Promise<string> {
+  const errObj = error as { message?: string; context?: Response } | null;
+  let message = errObj?.message || fallback;
+  if (errObj?.context && typeof errObj.context.json === "function") {
+    const body = (await errObj.context.json().catch(() => null)) as Record<string, unknown> | null;
+    if (body && typeof body["error"] === "string") {
+      message = body["error"];
+    }
+  }
+  return message;
+}
+
+export async function salvarChaveFiscalApiServidor(
+  tenantId: string,
+  chave: string,
+  clear = false,
+): Promise<{ hasFiscalApiKey: boolean; mensagem: string }> {
+  const { data, error } = await supabase.functions.invoke<{
+    has_fiscalapi_key?: boolean;
+    mensagem?: string;
+    error?: string;
+  }>("tenant-integration-settings", {
+    body: {
+      action: "save_fiscalapi",
+      tenant_id: tenantId,
+      fiscalapi_api_key: chave.trim(),
+      clear_fiscalapi_api_key: clear || !chave.trim(),
+    },
+  });
+
+  if (error) {
+    throw new Error(await extractInvokeError(error, "Falha ao salvar chave FiscalAPI no servidor."));
+  }
+  if (data?.error) {
+    throw new Error(data.error);
+  }
+  removerChaveLegadaFiscalApi(tenantId);
+  return {
+    hasFiscalApiKey: Boolean(data?.has_fiscalapi_key),
+    mensagem: data?.mensagem ?? "Chave FiscalAPI atualizada no cofre do servidor.",
+  };
+}
+
+export async function testarConexaoFiscalApiServidor(
+  tenantId: string,
+  chaveOpcional?: string,
+): Promise<{
+  ok: boolean;
+  mensagem: string;
+  disponivel?: number | null;
+  consultasRestantes?: number | null;
+}> {
+  const { data, error } = await supabase.functions.invoke<{
+    ok?: boolean;
+    mensagem?: string;
+    disponivel?: number | null;
+    consultasRestantes?: number | null;
+    error?: string;
+  }>("tenant-integration-settings", {
+    body: {
+      action: "test_fiscalapi",
+      tenant_id: tenantId,
+      ...(chaveOpcional?.trim() ? { fiscalapi_api_key: chaveOpcional.trim() } : {}),
+    },
+  });
+
+  if (error) {
+    return {
+      ok: false,
+      mensagem: await extractInvokeError(error, "Falha ao testar conexão FiscalAPI no servidor."),
+    };
+  }
+  if (data?.error) {
+    return { ok: false, mensagem: data.error };
+  }
+  return {
+    ok: Boolean(data?.ok),
+    mensagem: data?.mensagem ?? "Teste concluído.",
+    disponivel: data?.disponivel ?? null,
+    consultasRestantes: data?.consultasRestantes ?? null,
+  };
+}
+
+export async function consultarCertidoesViaServidor(params: {
+  tenantId: string;
+  cnpj: string;
+  tipos: TipoCertidaoFiscal[];
+  uf?: string | undefined;
+  confirmoCusto: boolean;
+}): Promise<ConsultaFiscalServidorResponse> {
+  const cnpjLimpo = limparCnpjFiscalApi(params.cnpj);
+  if (cnpjLimpo.length !== 14) {
+    throw new Error("Informe um CNPJ válido com 14 dígitos antes de consultar.");
+  }
+
+  const { data, error } = await supabase.functions.invoke<
+    ConsultaFiscalServidorResponse & { error?: string }
+  >("check-supplier-regularity", {
+    body: {
+      tenant_id: params.tenantId,
+      cnpj: cnpjLimpo,
+      mode: "fiscalapi",
+      tipos: params.tipos,
+      confirmo_custo: params.confirmoCusto,
+      ...(params.uf?.trim() ? { uf: params.uf.trim().toUpperCase() } : {}),
+    },
+  });
+
+  if (error) {
+    throw new Error(
+      await extractInvokeError(error, "Falha ao consultar certidões oficiais via proxy seguro."),
+    );
+  }
+  if (!data || typeof data !== "object") {
+    throw new Error("Resposta inválida do serviço de certidões.");
+  }
+  if (data.error) {
+    throw new Error(data.error);
+  }
+  return data;
+}
+
+export function baixarPdfBase64Certidao(pdfBase64: string, nomeArquivo: string): void {
+  const clean = pdfBase64.replace(/^data:application\/pdf;base64,/i, "").replace(/\s+/g, "");
+  const binary = atob(clean);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  const blob = new Blob([bytes.buffer], { type: "application/pdf" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = nomeArquivo.endsWith(".pdf") ? nomeArquivo : `${nomeArquivo}.pdf`;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

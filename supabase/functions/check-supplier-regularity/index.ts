@@ -3,9 +3,22 @@ import { getAllowedOrigins } from "../_shared/origins.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CNPJ_DIGITS = /^\d{14}$/;
+const UF_CODE = /^[A-Z]{2}$/;
+const FISCALAPI_BASE_URL = "https://api.fiscalapi.com.br";
 
-type RegularitySource = "rfb_cnpj" | "ceis_cgu" | "cnep_cgu" | "outro";
+type RegularitySource = "rfb_cnpj" | "ceis_cgu" | "cnep_cgu" | "tst_cndt" | "caixa_fgts" | "sefaz_estadual" | "outro";
 type RegularityStatus = "regular" | "irregular" | "pending_review" | "not_found";
+type FiscalTipo = "cndt" | "fgts" | "federal" | "estadual" | "simples";
+
+type SimplesNacionalInfo = {
+  simplesOptante: boolean | null;
+  simplesDataOpcao: string | null;
+  simplesDataExclusao: string | null;
+  meiOptante: boolean | null;
+  meiDataOpcao: string | null;
+  porte: string | null;
+  fonte: string;
+};
 
 type AutomatedCheckItem = {
   source: RegularitySource;
@@ -241,34 +254,94 @@ async function fetchCnjCniaDirect(cnpj: string): Promise<{
   }
 }
 
+function parseSimplesFlag(value: unknown): boolean | null {
+  if (typeof value === "boolean") return value;
+  if (typeof value !== "string") return null;
+  const norm = value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase();
+  if (norm === "sim" || norm === "true" || norm === "optante") return true;
+  if (norm === "nao" || norm === "false" || norm === "nao optante") return false;
+  return null;
+}
+
+function asText(value: unknown): string | null {
+  return typeof value === "string" && value.trim().length > 0 ? value.trim() : null;
+}
+
+function fromBase64(value: string): Uint8Array {
+  const binary = atob(value);
+  return Uint8Array.from(binary, (char) => char.charCodeAt(0));
+}
+
+function asArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  return copy.buffer;
+}
+
+async function decryptTenantSecret(ciphertext: string): Promise<string> {
+  const encoded = Deno.env.get("INTEGRATION_SECRETS_KEY") ?? "";
+  const raw = fromBase64(encoded);
+  if (raw.length !== 32) throw new Error("INTEGRATION_SECRETS_KEY_INVALID");
+  const key = await crypto.subtle.importKey("raw", asArrayBuffer(raw), "AES-GCM", false, [
+    "decrypt",
+  ]);
+  const parts = ciphertext.split(".");
+  if (parts.length !== 3 || parts[0] !== "v1") throw new Error("CIPHERTEXT_INVALID");
+  const decrypted = await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: asArrayBuffer(fromBase64(parts[1]!)) },
+    key,
+    asArrayBuffer(fromBase64(parts[2]!)),
+  );
+  return new TextDecoder().decode(decrypted);
+}
+
 async function fetchRfbStatus(cnpj: string): Promise<{
   check: AutomatedCheckItem | null;
   isMatriz: boolean | null;
   uf: string | null;
+  simplesNacional: SimplesNacionalInfo | null;
   warning?: string;
 }> {
+  const parseBrasilFormat = (data: Record<string, unknown>, sourceName: string) => ({
+    situacao:
+      typeof data["descricao_situacao_cadastral"] === "string"
+        ? data["descricao_situacao_cadastral"]
+        : "",
+    dataSituacao:
+      typeof data["data_situacao_cadastral"] === "string"
+        ? data["data_situacao_cadastral"]
+        : "",
+    razao: typeof data["razao_social"] === "string" ? data["razao_social"] : "",
+    uf: typeof data["uf"] === "string" ? data["uf"].trim().toUpperCase() : null,
+    isMatriz:
+      typeof data["identificador_matriz_filial"] === "number"
+        ? data["identificador_matriz_filial"] === 1
+        : typeof data["identificador_matriz_filial"] === "string"
+          ? data["identificador_matriz_filial"] === "1"
+          : null,
+    porte: asText(data["porte"]) ?? asText(data["descricao_porte"]),
+    simplesOptante: parseSimplesFlag(data["opcao_pelo_simples"]),
+    simplesDataOpcao: asText(data["data_opcao_pelo_simples"]),
+    simplesDataExclusao: asText(data["data_exclusao_do_simples"]),
+    meiOptante: parseSimplesFlag(data["opcao_pelo_mei"]),
+    meiDataOpcao: asText(data["data_opcao_pelo_mei"]),
+    fonte: sourceName,
+  });
+
   const sources = [
     {
       name: "BrasilAPI / Receita Federal",
       url: `https://brasilapi.com.br/api/cnpj/v1/${cnpj}`,
-      parse: (data: Record<string, unknown>) => ({
-        situacao:
-          typeof data["descricao_situacao_cadastral"] === "string"
-            ? data["descricao_situacao_cadastral"]
-            : "",
-        dataSituacao:
-          typeof data["data_situacao_cadastral"] === "string"
-            ? data["data_situacao_cadastral"]
-            : "",
-        razao: typeof data["razao_social"] === "string" ? data["razao_social"] : "",
-        uf: typeof data["uf"] === "string" ? data["uf"].trim().toUpperCase() : null,
-        isMatriz:
-          typeof data["identificador_matriz_filial"] === "number"
-            ? data["identificador_matriz_filial"] === 1
-            : typeof data["identificador_matriz_filial"] === "string"
-              ? data["identificador_matriz_filial"] === "1"
-              : null,
-      }),
+      parse: (data: Record<string, unknown>) => parseBrasilFormat(data, "BrasilAPI / RFB"),
+    },
+    {
+      name: "Minha Receita / RFB",
+      url: `https://minhareceita.org/${cnpj}`,
+      parse: (data: Record<string, unknown>) => parseBrasilFormat(data, "Minha Receita / RFB"),
     },
     {
       name: "CNPJ.ws / Receita Federal",
@@ -282,6 +355,14 @@ async function fetchRfbStatus(cnpj: string): Promise<{
           est["estado"] && typeof est["estado"] === "object"
             ? (est["estado"] as Record<string, unknown>)
             : {};
+        const simplesNode =
+          data["simples"] && typeof data["simples"] === "object"
+            ? (data["simples"] as Record<string, unknown>)
+            : {};
+        const porteNode =
+          data["porte"] && typeof data["porte"] === "object"
+            ? (data["porte"] as Record<string, unknown>)
+            : {};
         return {
           situacao:
             typeof est["situacao_cadastral"] === "string" ? est["situacao_cadastral"] : "",
@@ -293,6 +374,13 @@ async function fetchRfbStatus(cnpj: string): Promise<{
           uf: typeof estado["sigla"] === "string" ? estado["sigla"].trim().toUpperCase() : null,
           isMatriz:
             typeof est["tipo"] === "string" ? est["tipo"].toLowerCase() === "matriz" : null,
+          porte: asText(porteNode["descricao"]) ?? asText(data["porte"]),
+          simplesOptante: parseSimplesFlag(simplesNode["simples"]),
+          simplesDataOpcao: asText(simplesNode["data_opcao_simples"]),
+          simplesDataExclusao: asText(simplesNode["data_exclusao_simples"]),
+          meiOptante: parseSimplesFlag(simplesNode["mei"]),
+          meiDataOpcao: asText(simplesNode["data_opcao_mei"]),
+          fonte: "CNPJ.ws / RFB",
         };
       },
     },
@@ -321,16 +409,35 @@ async function fetchRfbStatus(cnpj: string): Promise<{
             ? " · Matriz"
             : "";
 
+      const simplesRotulo =
+        parsed.meiOptante === true
+          ? " · MEI (SIMEI)"
+          : parsed.simplesOptante === true
+            ? " · Optante Simples Nacional (LC 123/2006)"
+            : parsed.simplesOptante === false
+              ? " · Não optante Simples"
+              : "";
+      const porteRotulo = parsed.porte ? ` · Porte: ${parsed.porte}` : "";
+
       return {
         isMatriz,
         uf: parsed.uf,
+        simplesNacional: {
+          simplesOptante: parsed.simplesOptante,
+          simplesDataOpcao: parsed.simplesDataOpcao,
+          simplesDataExclusao: parsed.simplesDataExclusao,
+          meiOptante: parsed.meiOptante,
+          meiDataOpcao: parsed.meiDataOpcao,
+          porte: parsed.porte,
+          fonte: parsed.fonte,
+        },
         check: {
           source: "rfb_cnpj",
           sourceLabel: "Receita Federal (CNPJ)",
           status: mapped.status,
           certificateNumber: parsed.dataSituacao ? `RFB ${parsed.dataSituacao}` : "RFB-CNPJ",
           evidenceUrl: "https://solucoes.receita.fazenda.gov.br/Servicos/cnpjreva/cnpjreva_solicitacao.asp",
-          notes: `Consulta automática (${src.name}) · Situação Cadastral: ${parsed.situacao}${parsed.razao ? ` · Razão Social: ${parsed.razao}` : ""}${filialNota}`,
+          notes: `Consulta automática (${src.name}) · Situação Cadastral: ${parsed.situacao}${parsed.razao ? ` · Razão Social: ${parsed.razao}` : ""}${porteRotulo}${simplesRotulo}${filialNota}`,
           requiresAction: mapped.requiresAction,
           rawSituation: parsed.situacao,
         },
@@ -344,8 +451,326 @@ async function fetchRfbStatus(cnpj: string): Promise<{
     check: null,
     isMatriz: cnpj.slice(8, 12) === "0001",
     uf: null,
+    simplesNacional: null,
     warning: "Não foi possível consultar a situação cadastral na Receita Federal neste momento.",
   };
+}
+
+const FISCAL_META: Record<
+  FiscalTipo,
+  {
+    fonte: "tst_cndt" | "caixa_fgts" | "rfb_cnpj" | "sefaz_estadual";
+    fonteRotulo: string;
+    endpointPath: string;
+    portalGratuito: string;
+  }
+> = {
+  cndt: {
+    fonte: "tst_cndt",
+    fonteRotulo: "CNDT (Tribunal Superior do Trabalho)",
+    endpointPath: "api/consultar-cndt",
+    portalGratuito: "https://cndt-certidao.tst.jus.br/inicio.faces",
+  },
+  fgts: {
+    fonte: "caixa_fgts",
+    fonteRotulo: "FGTS / CRF (Caixa Econômica)",
+    endpointPath: "api/consultar-crf-fgts",
+    portalGratuito: "https://consulta-crf.caixa.gov.br/consultacrf/pages/consultaEmpregador.jsf",
+  },
+  federal: {
+    fonte: "rfb_cnpj",
+    fonteRotulo: "CND Federal (Receita Federal / PGFN)",
+    endpointPath: "api/consultar-cnd-federal",
+    portalGratuito: "https://solucoes.receita.fazenda.gov.br/Servicos/certidaointernet/PJ/Emitir",
+  },
+  estadual: {
+    fonte: "sefaz_estadual",
+    fonteRotulo: "CND Estadual (SEFAZ)",
+    endpointPath: "api/consultar-cnd",
+    portalGratuito: "https://www.gov.br/pt-br/servicos/emitir-certidao-negativa-de-debitos",
+  },
+  simples: {
+    fonte: "rfb_cnpj",
+    fonteRotulo: "Simples Nacional / SIMEI (Receita Federal)",
+    endpointPath: "api/consultar-simples-nacional",
+    portalGratuito: "https://consopt.www8.receita.fazenda.gov.br/consultaoptantes",
+  },
+};
+
+function inferirStatusFiscal(
+  situacaoRaw: string,
+  regularFlag: unknown,
+  tipo: FiscalTipo,
+): "regular" | "irregular" | "pending_review" {
+  if (tipo === "simples") {
+    return "regular";
+  }
+  if (typeof regularFlag === "boolean") {
+    return regularFlag ? "regular" : "irregular";
+  }
+  const norm = situacaoRaw
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/_/g, " ")
+    .toLowerCase();
+
+  if (norm.includes("nao contribuinte") || norm.includes("sem certidao")) {
+    return "pending_review";
+  }
+  if (
+    norm.includes("positiva com efeitos de negativa") ||
+    norm.includes("negativa") ||
+    norm.includes("regular") ||
+    norm.includes("nada consta")
+  ) {
+    return "regular";
+  }
+  if (
+    norm.includes("positiva") ||
+    norm.includes("irregular") ||
+    norm.includes("consta debito") ||
+    norm.includes("restricao") ||
+    norm.includes("impedit") ||
+    norm.includes("pendencia")
+  ) {
+    return "irregular";
+  }
+  return "pending_review";
+}
+
+function firstStringFromObj(obj: Record<string, unknown>, keys: string[]): string | null {
+  for (const key of keys) {
+    const val = obj[key];
+    if (typeof val === "string" && val.trim().length > 0) return val.trim();
+  }
+  return null;
+}
+
+function safeHttpsUrl(raw: string | null): string | null {
+  if (!raw) return null;
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === "https:" ? parsed.href : null;
+  } catch {
+    return null;
+  }
+}
+
+async function consultarUmTipoFiscalApi(params: {
+  apiKey: string;
+  cnpj: string;
+  uf?: string;
+  tipo: FiscalTipo;
+}) {
+  const meta = FISCAL_META[params.tipo];
+  if (params.tipo === "estadual" && !UF_CODE.test(params.uf ?? "")) {
+    return {
+      sucesso: false,
+      tipo: params.tipo,
+      fonte: meta.fonte,
+      fonteRotulo: meta.fonteRotulo,
+      status: "pending_review" as const,
+      situacaoTexto: "UF não informada",
+      numeroCertidao: null,
+      emissaoData: null,
+      validadeData: null,
+      pdfDownloadUrl: meta.portalGratuito,
+      pdfBase64: null,
+      mensagem: "Selecione a UF (2 letras) para consultar a CND Estadual.",
+    };
+  }
+
+  const targetCnpj =
+    params.tipo === "federal" || params.tipo === "simples"
+      ? (deriveMatrizCnpj(params.cnpj) ?? params.cnpj)
+      : params.cnpj;
+  const query = new URLSearchParams({ cnpj: targetCnpj });
+  if (params.tipo === "estadual" && params.uf) {
+    query.set("uf", params.uf);
+  }
+
+  try {
+    const resp = await fetch(`${FISCALAPI_BASE_URL}/${meta.endpointPath}?${query.toString()}`, {
+      method: "GET",
+      headers: {
+        "X-API-Key": params.apiKey,
+        Accept: "application/json",
+        "User-Agent": "PrimusGestao/1.0",
+      },
+      signal: AbortSignal.timeout(20_000),
+    });
+
+    if (resp.status === 402 || resp.status === 403 || resp.status === 429) {
+      return {
+        sucesso: false,
+        tipo: params.tipo,
+        fonte: meta.fonte,
+        fonteRotulo: meta.fonteRotulo,
+        status: "pending_review" as const,
+        situacaoTexto: "Saldo ou autorização indisponível na FiscalAPI",
+        numeroCertidao: null,
+        emissaoData: null,
+        validadeData: null,
+        pdfDownloadUrl: meta.portalGratuito,
+        pdfBase64: null,
+        mensagem: `FiscalAPI indisponível no momento (HTTP ${resp.status}). Use o portal público gratuito (${meta.portalGratuito}) para emissão manual.`,
+      };
+    }
+
+    if (!resp.ok) {
+      return {
+        sucesso: false,
+        tipo: params.tipo,
+        fonte: meta.fonte,
+        fonteRotulo: meta.fonteRotulo,
+        status: "pending_review" as const,
+        situacaoTexto: `Erro HTTP ${resp.status}`,
+        numeroCertidao: null,
+        emissaoData: null,
+        validadeData: null,
+        pdfDownloadUrl: meta.portalGratuito,
+        pdfBase64: null,
+        mensagem: `Não foi possível consultar ${meta.fonteRotulo} via FiscalAPI (HTTP ${resp.status}). Portal gratuito: ${meta.portalGratuito}`,
+      };
+    }
+
+    const raw = (await resp.json().catch(() => null)) as Record<string, unknown> | null;
+    const dataNode =
+      raw && typeof raw["data"] === "object" && raw["data"] !== null && !Array.isArray(raw["data"])
+        ? (raw["data"] as Record<string, unknown>)
+        : (raw ?? {});
+
+    if (params.tipo === "simples") {
+      const simplesNode =
+        typeof dataNode["simples_nacional"] === "object" && dataNode["simples_nacional"] !== null
+          ? (dataNode["simples_nacional"] as Record<string, unknown>)
+          : dataNode;
+      const simeiNode =
+        typeof dataNode["simei"] === "object" && dataNode["simei"] !== null
+          ? (dataNode["simei"] as Record<string, unknown>)
+          : dataNode;
+      const optanteSimples = parseSimplesFlag(
+        simplesNode["optante"] ?? dataNode["optante_simples"] ?? dataNode["simples_optante"],
+      );
+      const optanteMei = parseSimplesFlag(
+        simeiNode["optante"] ?? dataNode["optante_simei"] ?? dataNode["mei_optante"],
+      );
+      const dataOpcaoSimples = firstStringFromObj(simplesNode, [
+        "data_opcao",
+        "data_opcao_simples",
+        "inicio",
+      ]);
+      const dataOpcaoMei = firstStringFromObj(simeiNode, ["data_opcao", "data_opcao_simei"]);
+
+      const situacaoTexto = optanteMei
+        ? `Optante pelo MEI (SIMEI)${dataOpcaoMei ? ` desde ${dataOpcaoMei}` : ""}`
+        : optanteSimples
+          ? `Optante pelo Simples Nacional${dataOpcaoSimples ? ` desde ${dataOpcaoSimples}` : ""}`
+          : "Não optante pelo Simples Nacional / SIMEI";
+
+      return {
+        sucesso: true,
+        tipo: params.tipo,
+        fonte: meta.fonte,
+        fonteRotulo: meta.fonteRotulo,
+        status: "regular" as const,
+        situacaoTexto,
+        numeroCertidao: `SIMPLES-${targetCnpj}`,
+        emissaoData: new Date().toISOString().slice(0, 10),
+        validadeData: null,
+        pdfDownloadUrl: meta.portalGratuito,
+        pdfBase64: null,
+        simplesNacional: {
+          simplesOptante: optanteSimples,
+          simplesDataOpcao: dataOpcaoSimples,
+          simplesDataExclusao: firstStringFromObj(simplesNode, ["data_exclusao"]),
+          meiOptante: optanteMei,
+          meiDataOpcao: dataOpcaoMei,
+          porte: null,
+          fonte: "FiscalAPI / Receita Federal",
+        },
+        mensagem: `${meta.fonteRotulo}: ${situacaoTexto}.`,
+      };
+    }
+
+    const situacaoTexto =
+      firstStringFromObj(dataNode, ["situacao", "status_texto", "status", "resultado", "mensagem"]) ??
+      "Consulta processada";
+    const status = inferirStatusFiscal(
+      situacaoTexto,
+      dataNode["regular"] ?? dataNode["negativa"],
+      params.tipo,
+    );
+    const numeroCertidao = firstStringFromObj(dataNode, [
+      "numero_certidao",
+      "numeroCertidao",
+      "numero",
+      "codigo_controle",
+      "protocolo",
+    ]);
+    const emissaoData = firstStringFromObj(dataNode, ["data_emissao", "emissao", "issued_at"]);
+    const validadeData = firstStringFromObj(dataNode, [
+      "data_validade",
+      "validade",
+      "valid_until",
+      "vencimento",
+    ]);
+    const pdfDownloadUrl = safeHttpsUrl(
+      firstStringFromObj(dataNode, [
+        "pdf_url",
+        "url_pdf",
+        "certidao_pdf_url",
+        "download_url",
+        "evidence_url",
+      ]),
+    );
+    const pdfBase64Raw =
+      typeof dataNode["pdf_base64"] === "string" && dataNode["pdf_base64"].length <= 3_000_000
+        ? dataNode["pdf_base64"]
+        : null;
+    const matrizPrefix =
+      params.tipo === "federal" && targetCnpj !== params.cnpj
+        ? ` (consultada na Matriz ${formatCnpjDisplay(targetCnpj)})`
+        : "";
+
+    return {
+      sucesso: true,
+      tipo: params.tipo,
+      fonte: meta.fonte,
+      fonteRotulo:
+        params.tipo === "estadual" && params.uf
+          ? `CND Estadual (SEFAZ/${params.uf})`
+          : meta.fonteRotulo,
+      status,
+      situacaoTexto: `${situacaoTexto}${matrizPrefix}`,
+      numeroCertidao,
+      emissaoData,
+      validadeData,
+      pdfDownloadUrl,
+      pdfBase64: pdfBase64Raw,
+      mensagem:
+        status === "regular"
+          ? `${meta.fonteRotulo}: situação regular confirmada${matrizPrefix}.`
+          : status === "irregular"
+            ? `${meta.fonteRotulo}: apontada restrição ou débito na consulta${matrizPrefix}.`
+            : `${meta.fonteRotulo}: consulta retornada para análise manual${matrizPrefix}.`,
+    };
+  } catch {
+    return {
+      sucesso: false,
+      tipo: params.tipo,
+      fonte: meta.fonte,
+      fonteRotulo: meta.fonteRotulo,
+      status: "pending_review" as const,
+      situacaoTexto: "Falha de comunicação",
+      numeroCertidao: null,
+      emissaoData: null,
+      validadeData: null,
+      pdfDownloadUrl: meta.portalGratuito,
+      pdfBase64: null,
+      mensagem: `Falha de rede ao consultar ${meta.fonteRotulo}. Você pode emitir gratuitamente no portal oficial: ${meta.portalGratuito}`,
+    };
+  }
 }
 
 Deno.serve(async (request: Request) => {
@@ -402,6 +827,7 @@ Deno.serve(async (request: Request) => {
 
   const tenantId = typeof body["tenant_id"] === "string" ? body["tenant_id"].trim() : "";
   const cnpj = typeof body["cnpj"] === "string" ? body["cnpj"].replace(/\D/g, "") : "";
+  const mode = body["mode"] === "fiscalapi" ? "fiscalapi" : "free";
 
   if (!UUID.test(tenantId)) {
     return response({ error: "Secretaria inválida." }, 400, origin);
@@ -426,6 +852,110 @@ Deno.serve(async (request: Request) => {
     .maybeSingle();
   if (tenantError || !tenantRow) {
     return response({ error: "Sem permissão para consultar regularidade nesta Secretaria." }, 403, origin);
+  }
+
+  if (mode === "fiscalapi") {
+    if (body["confirmo_custo"] !== true) {
+      return response(
+        {
+          error:
+            "Confirme o consumo de saldo na FiscalAPI antes de executar a consulta oficial.",
+        },
+        400,
+        origin,
+      );
+    }
+
+    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+    if (!serviceRoleKey) {
+      return response({ error: "Serviço de cofre indisponível." }, 503, origin);
+    }
+
+    const rawTipos = Array.isArray(body["tipos"]) ? body["tipos"] : [];
+    const allowedTipos = new Set<FiscalTipo>(["cndt", "fgts", "federal", "estadual", "simples"]);
+    const tipos = rawTipos.filter(
+      (item): item is FiscalTipo => typeof item === "string" && allowedTipos.has(item as FiscalTipo),
+    );
+    if (tipos.length === 0) {
+      return response({ error: "Selecione ao menos um tipo de certidão para consultar." }, 400, origin);
+    }
+    const ufRaw = typeof body["uf"] === "string" ? body["uf"].trim().toUpperCase() : "";
+
+    const admin = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
+    });
+    const { data: settingsRow, error: settingsErr } = await admin
+      .from("tenant_integration_settings")
+      .select("fiscalapi_api_key_ciphertext")
+      .eq("tenant_id", tenantId)
+      .maybeSingle();
+
+    if (settingsErr || !settingsRow?.fiscalapi_api_key_ciphertext) {
+      return response(
+        {
+          checkedAt: new Date().toISOString(),
+          mode: "fiscalapi",
+          hasKey: false,
+          cnpj,
+          results: tipos.map((tipo) => {
+            const meta = FISCAL_META[tipo];
+            return {
+              sucesso: false,
+              tipo,
+              fonte: meta.fonte,
+              fonteRotulo: meta.fonteRotulo,
+              status: "pending_review",
+              situacaoTexto: "Chave FiscalAPI não configurada",
+              numeroCertidao: null,
+              emissaoData: null,
+              validadeData: null,
+              pdfDownloadUrl: meta.portalGratuito,
+              pdfBase64: null,
+              mensagem: `Chave da FiscalAPI não configurada no cofre desta Secretaria. Ative em Configurações → Integrações ou consulte gratuitamente em: ${meta.portalGratuito}`,
+            };
+          }),
+        },
+        200,
+        origin,
+      );
+    }
+
+    let apiKey: string;
+    try {
+      apiKey = await decryptTenantSecret(String(settingsRow.fiscalapi_api_key_ciphertext));
+    } catch {
+      return response(
+        { error: "Não foi possível decifrar a chave FiscalAPI configurada para esta Secretaria." },
+        500,
+        origin,
+      );
+    }
+
+    const results = await Promise.all(
+      tipos.map((tipo) =>
+        consultarUmTipoFiscalApi({
+          apiKey,
+          cnpj,
+          uf: ufRaw || undefined,
+          tipo,
+        }),
+      ),
+    );
+
+    const simplesRes = results.find((r) => r.tipo === "simples" && r.sucesso);
+    return response(
+      {
+        checkedAt: new Date().toISOString(),
+        mode: "fiscalapi",
+        hasKey: true,
+        cnpj,
+        results,
+        simplesNacional:
+          simplesRes && "simplesNacional" in simplesRes ? simplesRes.simplesNacional : null,
+      },
+      200,
+      origin,
+    );
   }
 
   const [tcuResult, rfbResult, cnjDirectResult] = await Promise.all([
@@ -458,6 +988,7 @@ Deno.serve(async (request: Request) => {
       isMatriz: rfbResult.isMatriz,
       matrizCnpj: deriveMatrizCnpj(cnpj),
       uf: rfbResult.uf,
+      simplesNacional: rfbResult.simplesNacional,
       checks,
       warnings,
     },

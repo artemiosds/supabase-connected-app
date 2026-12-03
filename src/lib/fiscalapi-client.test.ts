@@ -5,6 +5,7 @@ import {
   limparCnpjFiscalApi,
   normalizarRespostaFiscalApi,
   obterChaveFiscalApi,
+  removerChaveLegadaFiscalApi,
   salvarChaveFiscalApi,
 } from "./fiscalapi-client";
 
@@ -154,6 +155,19 @@ describe("fiscalapi-client", () => {
       }),
     );
     expect(res.sucesso).toBe(true);
+    expect(res.status).toBe("regular");
+
+    removerChaveLegadaFiscalApi("tenant-real");
+    expect(obterChaveFiscalApi("tenant-real")).toBeNull();
+  });
+
+  it("normaliza consulta de Simples Nacional / SIMEI retornada pela FiscalAPI", () => {
+    const res = normalizarRespostaFiscalApi("simples", {
+      situacao: "Optante pelo Simples Nacional",
+      regular: true,
+    });
+    expect(res.tipo).toBe("simples");
+    expect(res.fonte).toBe("rfb_cnpj");
     expect(res.status).toBe("regular");
   });
 });

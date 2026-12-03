@@ -17,8 +17,9 @@ import {
 import { toast } from "sonner";
 import {
   obterChaveFiscalApi,
-  salvarChaveFiscalApi,
-  testarConexaoFiscalApi,
+  removerChaveLegadaFiscalApi,
+  salvarChaveFiscalApiServidor,
+  testarConexaoFiscalApiServidor,
 } from "@/lib/fiscalapi-client";
 import { useTenant } from "@/hooks/use-tenant";
 import { db } from "@/lib/db";
@@ -85,6 +86,7 @@ type IntegrationSettings = {
   has_govbr_client_secret: boolean;
   govbr_redirect_uri: string;
   agu_assistant_enabled: boolean;
+  has_fiscalapi_key: boolean;
   updated_at: string | null;
 };
 
@@ -125,6 +127,7 @@ const EMPTY: IntegrationSettings = {
   has_govbr_client_secret: false,
   govbr_redirect_uri: "",
   agu_assistant_enabled: false,
+  has_fiscalapi_key: false,
   updated_at: null,
 };
 
@@ -147,33 +150,61 @@ export function TenantIntegrationsSettings() {
     message: string;
   } | null>(null);
   const [fiscalApiKey, setFiscalApiKey] = useState("");
+  const [hasLegacyFiscalApiKey, setHasLegacyFiscalApiKey] = useState(false);
   const [showFiscalApiKey, setShowFiscalApiKey] = useState(false);
+  const [savingFiscalApi, setSavingFiscalApi] = useState(false);
   const [testingFiscalApi, setTestingFiscalApi] = useState(false);
+  const [fiscalApiTestMsg, setFiscalApiTestMsg] = useState<{ ok: boolean; text: string } | null>(
+    null,
+  );
 
   useEffect(() => {
+    setFiscalApiTestMsg(null);
     if (!selecionado?.id) {
       setFiscalApiKey("");
+      setHasLegacyFiscalApiKey(false);
       return;
     }
-    setFiscalApiKey(obterChaveFiscalApi(selecionado.id) ?? "");
+    const legacy = obterChaveFiscalApi(selecionado.id);
+    if (legacy) {
+      setFiscalApiKey(legacy);
+      setHasLegacyFiscalApiKey(true);
+    } else {
+      setFiscalApiKey("");
+      setHasLegacyFiscalApiKey(false);
+    }
   }, [selecionado?.id]);
 
-  function salvarChaveFiscal() {
+  async function salvarChaveFiscal(clear = false) {
     if (!selecionado?.id) return;
-    salvarChaveFiscalApi(selecionado.id, fiscalApiKey);
-    const limpa = fiscalApiKey.trim();
-    setFiscalApiKey(limpa);
-    toast.success(
-      limpa
-        ? "Chave FiscalAPI salva para esta Secretaria."
-        : "Chave FiscalAPI removida desta Secretaria.",
-    );
+    setSavingFiscalApi(true);
+    try {
+      const res = await salvarChaveFiscalApiServidor(
+        selecionado.id,
+        clear ? "" : fiscalApiKey,
+        clear,
+      );
+      setSettings((prev) => ({ ...prev, has_fiscalapi_key: res.hasFiscalApiKey }));
+      setFiscalApiKey("");
+      setHasLegacyFiscalApiKey(false);
+      setFiscalApiTestMsg(null);
+      toast.success(res.mensagem);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Erro ao atualizar chave FiscalAPI.");
+    } finally {
+      setSavingFiscalApi(false);
+    }
   }
 
   async function testarFiscalApi() {
+    if (!selecionado?.id) return;
     setTestingFiscalApi(true);
     try {
-      const res = await testarConexaoFiscalApi(fiscalApiKey);
+      const res = await testarConexaoFiscalApiServidor(
+        selecionado.id,
+        fiscalApiKey.trim() || undefined,
+      );
+      setFiscalApiTestMsg({ ok: res.ok, text: res.mensagem });
       if (res.ok) {
         toast.success(res.mensagem);
       } else {
@@ -242,6 +273,10 @@ export function TenantIntegrationsSettings() {
       retention_policy_text: row.retention_policy_text ?? "",
       retention_policy_version: row.retention_policy_version ?? "",
     });
+    if (row.has_fiscalapi_key && selecionado?.id) {
+      removerChaveLegadaFiscalApi(selecionado.id);
+      setHasLegacyFiscalApiKey(false);
+    }
   }, [selecionado?.id]);
 
   useEffect(() => {
@@ -1353,13 +1388,26 @@ export function TenantIntegrationsSettings() {
             <section className="space-y-4 rounded-xl border bg-muted/15 p-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <h3 className="flex items-center gap-2 text-sm font-semibold">
-                    <FileCheck className="h-4 w-4 text-primary" aria-hidden="true" />
-                    FiscalAPI &amp; Certidões em Tempo Real
-                  </h3>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="flex items-center gap-2 text-sm font-semibold">
+                      <FileCheck className="h-4 w-4 text-primary" aria-hidden="true" />
+                      FiscalAPI &amp; Certidões em Tempo Real
+                    </h3>
+                    {settings.has_fiscalapi_key ? (
+                      <Badge variant="default" className="gap-1 text-[11px]">
+                        <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+                        Chave protegida no cofre do servidor
+                      </Badge>
+                    ) : (
+                      <Badge variant="outline" className="text-[11px]">
+                        Não configurada
+                      </Badge>
+                    )}
+                  </div>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    Automatize a consulta de CNDT, CRF do FGTS e CND Federal (PGFN/RFB) sem
-                    captchas manuais.
+                    Automatize a consulta de CNDT, CRF/FGTS, CND Federal, CND Estadual e Simples
+                    Nacional via proxy seguro no servidor (chave cifrada com AES-GCM, nunca exposta
+                    ao navegador).
                   </p>
                 </div>
                 <a
@@ -1373,19 +1421,39 @@ export function TenantIntegrationsSettings() {
                 </a>
               </div>
 
+              {hasLegacyFiscalApiKey && !settings.has_fiscalapi_key && (
+                <Alert>
+                  <AlertCircle className="h-4 w-4" />
+                  <AlertTitle>Chave detectada no navegador</AlertTitle>
+                  <AlertDescription>
+                    Encontramos uma chave salva localmente neste navegador. Clique em{" "}
+                    <strong>Salvar no Cofre</strong> para protegê-la com criptografia no servidor e
+                    disponibilizá-la para toda a equipe da Secretaria.
+                  </AlertDescription>
+                </Alert>
+              )}
+
               <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
                 <div className="flex-1 space-y-1.5">
-                  <Label htmlFor="fiscalapi-key">Chave de API FiscalAPI</Label>
+                  <Label htmlFor="fiscalapi-key">
+                    {settings.has_fiscalapi_key
+                      ? "Substituir chave de API FiscalAPI"
+                      : "Chave de API FiscalAPI"}
+                  </Label>
                   <div className="relative">
                     <Input
                       id="fiscalapi-key"
                       type={showFiscalApiKey ? "text" : "password"}
                       autoComplete="off"
-                      placeholder="fapi_..."
+                      placeholder={
+                        settings.has_fiscalapi_key
+                          ? "Chave protegida salva — digite apenas para substituir (fapi_...)"
+                          : "fapi_..."
+                      }
                       value={fiscalApiKey}
                       onChange={(e) => setFiscalApiKey(e.target.value)}
                       className="pr-10"
-                      disabled={!canEdit}
+                      disabled={!canEdit || savingFiscalApi}
                     />
                     <Button
                       type="button"
@@ -1405,14 +1473,25 @@ export function TenantIntegrationsSettings() {
                 </div>
                 {canEdit && (
                   <div className="flex flex-wrap gap-2">
-                    <Button type="button" variant="secondary" onClick={salvarChaveFiscal}>
-                      <Save className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                      Salvar Chave
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      disabled={savingFiscalApi || !fiscalApiKey.trim()}
+                      onClick={() => void salvarChaveFiscal(false)}
+                    >
+                      {savingFiscalApi ? (
+                        <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Save className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                      )}
+                      Salvar no Cofre
                     </Button>
                     <Button
                       type="button"
                       variant="outline"
-                      disabled={testingFiscalApi || !fiscalApiKey.trim()}
+                      disabled={
+                        testingFiscalApi || (!fiscalApiKey.trim() && !settings.has_fiscalapi_key)
+                      }
                       onClick={() => void testarFiscalApi()}
                     >
                       {testingFiscalApi ? (
@@ -1420,11 +1499,32 @@ export function TenantIntegrationsSettings() {
                       ) : (
                         <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
                       )}
-                      Testar Conexão
+                      Testar Conexão e Saldo
                     </Button>
+                    {settings.has_fiscalapi_key && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        className="text-destructive hover:text-destructive"
+                        disabled={savingFiscalApi}
+                        onClick={() => void salvarChaveFiscal(true)}
+                      >
+                        Remover Chave
+                      </Button>
+                    )}
                   </div>
                 )}
               </div>
+
+              {fiscalApiTestMsg && (
+                <Alert variant={fiscalApiTestMsg.ok ? "default" : "destructive"}>
+                  <AlertCircle className="h-4 w-4" />
+                  <AlertTitle>
+                    {fiscalApiTestMsg.ok ? "FiscalAPI conectada" : "Falha na verificação"}
+                  </AlertTitle>
+                  <AlertDescription>{fiscalApiTestMsg.text}</AlertDescription>
+                </Alert>
+              )}
             </section>
 
             {canEdit && (

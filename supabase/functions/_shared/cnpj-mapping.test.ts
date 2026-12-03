@@ -107,4 +107,35 @@ describe("mapeamento da consulta de CNPJ", () => {
     expect(providerFailed({ message: "CNPJ não encontrado" })).toBe(true);
     expect(providerFailed({ cnpj: CNPJ, razao_social: "Empresa Exemplo LTDA" })).toBe(false);
   });
+
+  it("mapeia opção pelo Simples Nacional e MEI da BrasilAPI e do CNPJ.ws", () => {
+    const brasil = mapCnpjProvider(
+      {
+        cnpj: CNPJ,
+        razao_social: "Fornecedor MEI Teste",
+        opcao_pelo_simples: true,
+        data_opcao_pelo_simples: "2022-01-10",
+        opcao_pelo_mei: true,
+        data_opcao_pelo_mei: "2022-01-10",
+      },
+      "BrasilAPI",
+    );
+    expect(brasil.simples_optante).toBe(true);
+    expect(brasil.mei_optante).toBe(true);
+    expect(brasil.simples_data_opcao).toBe("2022-01-10");
+
+    const cnpjWs = mapCnpjProvider(
+      {
+        cnpj: CNPJ,
+        razao_social: "Fornecedor Normal",
+        simples: {
+          simples: "Não",
+          mei: "Não",
+        },
+      },
+      "CNPJ.ws",
+    );
+    expect(cnpjWs.simples_optante).toBe(false);
+    expect(cnpjWs.mei_optante).toBe(false);
+  });
 });

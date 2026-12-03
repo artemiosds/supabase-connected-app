@@ -129,6 +129,7 @@ function publicSettings(row: Record<string, unknown> | null) {
     has_govbr_client_secret: Boolean(row.govbr_client_secret_ciphertext),
     govbr_redirect_uri: row.govbr_redirect_uri,
     agu_assistant_enabled: Boolean(row.agu_assistant_enabled),
+    has_fiscalapi_key: Boolean(row.fiscalapi_api_key_ciphertext),
     updated_at: row.updated_at,
   };
 }
@@ -228,6 +229,199 @@ Deno.serve(async (request: Request) => {
       200,
       origin,
     );
+  }
+
+  if (action === "save_fiscalapi") {
+    const rawKey = typeof body.fiscalapi_api_key === "string" ? body.fiscalapi_api_key.trim() : "";
+    const clearKey = body.clear_fiscalapi_api_key === true || rawKey.length === 0;
+    if (!clearKey && (rawKey.length < 8 || rawKey.length > 256 || /\s/.test(rawKey))) {
+      return response(
+        { error: "Informe uma chave FiscalAPI válida (sem espaços)." },
+        400,
+        origin,
+      );
+    }
+
+    let ciphertext: string | null = null;
+    if (!clearKey) {
+      let key: CryptoKey;
+      try {
+        key = await encryptionKey();
+      } catch {
+        console.error("INTEGRATION_SECRETS_KEY ausente ou inválida.");
+        return response(
+          { error: "O cofre de credenciais ainda não foi configurado no servidor." },
+          503,
+          origin,
+        );
+      }
+      try {
+        ciphertext = await encryptSecret(rawKey, key);
+      } catch {
+        return response({ error: "Não foi possível proteger a chave FiscalAPI." }, 500, origin);
+      }
+    }
+
+    const { data: existingRow, error: readErr } = await admin
+      .from("tenant_integration_settings")
+      .select("tenant_id")
+      .eq("tenant_id", tenantId)
+      .maybeSingle();
+    if (readErr) {
+      return response({ error: "Não foi possível atualizar a chave FiscalAPI." }, 500, origin);
+    }
+
+    const nowIso = new Date().toISOString();
+    const { data: savedRow, error: saveErr } = existingRow
+      ? await admin
+          .from("tenant_integration_settings")
+          .update({
+            fiscalapi_api_key_ciphertext: ciphertext,
+            updated_by: auth.user.id,
+            updated_at: nowIso,
+          })
+          .eq("tenant_id", tenantId)
+          .select("*")
+          .single()
+      : await admin
+          .from("tenant_integration_settings")
+          .insert({
+            tenant_id: tenantId,
+            fiscalapi_api_key_ciphertext: ciphertext,
+            updated_by: auth.user.id,
+            updated_at: nowIso,
+          })
+          .select("*")
+          .single();
+
+    if (saveErr || !savedRow) {
+      console.error("Falha ao salvar chave FiscalAPI:", saveErr?.message);
+      return response({ error: "Não foi possível salvar a chave FiscalAPI." }, 500, origin);
+    }
+
+    await admin.from("audit_events").insert({
+      tenant_id: tenantId,
+      actor_id: auth.user.id,
+      action: "UPDATE",
+      entity: "tenant_integration_settings",
+      entity_id: tenantId,
+      details: { fiscalapi_configured: Boolean(ciphertext) },
+    });
+
+    return response(
+      {
+        configuration: publicSettings(savedRow as Record<string, unknown>),
+        has_fiscalapi_key: Boolean(ciphertext),
+        mensagem: ciphertext
+          ? "Chave FiscalAPI criptografada e salva no cofre do servidor."
+          : "Chave FiscalAPI removida do cofre desta Secretaria.",
+      },
+      200,
+      origin,
+    );
+  }
+
+  if (action === "test_fiscalapi") {
+    let apiKey = typeof body.fiscalapi_api_key === "string" ? body.fiscalapi_api_key.trim() : "";
+    if (!apiKey) {
+      const { data: row, error: rowErr } = await admin
+        .from("tenant_integration_settings")
+        .select("fiscalapi_api_key_ciphertext")
+        .eq("tenant_id", tenantId)
+        .maybeSingle();
+      if (rowErr || !row?.fiscalapi_api_key_ciphertext) {
+        return response(
+          { ok: false, mensagem: "Nenhuma chave FiscalAPI configurada para esta Secretaria." },
+          200,
+          origin,
+        );
+      }
+      try {
+        apiKey = await decryptSecret(String(row.fiscalapi_api_key_ciphertext), await encryptionKey());
+      } catch {
+        return response(
+          { ok: false, mensagem: "Não foi possível decifrar a chave FiscalAPI armazenada." },
+          500,
+          origin,
+        );
+      }
+    }
+
+    if (apiKey.length < 8 || apiKey.length > 256 || /\s/.test(apiKey)) {
+      return response(
+        { ok: false, mensagem: "Formato de chave FiscalAPI inválido (remova espaços)." },
+        200,
+        origin,
+      );
+    }
+
+    try {
+      const fResp = await fetch("https://api.fiscalapi.com.br/api/saldo", {
+        method: "GET",
+        headers: {
+          "X-API-Key": apiKey,
+          Accept: "application/json",
+          "User-Agent": "PrimusGestao/1.0",
+        },
+        signal: AbortSignal.timeout(10_000),
+      });
+
+      if (fResp.status === 401 || fResp.status === 403) {
+        return response(
+          { ok: false, mensagem: "Chave FiscalAPI inválida ou sem permissão de acesso." },
+          200,
+          origin,
+        );
+      }
+      if (!fResp.ok) {
+        return response(
+          {
+            ok: false,
+            mensagem: `FiscalAPI respondeu HTTP ${fResp.status}. Verifique sua conta em app.fiscalapi.com.br.`,
+          },
+          200,
+          origin,
+        );
+      }
+      const saldoPayload = (await fResp.json().catch(() => null)) as Record<string, unknown> | null;
+      const creditos =
+        saldoPayload && typeof saldoPayload.creditos === "object" && saldoPayload.creditos !== null
+          ? (saldoPayload.creditos as Record<string, unknown>)
+          : saldoPayload;
+      const disponivel =
+        typeof creditos?.disponivel === "number"
+          ? creditos.disponivel
+          : typeof saldoPayload?.disponivel === "number"
+            ? saldoPayload.disponivel
+            : null;
+      const consultasRestantes =
+        typeof saldoPayload?.consultas_restantes === "number"
+          ? saldoPayload.consultas_restantes
+          : null;
+      const saldoInfo =
+        disponivel !== null
+          ? ` Saldo disponível: ${disponivel} crédito(s)${consultasRestantes !== null ? ` (~${consultasRestantes} consultas)` : ""}.`
+          : "";
+      return response(
+        {
+          ok: true,
+          disponivel,
+          consultasRestantes,
+          mensagem: `Conexão com a FiscalAPI validada no servidor com sucesso!${saldoInfo}`,
+        },
+        200,
+        origin,
+      );
+    } catch {
+      return response(
+        {
+          ok: false,
+          mensagem: "Não foi possível conectar ao servidor da FiscalAPI a partir do backend.",
+        },
+        200,
+        origin,
+      );
+    }
   }
 
   if (action === "start_drive_oauth") {
@@ -802,6 +996,7 @@ Deno.serve(async (request: Request) => {
     ["drive_client_secret", "drive_client_secret_ciphertext"],
     ["pncp_password", "pncp_password_ciphertext"],
     ["govbr_client_secret", "govbr_client_secret_ciphertext"],
+    ["fiscalapi_api_key", "fiscalapi_api_key_ciphertext"],
   ] as const;
   try {
     for (const [inputName, columnName] of secrets) {

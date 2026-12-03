@@ -1382,6 +1382,25 @@ function Fornecedores() {
                     Situação cadastral: {consultaCnpj.registration_status}
                   </Badge>
                 )}
+                {consultaCnpj &&
+                  (consultaCnpj.mei_optante === true ||
+                    consultaCnpj.simples_optante !== null &&
+                      consultaCnpj.simples_optante !== undefined) && (
+                    <Badge
+                      variant="outline"
+                      className={
+                        consultaCnpj.mei_optante || consultaCnpj.simples_optante
+                          ? "border-emerald-600 text-emerald-700"
+                          : "border-muted-foreground text-muted-foreground"
+                      }
+                    >
+                      {consultaCnpj.mei_optante
+                        ? "MEI (SIMEI — LC 123/2006)"
+                        : consultaCnpj.simples_optante
+                          ? "Simples Nacional (LC 123/2006)"
+                          : "Regime Normal (Não optante Simples)"}
+                    </Badge>
+                  )}
                 {consultaCnpj && (
                   <details className="rounded-md border bg-muted/20 p-3 text-sm">
                     <summary className="cursor-pointer font-medium">
@@ -1406,6 +1425,17 @@ function Fornecedores() {
                             ],
                             ["Data da situação", consultaCnpj.registration_status_date],
                             ["Motivo da situação", consultaCnpj.registration_status_reason],
+                            ["Porte", consultaCnpj.company_size],
+                            [
+                              "Simples Nacional / MEI",
+                              consultaCnpj.mei_optante
+                                ? `MEI${consultaCnpj.mei_data_opcao ? ` (desde ${consultaCnpj.mei_data_opcao})` : ""}`
+                                : consultaCnpj.simples_optante === true
+                                  ? `Optante${consultaCnpj.simples_data_opcao ? ` (desde ${consultaCnpj.simples_data_opcao})` : ""}`
+                                  : consultaCnpj.simples_optante === false
+                                    ? "Não optante"
+                                    : null,
+                            ],
                             [
                               "CNAE principal",
                               consultaCnpj.main_activity

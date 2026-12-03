@@ -12,6 +12,16 @@ export type AutomatedRegularityItem = {
   rawSituation: string;
 };
 
+export type SimplesNacionalInfo = {
+  simplesOptante: boolean | null;
+  simplesDataOpcao: string | null;
+  simplesDataExclusao: string | null;
+  meiOptante: boolean | null;
+  meiDataOpcao: string | null;
+  porte: string | null;
+  fonte: string;
+};
+
 export type AutomatedRegularityResult = {
   checkedAt: string;
   cnpj: string;
@@ -19,6 +29,7 @@ export type AutomatedRegularityResult = {
   isMatriz?: boolean | null;
   matrizCnpj?: string | null;
   uf?: string | null;
+  simplesNacional?: SimplesNacionalInfo | null;
   checks: AutomatedRegularityItem[];
   warnings: string[];
 };

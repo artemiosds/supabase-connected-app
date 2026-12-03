@@ -59,11 +59,14 @@ import {
   calcularCnpjMatriz,
   consultarRegularidadeAutomatica,
   ehCnpjFilial,
+  type SimplesNacionalInfo,
 } from "@/lib/supplier-regularity-lookup";
 import {
-  consultarCertidaoFiscalApi,
+  baixarPdfBase64Certidao,
+  consultarCertidoesViaServidor,
   type TipoCertidaoFiscal,
 } from "@/lib/fiscalapi-client";
+import { UFS_BRASIL } from "@/lib/inscricao-estadual";
 import { dataHojeLocalISO, formatarData } from "@/lib/contratacao";
 import { formatarCnpj } from "@/lib/cnpj";
 import { useTenant } from "@/hooks/use-tenant";
@@ -73,6 +76,7 @@ interface SupplierRegularityPanelProps {
   supplierId: string;
   supplierCnpj: string;
   supplierName?: string | undefined;
+  supplierUf?: string | null | undefined;
   canEdit?: boolean;
   onSolicitarAnaliseIa?: ((prompt: string) => void) | undefined;
 }
@@ -82,6 +86,7 @@ export function SupplierRegularityPanel({
   supplierId,
   supplierCnpj,
   supplierName,
+  supplierUf,
   canEdit = true,
   onSolicitarAnaliseIa,
 }: SupplierRegularityPanelProps) {
@@ -103,10 +108,24 @@ export function SupplierRegularityPanel({
   const [consultandoAuto, setConsultandoAuto] = useState(false);
   const [modalFiscalAberta, setModalFiscalAberta] = useState(false);
   const [consultandoFiscal, setConsultandoFiscal] = useState(false);
+  const [confirmoCustoFiscal, setConfirmoCustoFiscal] = useState(false);
+  const [ufConsultaFiscal, setUfConsultaFiscal] = useState(
+    (supplierUf ?? "").trim().toUpperCase(),
+  );
+  const [simplesInfo, setSimplesInfo] = useState<SimplesNacionalInfo | null>(null);
+  const [pdfsBase64Sessao, setPdfsBase64Sessao] = useState<
+    Record<string, { base64: string; fileName: string }>
+  >({});
   const [gerandoCapaPdf, setGerandoCapaPdf] = useState(false);
 
   const isFilial = ehCnpjFilial(supplierCnpj);
   const cnpjMatriz = calcularCnpjMatriz(supplierCnpj);
+
+  useEffect(() => {
+    setUfConsultaFiscal((supplierUf ?? "").trim().toUpperCase());
+    setSimplesInfo(null);
+    setPdfsBase64Sessao({});
+  }, [supplierId, supplierUf]);
 
   const carregar = useCallback(async () => {
     try {
@@ -165,6 +184,12 @@ export function SupplierRegularityPanel({
       setConsultandoAuto(true);
       setErro(null);
       const res = await consultarRegularidadeAutomatica({ tenantId, cnpj: cleanCnpj });
+      if (res.simplesNacional) {
+        setSimplesInfo(res.simplesNacional);
+      }
+      if (res.uf && !ufConsultaFiscal) {
+        setUfConsultaFiscal(res.uf);
+      }
       if (res.checks.length === 0) {
         toast.warning(res.warnings[0] || "Nenhum portal respondeu à consulta automática.");
         return;
@@ -213,28 +238,56 @@ export function SupplierRegularityPanel({
       toast.error("Esta consulta exige CNPJ válido com 14 dígitos.");
       return;
     }
+    if (!confirmoCustoFiscal) {
+      toast.warning("Marque a confirmação de consulta na conta FiscalAPI antes de prosseguir.");
+      return;
+    }
+    if (tipos.includes("estadual") && ufConsultaFiscal.length !== 2) {
+      toast.warning("Selecione a UF do fornecedor para consultar a CND Estadual.");
+      return;
+    }
     try {
       setConsultandoFiscal(true);
       setErro(null);
-      const resultados = await Promise.all(
-        tipos.map((tipo) =>
-          consultarCertidaoFiscalApi({
-            tenantId,
-            cnpj: cleanCnpj,
-            tipo,
-          }),
-        ),
-      );
+      const resposta = await consultarCertidoesViaServidor({
+        tenantId,
+        cnpj: cleanCnpj,
+        tipos,
+        uf: ufConsultaFiscal || undefined,
+        confirmoCusto: true,
+      });
 
+      if (resposta.simplesNacional) {
+        setSimplesInfo(resposta.simplesNacional);
+      }
+
+      const resultados = resposta.results ?? [];
       const sucessoCount = resultados.filter((r) => r.sucesso).length;
       const avisoSemChave = resultados.find((r) => !r.sucesso);
 
-      if (sucessoCount === 0 && avisoSemChave) {
-        toast.warning(avisoSemChave.mensagem);
+      if (!resposta.hasKey || (sucessoCount === 0 && avisoSemChave)) {
+        toast.warning(
+          avisoSemChave?.mensagem ||
+            "Chave FiscalAPI não configurada no cofre desta Secretaria (Configurações → Integrações).",
+        );
         return;
       }
 
       const validos = resultados.filter((r) => r.sucesso);
+      const novosPdfs: Record<string, { base64: string; fileName: string }> = {};
+      for (const item of validos) {
+        if (item.pdfBase64) {
+          const chaveMem = `${item.fonte}|${item.numeroCertidao ?? ""}`;
+          novosPdfs[chaveMem] = {
+            base64: item.pdfBase64,
+            fileName: `certidao-${item.tipo}-${cleanCnpj}-${dataHojeLocalISO()}.pdf`,
+          };
+        }
+      }
+      if (Object.keys(novosPdfs).length > 0) {
+        setPdfsBase64Sessao((prev) => ({ ...prev, ...novosPdfs }));
+      }
+
       await Promise.all(
         validos.map((item) =>
           registrarVerificacaoRegularidade({
@@ -253,6 +306,7 @@ export function SupplierRegularityPanel({
       );
       await carregar();
       setModalFiscalAberta(false);
+      setConfirmoCustoFiscal(false);
 
       const irregulares = validos.filter((v) => v.status === "irregular").length;
       if (irregulares > 0) {
@@ -342,6 +396,40 @@ export function SupplierRegularityPanel({
               <strong>Matriz ({formatarCnpj(cnpjMatriz)})</strong>, enquanto o CRF/FGTS e as
               certidões estaduais/municipais devem considerar o CNPJ desta filial (
               {formatarCnpj(supplierCnpj)}).
+            </p>
+          </div>
+        </div>
+      )}
+
+      {simplesInfo && (
+        <div
+          className={`flex items-start gap-2 rounded-md border p-3 text-xs ${
+            simplesInfo.meiOptante || simplesInfo.simplesOptante
+              ? "border-emerald-300 bg-emerald-50 text-emerald-950 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200"
+              : "border-border bg-muted/40 text-foreground"
+          }`}
+        >
+          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+          <div>
+            <p className="font-semibold">
+              Enquadramento Tributário ({simplesInfo.fonte}):{" "}
+              {simplesInfo.meiOptante
+                ? "Microempreendedor Individual — MEI (SIMEI)"
+                : simplesInfo.simplesOptante
+                  ? "Optante pelo Simples Nacional"
+                  : simplesInfo.simplesOptante === false
+                    ? "Não optante pelo Simples Nacional"
+                    : "Regime não informado na base aberta"}
+              {simplesInfo.porte ? ` · Porte: ${simplesInfo.porte}` : ""}
+            </p>
+            <p className="mt-0.5 text-[11px] opacity-90">
+              {simplesInfo.meiOptante || simplesInfo.simplesOptante
+                ? `LC 123/2006 (art. 43): direito a prazo de 5 dias úteis (prorrogáveis por +5) para regularidade fiscal tardia. IN RFB 1.234/2012: dispensa retenção de IR/CSLL/PIS/COFINS na fonte mediante comprovação da opção${
+                    simplesInfo.meiDataOpcao || simplesInfo.simplesDataOpcao
+                      ? ` (opção desde ${simplesInfo.meiDataOpcao ?? simplesInfo.simplesDataOpcao})`
+                      : ""
+                  }.`
+                : "Retenções tributárias na liquidação devem observar a tabela padrão da IN RFB 1.234/2012."}
             </p>
           </div>
         </div>
@@ -562,21 +650,45 @@ export function SupplierRegularityPanel({
                           {formatarData(item.checked_at)}
                         </TableCell>
                         <TableCell className="text-right">
-                          {item.evidence_url ? (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              className="h-7 px-2.5 text-xs font-medium"
-                              asChild
-                            >
-                              <a href={item.evidence_url} target="_blank" rel="noopener noreferrer">
-                                <Download className="mr-1.5 h-3 w-3" aria-hidden="true" />
-                                Baixar Certidão (PDF)
-                              </a>
-                            </Button>
-                          ) : (
-                            <span className="text-muted-foreground text-[11px]">—</span>
-                          )}
+                          {(() => {
+                            const pdfMem =
+                              pdfsBase64Sessao[`${item.source}|${item.certificate_number ?? ""}`];
+                            if (pdfMem) {
+                              return (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-7 px-2.5 text-xs font-medium"
+                                  onClick={() =>
+                                    baixarPdfBase64Certidao(pdfMem.base64, pdfMem.fileName)
+                                  }
+                                >
+                                  <Download className="mr-1.5 h-3 w-3" aria-hidden="true" />
+                                  Baixar PDF
+                                </Button>
+                              );
+                            }
+                            if (item.evidence_url) {
+                              return (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-7 px-2.5 text-xs font-medium"
+                                  asChild
+                                >
+                                  <a
+                                    href={item.evidence_url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                  >
+                                    <Download className="mr-1.5 h-3 w-3" aria-hidden="true" />
+                                    Baixar Certidão (PDF)
+                                  </a>
+                                </Button>
+                              );
+                            }
+                            return <span className="text-muted-foreground text-[11px]">—</span>;
+                          })()}
                         </TableCell>
                       </TableRow>
                     );
@@ -588,75 +700,143 @@ export function SupplierRegularityPanel({
         </CardContent>
       </Card>
 
-      {/* Modal: Consultar Certidões Oficiais (FiscalAPI) */}
+      {/* Modal: Consultar Certidões Oficiais (FiscalAPI Proxy Seguro) */}
       <Dialog
         open={modalFiscalAberta}
         onOpenChange={(open) => {
-          if (!consultandoFiscal) setModalFiscalAberta(open);
+          if (!consultandoFiscal) {
+            setModalFiscalAberta(open);
+            if (!open) setConfirmoCustoFiscal(false);
+          }
         }}
       >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <FileCheck className="h-4 w-4 text-primary" aria-hidden="true" />
-              Consultar Certidões Oficiais
+              Consultar Certidões Oficiais (Proxy Seguro)
             </DialogTitle>
             <DialogDescription>
-              Selecione qual certidão deseja consultar em tempo real para o CNPJ{" "}
-              {formatarCnpj(supplierCnpj)} via FiscalAPI:
+              Consulta em tempo real no CNPJ {formatarCnpj(supplierCnpj)} usando a chave da
+              FiscalAPI protegida no cofre do servidor.
             </DialogDescription>
           </DialogHeader>
-          <div className="grid gap-2 py-2">
-            <Button
-              type="button"
-              variant="outline"
-              className="justify-start"
-              disabled={consultandoFiscal}
-              onClick={() => void handleConsultaFiscalApi(["cndt"])}
-            >
-              CNDT (Débitos Trabalhistas - TST)
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              className="justify-start"
-              disabled={consultandoFiscal}
-              onClick={() => void handleConsultaFiscalApi(["fgts"])}
-            >
-              CRF / FGTS (Caixa Econômica)
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              className="justify-start"
-              disabled={consultandoFiscal}
-              onClick={() => void handleConsultaFiscalApi(["federal"])}
-            >
-              CND Federal (Receita / PGFN)
-            </Button>
-            <Button
-              type="button"
-              variant="default"
-              className="mt-1 justify-start"
-              disabled={consultandoFiscal}
-              onClick={() => void handleConsultaFiscalApi(["cndt", "fgts", "federal"])}
-            >
-              {consultandoFiscal ? (
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
-              ) : (
-                <Sparkles className="mr-2 h-4 w-4" aria-hidden="true" />
-              )}
-              {consultandoFiscal
-                ? "Consultando certidões..."
-                : "Consultar Pacote Completo (Todas)"}
-            </Button>
+
+          <div className="space-y-3 py-1">
+            <div className="space-y-1.5">
+              <Label htmlFor="fiscal-uf-select" className="text-xs">
+                UF para CND Estadual (SEFAZ)
+              </Label>
+              <Select
+                value={ufConsultaFiscal || "_none"}
+                onValueChange={(v) => setUfConsultaFiscal(v === "_none" ? "" : v)}
+              >
+                <SelectTrigger id="fiscal-uf-select" className="h-8 text-xs">
+                  <SelectValue placeholder="Selecione a UF (opcional)" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="_none">Não consultar Estadual</SelectItem>
+                  {UFS_BRASIL.map((uf) => (
+                    <SelectItem key={uf} value={uf}>
+                      {uf}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <label className="flex cursor-pointer items-start gap-2 rounded-md border bg-amber-50/70 p-2.5 text-xs text-amber-950 dark:bg-amber-950/30 dark:text-amber-200">
+              <input
+                type="checkbox"
+                checked={confirmoCustoFiscal}
+                onChange={(e) => setConfirmoCustoFiscal(e.target.checked)}
+                className="mt-0.5 rounded border-amber-400"
+              />
+              <span>
+                Confirmo o consumo de saldo na conta FiscalAPI desta Secretaria conforme o plano
+                contratado.
+              </span>
+            </label>
+
+            <div className="grid gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                className="justify-start"
+                disabled={consultandoFiscal || !confirmoCustoFiscal}
+                onClick={() => void handleConsultaFiscalApi(["cndt"])}
+              >
+                CNDT (Débitos Trabalhistas - TST)
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="justify-start"
+                disabled={consultandoFiscal || !confirmoCustoFiscal}
+                onClick={() => void handleConsultaFiscalApi(["fgts"])}
+              >
+                CRF / FGTS (Caixa Econômica)
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="justify-start"
+                disabled={consultandoFiscal || !confirmoCustoFiscal}
+                onClick={() => void handleConsultaFiscalApi(["federal"])}
+              >
+                CND Federal (Receita / PGFN){isFilial ? " · Matriz" : ""}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="justify-start"
+                disabled={consultandoFiscal || !confirmoCustoFiscal || !ufConsultaFiscal}
+                onClick={() => void handleConsultaFiscalApi(["estadual"])}
+              >
+                CND Estadual (SEFAZ {ufConsultaFiscal ? `/ ${ufConsultaFiscal}` : "— selecione UF"})
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="justify-start"
+                disabled={consultandoFiscal || !confirmoCustoFiscal}
+                onClick={() => void handleConsultaFiscalApi(["simples"])}
+              >
+                Simples Nacional / SIMEI (Receita Federal)
+              </Button>
+              <Button
+                type="button"
+                variant="default"
+                className="mt-1 justify-start"
+                disabled={consultandoFiscal || !confirmoCustoFiscal}
+                onClick={() =>
+                  void handleConsultaFiscalApi(
+                    ufConsultaFiscal
+                      ? ["cndt", "fgts", "federal", "estadual"]
+                      : ["cndt", "fgts", "federal"],
+                  )
+                }
+              >
+                {consultandoFiscal ? (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Sparkles className="mr-2 h-4 w-4" aria-hidden="true" />
+                )}
+                {consultandoFiscal
+                  ? "Consultando certidões..."
+                  : `Consultar Pacote Completo (${ufConsultaFiscal ? "4 certidões" : "3 federais"})`}
+              </Button>
+            </div>
           </div>
           <DialogFooter>
             <Button
               type="button"
               variant="ghost"
               disabled={consultandoFiscal}
-              onClick={() => setModalFiscalAberta(false)}
+              onClick={() => {
+                setModalFiscalAberta(false);
+                setConfirmoCustoFiscal(false);
+              }}
             >
               Fechar
             </Button>

@@ -68,6 +68,13 @@ export interface JsonObject {
   qsa?: unknown;
   QSA?: unknown;
   socios?: unknown;
+  simples?: unknown;
+  opcao_pelo_simples?: unknown;
+  data_opcao_pelo_simples?: unknown;
+  data_exclusao_do_simples?: unknown;
+  opcao_pelo_mei?: unknown;
+  data_opcao_pelo_mei?: unknown;
+  data_exclusao_do_mei?: unknown;
   success?: unknown;
   status?: unknown;
   message?: unknown;
@@ -133,9 +140,28 @@ export interface CnpjLookupData {
   main_activity: CnpjActivity | null;
   secondary_activities: CnpjActivity[];
   partners: CnpjPartner[];
+  simples_optante?: boolean | null;
+  simples_data_opcao?: string | null;
+  simples_data_exclusao?: string | null;
+  mei_optante?: boolean | null;
+  mei_data_opcao?: string | null;
+  mei_data_exclusao?: string | null;
   source: string;
   sources: string[];
   consulted_at: string;
+}
+
+function parseSimplesBool(value: unknown): boolean | null {
+  if (typeof value === "boolean") return value;
+  if (typeof value !== "string") return null;
+  const norm = value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase();
+  if (norm === "sim" || norm === "true" || norm === "optante") return true;
+  if (norm === "nao" || norm === "false" || norm === "nao optante") return false;
+  return null;
 }
 
 function object(value: unknown): JsonObject {
@@ -242,6 +268,7 @@ export function mapCnpjProvider(raw: JsonObject, source: string, now = new Date(
   const endereco = object(data.endereco ?? est.endereco);
   const address = object(data.address);
   const telefones = Array.isArray(data.telefones) ? object(data.telefones[0]) : {};
+  const simplesNode = object(data.simples);
 
   const mainActivity =
     activity(data.cnae_fiscal, data.cnae_fiscal_descricao) ??
@@ -340,6 +367,16 @@ export function mapCnpjProvider(raw: JsonObject, source: string, now = new Date(
     main_activity: mainActivity,
     secondary_activities: activities(data.cnaes_secundarios ?? data.atividades_secundarias),
     partners: partners(data.qsa ?? data.QSA ?? data.socios),
+    simples_optante:
+      parseSimplesBool(data.opcao_pelo_simples) ?? parseSimplesBool(simplesNode["simples"]),
+    simples_data_opcao: first(data.data_opcao_pelo_simples, simplesNode["data_opcao_simples"]),
+    simples_data_exclusao: first(
+      data.data_exclusao_do_simples,
+      simplesNode["data_exclusao_simples"],
+    ),
+    mei_optante: parseSimplesBool(data.opcao_pelo_mei) ?? parseSimplesBool(simplesNode["mei"]),
+    mei_data_opcao: first(data.data_opcao_pelo_mei, simplesNode["data_opcao_mei"]),
+    mei_data_exclusao: first(data.data_exclusao_do_mei, simplesNode["data_exclusao_mei"]),
     source,
     sources: [source],
     consulted_at: now.toISOString(),
@@ -370,10 +407,16 @@ export function combineCnpjResults(
         continue;
       const current = merged[key];
       const empty =
-        current === null || current === "" || (Array.isArray(current) && current.length === 0);
+        current === undefined ||
+        current === null ||
+        current === "" ||
+        (Array.isArray(current) && current.length === 0);
       const value = item[key];
       const hasValue =
-        value !== null && value !== "" && !(Array.isArray(value) && value.length === 0);
+        value !== undefined &&
+        value !== null &&
+        value !== "" &&
+        !(Array.isArray(value) && value.length === 0);
       if (empty && hasValue) Object.assign(merged, { [key]: value });
     }
   }
