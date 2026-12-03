@@ -19,6 +19,8 @@ import {
   CheckCircle2,
   Download,
   ContactRound,
+  ExternalLink,
+  FileText,
   History,
   Loader2,
   Pencil,
@@ -39,6 +41,10 @@ import { useAuth } from "@/hooks/use-auth";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { OfflineDraftBanner } from "@/components/common/offline-draft-banner";
 import { formatarCnpj, normalizarCnpj, validarCnpj } from "@/lib/cnpj";
+import {
+  downloadComprovanteCadastralDocx,
+  downloadComprovanteCadastralPdf,
+} from "@/lib/supplier-cnpj-comprovante-pdf";
 import { validarInscricaoEstadual } from "@/lib/inscricao-estadual";
 import {
   cnpjDivergente,
@@ -195,6 +201,9 @@ function Fornecedores() {
   const cepRequest = useRef(0);
   const [consultandoCnpj, setConsultandoCnpj] = useState(false);
   const [consultaCnpj, setConsultaCnpj] = useState<CnpjLookupData | null>(null);
+  const [baixandoComprovanteCnpj, setBaixandoComprovanteCnpj] = useState<"pdf" | "docx" | null>(
+    null,
+  );
   const consultaCnpjRef = useRef(0);
   const ultimoCnpjConsultadoRef = useRef("");
   const [resumosSancoes, setResumosSancoes] = useState<ResumoSancaoFornecedor[]>([]);
@@ -1384,8 +1393,8 @@ function Fornecedores() {
                 )}
                 {consultaCnpj &&
                   (consultaCnpj.mei_optante === true ||
-                    consultaCnpj.simples_optante !== null &&
-                      consultaCnpj.simples_optante !== undefined) && (
+                    (consultaCnpj.simples_optante !== null &&
+                      consultaCnpj.simples_optante !== undefined)) && (
                     <Badge
                       variant="outline"
                       className={
@@ -1402,67 +1411,238 @@ function Fornecedores() {
                     </Badge>
                   )}
                 {consultaCnpj && (
-                  <details className="rounded-md border bg-muted/20 p-3 text-sm">
+                  <details open className="rounded-md border bg-muted/20 p-3 text-sm">
                     <summary className="cursor-pointer font-medium">
-                      Comprovante cadastral e QSA
+                      Comprovante de Inscrição e de Situação Cadastral + QSA (Padrão RFB)
                     </summary>
                     <div className="mt-3 space-y-3">
-                      <p className="text-xs text-muted-foreground">
-                        Fonte(s): {consultaCnpj.sources.join(", ") || consultaCnpj.source} ·
-                        Consulta em {new Date(consultaCnpj.consulted_at).toLocaleString("pt-BR")}
-                      </p>
-                      <div className="grid gap-2 sm:grid-cols-2">
-                        {(
-                          [
-                            [
-                              "Capital social",
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded border bg-background p-2.5">
+                        <div className="space-y-0.5">
+                          <p className="text-xs font-semibold uppercase tracking-wide text-foreground">
+                            República Federativa do Brasil · Cadastro Nacional da Pessoa Jurídica
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            Fonte(s): {consultaCnpj.sources.join(", ") || consultaCnpj.source} ·
+                            Consulta em{" "}
+                            {new Date(consultaCnpj.consulted_at).toLocaleString("pt-BR")}
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="default"
+                            disabled={baixandoComprovanteCnpj !== null}
+                            onClick={async () => {
+                              setBaixandoComprovanteCnpj("pdf");
+                              try {
+                                await downloadComprovanteCadastralPdf({
+                                  data: consultaCnpj,
+                                  tenantId: selecionado?.id ?? "",
+                                  tenantName: selecionado?.nome ?? "Órgão Contratante",
+                                });
+                                toast.success("Comprovante Cadastral e QSA exportado em PDF.");
+                              } catch (err) {
+                                toast.error(
+                                  err instanceof Error
+                                    ? err.message
+                                    : "Falha ao gerar PDF do comprovante.",
+                                );
+                              } finally {
+                                setBaixandoComprovanteCnpj(null);
+                              }
+                            }}
+                          >
+                            {baixandoComprovanteCnpj === "pdf" ? (
+                              <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Download className="mr-1.5 h-3.5 w-3.5" />
+                            )}
+                            Baixar PDF Oficial
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={baixandoComprovanteCnpj !== null}
+                            onClick={async () => {
+                              setBaixandoComprovanteCnpj("docx");
+                              try {
+                                await downloadComprovanteCadastralDocx({
+                                  data: consultaCnpj,
+                                  tenantName: selecionado?.nome ?? "Órgão Contratante",
+                                });
+                                toast.success("Comprovante Cadastral e QSA exportado em DOCX.");
+                              } catch (err) {
+                                toast.error(
+                                  err instanceof Error
+                                    ? err.message
+                                    : "Falha ao gerar DOCX do comprovante.",
+                                );
+                              } finally {
+                                setBaixandoComprovanteCnpj(null);
+                              }
+                            }}
+                          >
+                            {baixandoComprovanteCnpj === "docx" ? (
+                              <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <FileText className="mr-1.5 h-3.5 w-3.5" />
+                            )}
+                            Baixar DOCX
+                          </Button>
+                          <Button type="button" size="sm" variant="outline" asChild>
+                            <a
+                              href={`https://solucoes.receita.fazenda.gov.br/Servicos/cnpjreva/cnpjreva_solicitacao.asp?cnpj=${normalizarCnpj(consultaCnpj.cnpj ?? "")}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
+                              Portal RFB (c/ CAPTCHA)
+                            </a>
+                          </Button>
+                        </div>
+                      </div>
+
+                      <div className="grid gap-2 rounded border bg-background p-2.5 sm:grid-cols-3">
+                        <div>
+                          <p className="text-[11px] uppercase text-muted-foreground">
+                            Número de Inscrição
+                          </p>
+                          <p className="font-mono font-semibold">
+                            {formatarCnpj(consultaCnpj.cnpj ?? "")} ·{" "}
+                            {normalizarCnpj(consultaCnpj.cnpj ?? "").slice(8, 12) === "0001"
+                              ? "MATRIZ"
+                              : "FILIAL"}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[11px] uppercase text-muted-foreground">
+                            Data de Abertura
+                          </p>
+                          <p>{consultaCnpj.opening_date ?? "—"}</p>
+                        </div>
+                        <div>
+                          <p className="text-[11px] uppercase text-muted-foreground">
+                            Situação Cadastral
+                          </p>
+                          <p className="font-medium">
+                            {consultaCnpj.registration_status ?? "—"}
+                            {consultaCnpj.registration_status_date
+                              ? ` (${consultaCnpj.registration_status_date})`
+                              : ""}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="grid gap-2 rounded border bg-background p-2.5 sm:grid-cols-2">
+                        <div>
+                          <p className="text-[11px] uppercase text-muted-foreground">
+                            Nome Empresarial (Razão Social)
+                          </p>
+                          <p className="font-medium break-words">
+                            {consultaCnpj.legal_name ?? "—"}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[11px] uppercase text-muted-foreground">
+                            Nome de Fantasia · Porte
+                          </p>
+                          <p className="break-words">
+                            {[consultaCnpj.trade_name ?? "********", consultaCnpj.company_size]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[11px] uppercase text-muted-foreground">
+                            Natureza Jurídica
+                          </p>
+                          <p className="break-words">{consultaCnpj.legal_nature ?? "—"}</p>
+                        </div>
+                        <div>
+                          <p className="text-[11px] uppercase text-muted-foreground">
+                            Capital Social · Simples / MEI
+                          </p>
+                          <p className="break-words">
+                            {[
                               consultaCnpj.share_capital === null
                                 ? null
                                 : consultaCnpj.share_capital.toLocaleString("pt-BR", {
                                     style: "currency",
                                     currency: "BRL",
                                   }),
-                            ],
-                            ["Data da situação", consultaCnpj.registration_status_date],
-                            ["Motivo da situação", consultaCnpj.registration_status_reason],
-                            ["Porte", consultaCnpj.company_size],
-                            [
-                              "Simples Nacional / MEI",
                               consultaCnpj.mei_optante
                                 ? `MEI${consultaCnpj.mei_data_opcao ? ` (desde ${consultaCnpj.mei_data_opcao})` : ""}`
                                 : consultaCnpj.simples_optante === true
-                                  ? `Optante${consultaCnpj.simples_data_opcao ? ` (desde ${consultaCnpj.simples_data_opcao})` : ""}`
+                                  ? `Simples Nacional${consultaCnpj.simples_data_opcao ? ` (desde ${consultaCnpj.simples_data_opcao})` : ""}`
                                   : consultaCnpj.simples_optante === false
-                                    ? "Não optante"
+                                    ? "Não optante pelo Simples"
                                     : null,
-                            ],
-                            [
-                              "CNAE principal",
-                              consultaCnpj.main_activity
-                                ? [
-                                    consultaCnpj.main_activity.code,
-                                    consultaCnpj.main_activity.description,
-                                  ]
-                                    .filter(Boolean)
-                                    .join(" — ")
-                                : null,
-                            ],
-                          ] as const
-                        ).map(([label, value]) =>
-                          value ? (
-                            <div key={label}>
-                              <p className="text-xs text-muted-foreground">{label}</p>
-                              <p className="break-words">{value}</p>
-                            </div>
-                          ) : null,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ") || "—"}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[11px] uppercase text-muted-foreground">
+                            Endereço Completo (Logradouro, Bairro, CEP, Município/UF)
+                          </p>
+                          <p className="break-words">
+                            {[
+                              [
+                                consultaCnpj.street,
+                                consultaCnpj.street_number,
+                                consultaCnpj.complement,
+                              ]
+                                .filter(Boolean)
+                                .join(", "),
+                              consultaCnpj.neighborhood,
+                              consultaCnpj.postal_code ? `CEP ${consultaCnpj.postal_code}` : null,
+                              [consultaCnpj.city, consultaCnpj.state].filter(Boolean).join("/"),
+                            ]
+                              .filter(Boolean)
+                              .join(" — ") || "—"}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[11px] uppercase text-muted-foreground">
+                            Telefone · E-mail · Motivo da Situação
+                          </p>
+                          <p className="break-words">
+                            {[
+                              consultaCnpj.contact_phone,
+                              consultaCnpj.contact_email,
+                              consultaCnpj.registration_status_reason,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ") || "—"}
+                          </p>
+                        </div>
+                        {consultaCnpj.main_activity && (
+                          <div className="sm:col-span-2">
+                            <p className="text-[11px] uppercase text-muted-foreground">
+                              Atividade Econômica Principal (CNAE)
+                            </p>
+                            <p className="break-words">
+                              {[
+                                consultaCnpj.main_activity.code,
+                                consultaCnpj.main_activity.description,
+                              ]
+                                .filter(Boolean)
+                                .join(" — ")}
+                            </p>
+                          </div>
                         )}
                       </div>
+
                       {consultaCnpj.secondary_activities.length > 0 && (
-                        <div>
-                          <p className="mb-1 text-xs font-medium text-muted-foreground">
-                            CNAEs secundários
+                        <div className="rounded border bg-background p-2.5">
+                          <p className="mb-1 text-[11px] font-medium uppercase text-muted-foreground">
+                            Atividades Econômicas Secundárias (
+                            {consultaCnpj.secondary_activities.length})
                           </p>
-                          <ul className="list-inside list-disc space-y-1">
+                          <ul className="list-inside list-disc space-y-1 text-xs">
                             {consultaCnpj.secondary_activities.map((item, index) => (
                               <li key={item.code ?? index}>
                                 {[item.code, item.description].filter(Boolean).join(" — ")}
@@ -1472,18 +1652,20 @@ function Fornecedores() {
                         </div>
                       )}
                       <div>
-                        <p className="mb-1 text-xs font-medium text-muted-foreground">
-                          Quadro de Sócios e Administradores
+                        <p className="mb-1 text-[11px] font-medium uppercase text-muted-foreground">
+                          Quadro de Sócios e Administradores (QSA) — {consultaCnpj.partners.length}{" "}
+                          registro(s)
                         </p>
                         {consultaCnpj.partners.length ? (
-                          <ul className="space-y-2">
+                          <ul className="grid gap-2 sm:grid-cols-2">
                             {consultaCnpj.partners.map((partner, index) => (
                               <li key={index} className="rounded border bg-background p-2">
                                 <p className="font-medium">{partner.name}</p>
-                                {partner.qualification && (
+                                {(partner.qualification || partner.age_range) && (
                                   <p className="text-xs text-muted-foreground">
-                                    {partner.qualification}
-                                    {partner.age_range ? ` · ${partner.age_range}` : ""}
+                                    {[partner.qualification, partner.age_range]
+                                      .filter(Boolean)
+                                      .join(" · ")}
                                   </p>
                                 )}
                               </li>
@@ -1496,8 +1678,10 @@ function Fornecedores() {
                         )}
                       </div>
                       <p className="text-xs text-muted-foreground">
-                        Informações cadastrais para consulta; não substituem certidões oficiais nem
-                        comprovam regularidade fiscal.
+                        Espelho cadastral estruturado no padrão RFB com timbre da Secretaria. O
+                        portal oficial da Receita Federal exige CAPTCHA interativo humano; para
+                        certidões fiscais/trabalhistas oficiais utilize a aba{" "}
+                        <strong>Regularidade</strong>.
                       </p>
                     </div>
                   </details>

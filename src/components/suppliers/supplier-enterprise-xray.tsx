@@ -4,20 +4,29 @@ import {
   Award,
   Building2,
   CheckCircle2,
+  Download,
+  ExternalLink,
+  FileText,
   Loader2,
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
   Users,
 } from "lucide-react";
+import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { useTenant } from "@/hooks/use-tenant";
 import { formatarCnpj } from "@/lib/cnpj";
 import { formatarData, formatarMoeda } from "@/lib/contratacao";
 import { db } from "@/lib/db";
 import { consultarIbgeCnae, type IbgeCnaeDetalhe } from "@/lib/public-intelligence";
+import {
+  downloadComprovanteCadastralDocx,
+  downloadComprovanteCadastralPdf,
+} from "@/lib/supplier-cnpj-comprovante-pdf";
 import {
   consultarRegularidadeAutomatica,
   type AutomatedRegularityResult,
@@ -44,7 +53,9 @@ export function SupplierEnterpriseXray({
   tarefasCriticas,
   valorContratadoTotal,
 }: SupplierEnterpriseXrayProps) {
+  const { selecionado } = useTenant();
   const [loading, setLoading] = useState(false);
+  const [downloading, setDownloading] = useState<"pdf" | "docx" | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [rfbData, setRfbData] = useState<CnpjLookupData | null>(null);
   const [autoData, setAutoData] = useState<AutomatedRegularityResult | null>(null);
@@ -141,20 +152,99 @@ export function SupplierEnterpriseXray({
             nº 14.133/2021 para o CNPJ {formatarCnpj(cleanCnpj)}.
           </p>
         </div>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          disabled={loading}
-          onClick={() => void carregarRaioX()}
-        >
-          {loading ? (
-            <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-          ) : (
-            <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
+        <div className="flex flex-wrap items-center gap-1.5">
+          {rfbData && (
+            <>
+              <Button
+                type="button"
+                size="sm"
+                variant="default"
+                disabled={downloading !== null}
+                onClick={async () => {
+                  setDownloading("pdf");
+                  try {
+                    await downloadComprovanteCadastralPdf({
+                      data: rfbData,
+                      tenantId,
+                      tenantName: selecionado?.nome ?? "Órgão Contratante",
+                    });
+                    toast.success("Comprovante Cadastral e QSA exportado em PDF.");
+                  } catch (err) {
+                    toast.error(
+                      err instanceof Error
+                        ? err.message
+                        : "Falha ao gerar PDF do Comprovante Cadastral.",
+                    );
+                  } finally {
+                    setDownloading(null);
+                  }
+                }}
+              >
+                {downloading === "pdf" ? (
+                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Download className="mr-1.5 h-3.5 w-3.5" />
+                )}
+                Baixar Comprovante &amp; QSA (PDF)
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={downloading !== null}
+                onClick={async () => {
+                  setDownloading("docx");
+                  try {
+                    await downloadComprovanteCadastralDocx({
+                      data: rfbData,
+                      tenantName: selecionado?.nome ?? "Órgão Contratante",
+                    });
+                    toast.success("Comprovante Cadastral e QSA exportado em DOCX.");
+                  } catch (err) {
+                    toast.error(
+                      err instanceof Error
+                        ? err.message
+                        : "Falha ao gerar DOCX do Comprovante Cadastral.",
+                    );
+                  } finally {
+                    setDownloading(null);
+                  }
+                }}
+              >
+                {downloading === "docx" ? (
+                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <FileText className="mr-1.5 h-3.5 w-3.5" />
+                )}
+                DOCX
+              </Button>
+              <Button type="button" size="sm" variant="outline" asChild>
+                <a
+                  href={`https://solucoes.receita.fazenda.gov.br/Servicos/cnpjreva/cnpjreva_solicitacao.asp?cnpj=${cleanCnpj}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
+                  Portal RFB
+                </a>
+              </Button>
+            </>
           )}
-          Atualizar Raio-X
-        </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={loading}
+            onClick={() => void carregarRaioX()}
+          >
+            {loading ? (
+              <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
+            )}
+            Atualizar Raio-X
+          </Button>
+        </div>
       </div>
 
       {erro && (
