@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildParecerTecnicoSaudeDocumentText,
+  calcularImpactoContratacaoSaude,
   gerarMinutaFundamentacaoSaude14133,
   obterDadosInteligenciaSaude,
 } from "./public-health-intelligence";
@@ -88,5 +89,58 @@ describe("public-health-intelligence", () => {
     expect(minuta).toContain("LEI 14.133/2021");
     expect(minuta).toContain("Oriximiná/PA");
     expect(minuta).toContain("15,0%");
+  });
+
+  it("recalcula SIOPS, FNS e marca origem 'informado' quando valores homologados são fornecidos", () => {
+    const dados = obterDadosInteligenciaSaude({
+      codIbge: "1505304",
+      municipio: "Oriximiná",
+      uf: "PA",
+      exercicio: 2026,
+      receitaImpostosTransferencias: 100000000,
+      despesaAspsPropria: 14000000,
+      totalFns: 40000000,
+      bimestreReferencia: "5º Bimestre/2026",
+    });
+
+    expect(dados.origemDados).toBe("informado");
+    expect(dados.bimestreReferencia).toBe("5º Bimestre/2026");
+    expect(dados.siops.percentualAplicado).toBe(14);
+    expect(dados.siops.cumpreLimite).toBe(false);
+    expect(dados.siops.saldoDiferencaLimite).toBe(-1000000);
+    expect(dados.totalFns).toBe(40000000);
+    expect(dados.blocosFns[0]?.valorEstimadoExercicio).toBe(20800000);
+  });
+
+  it("calcula impacto orçamentário da contratação e inclui no parecer e minuta 14.133", () => {
+    const dados = obterDadosInteligenciaSaude({
+      codIbge: "1505304",
+      municipio: "Oriximiná",
+      uf: "PA",
+      receitaImpostosTransferencias: 100000000,
+      despesaAspsPropria: 18000000,
+      totalFns: 30000000,
+    });
+
+    const impacto = calcularImpactoContratacaoSaude(dados, 1500000);
+    expect(impacto).not.toBeNull();
+    expect(impacto?.percentualSobreFns).toBe(5);
+    expect(impacto?.novoPercentualSiops).toBe(19.5);
+    expect(impacto?.ganhoPontosPercentuais).toBe(1.5);
+
+    const parecer = buildParecerTecnicoSaudeDocumentText(dados, {
+      valorContratacao: 1500000,
+      objetoContratacao: "Aquisição de medicamentos hospitalares",
+    });
+    expect(parecer).toContain("ANÁLISE DE IMPACTO ORÇAMENTÁRIO");
+    expect(parecer).toContain("Aquisição de medicamentos hospitalares");
+    expect(parecer).toContain("19,50%");
+
+    const minuta = gerarMinutaFundamentacaoSaude14133(dados, {
+      valorContratacao: 1500000,
+      objetoContratacao: "Aquisição de medicamentos hospitalares",
+    });
+    expect(minuta).toContain("Impacto orçamentário estimado da contratação");
+    expect(minuta).toContain("19,50%");
   });
 });

@@ -2,7 +2,10 @@ import { useEffect, useMemo, useState } from "react";
 import {
   Activity,
   Building2,
+  Calculator,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Copy,
   ExternalLink,
   FileDown,
@@ -18,6 +21,7 @@ import { db } from "@/lib/db";
 import { formatarMoeda } from "@/lib/contratacao";
 import {
   buildParecerTecnicoSaudeDocumentText,
+  calcularImpactoContratacaoSaude,
   gerarMinutaFundamentacaoSaude14133,
   obterDadosInteligenciaSaude,
 } from "@/lib/public-health-intelligence";
@@ -57,6 +61,15 @@ export function PublicHealthTab({ tenantId }: PublicHealthTabProps) {
   const [tenantNome, setTenantNome] = useState<string | null>(null);
   const [gerandoPdf, setGerandoPdf] = useState(false);
   const [copiado, setCopiado] = useState(false);
+  const [mostrarAjustes, setMostrarAjustes] = useState(false);
+  const [receitaBaseInput, setReceitaBaseInput] = useState("");
+  const [despesaAspsInput, setDespesaAspsInput] = useState("");
+  const [totalFnsInput, setTotalFnsInput] = useState("");
+  const [bimestreReferencia, setBimestreReferencia] = useState("");
+  const [valorContratacaoInput, setValorContratacaoInput] = useState("");
+  const [objetoContratacao, setObjetoContratacao] = useState("");
+  const [responsavelNome, setResponsavelNome] = useState("");
+  const [cargoResponsavel, setCargoResponsavel] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -78,6 +91,15 @@ export function PublicHealthTab({ tenantId }: PublicHealthTabProps) {
     };
   }, [tenantId]);
 
+  const parseOptionalMoney = (raw: string): number | undefined => {
+    const trimmed = raw.trim().replace(/\./g, "").replace(",", ".");
+    if (!trimmed) return undefined;
+    const parsed = Number(trimmed);
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined;
+  };
+
+  const valorContratacaoNumero = parseOptionalMoney(valorContratacaoInput);
+
   const dados = useMemo(
     () =>
       obterDadosInteligenciaSaude({
@@ -85,8 +107,29 @@ export function PublicHealthTab({ tenantId }: PublicHealthTabProps) {
         municipio: municipio.trim() || undefined,
         uf: uf.trim() || undefined,
         exercicio: Number(exercicio) || undefined,
+        receitaImpostosTransferencias: parseOptionalMoney(receitaBaseInput),
+        despesaAspsPropria: parseOptionalMoney(despesaAspsInput),
+        totalFns: parseOptionalMoney(totalFnsInput),
+        bimestreReferencia: bimestreReferencia.trim() || undefined,
       }),
-    [codIbge, municipio, uf, exercicio],
+    [
+      codIbge,
+      municipio,
+      uf,
+      exercicio,
+      receitaBaseInput,
+      despesaAspsInput,
+      totalFnsInput,
+      bimestreReferencia,
+    ],
+  );
+
+  const impactoContratacao = useMemo(
+    () =>
+      valorContratacaoNumero != null
+        ? calcularImpactoContratacaoSaude(dados, valorContratacaoNumero)
+        : null,
+    [dados, valorContratacaoNumero],
   );
 
   const percentualFormatado = dados.siops.percentualAplicado.toLocaleString("pt-BR", {
@@ -99,11 +142,20 @@ export function PublicHealthTab({ tenantId }: PublicHealthTabProps) {
     setMunicipio("Oriximiná");
     setUf("PA");
     setExercicio(String(new Date().getFullYear()));
+    setReceitaBaseInput("");
+    setDespesaAspsInput("");
+    setTotalFnsInput("");
+    setBimestreReferencia("");
+    setValorContratacaoInput("");
+    setObjetoContratacao("");
   }
 
   async function handleCopiarFundamentacao() {
     try {
-      const texto = gerarMinutaFundamentacaoSaude14133(dados);
+      const texto = gerarMinutaFundamentacaoSaude14133(dados, {
+        valorContratacao: valorContratacaoNumero,
+        objetoContratacao: objetoContratacao.trim() || undefined,
+      });
       await navigator.clipboard.writeText(texto);
       setCopiado(true);
       toast.success("Fundamentação orçamentária copiada!", {
@@ -125,6 +177,10 @@ export function PublicHealthTab({ tenantId }: PublicHealthTabProps) {
       const branding = await carregarTimbradoSecretaria(tenantId, secretaria);
       const docText = buildParecerTecnicoSaudeDocumentText(dados, {
         secretariaNome: secretaria,
+        responsavelNome: responsavelNome.trim() || undefined,
+        cargo: cargoResponsavel.trim() || undefined,
+        valorContratacao: valorContratacaoNumero,
+        objetoContratacao: objetoContratacao.trim() || undefined,
       });
       const title = `Parecer Técnico de Saúde — ${dados.municipio}/${dados.uf}`;
 
@@ -181,9 +237,15 @@ export function PublicHealthTab({ tenantId }: PublicHealthTabProps) {
               <Badge variant="outline" className="text-[11px]">
                 IBGE {dados.codIbge}
               </Badge>
-              <Badge variant="secondary" className="text-[11px]">
-                Parâmetros de Referência FNS/SIOPS
-              </Badge>
+              {dados.origemDados === "informado" ? (
+                <Badge className="bg-emerald-600 text-[11px] hover:bg-emerald-600">
+                  Valores Oficiais Informados
+                </Badge>
+              ) : (
+                <Badge variant="secondary" className="text-[11px]">
+                  Parâmetros de Referência FNS/SIOPS
+                </Badge>
+              )}
             </div>
           </div>
         </CardHeader>
@@ -241,20 +303,164 @@ export function PublicHealthTab({ tenantId }: PublicHealthTabProps) {
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
             <span>
-              Painel com referências orçamentárias do SUS; confirme valores oficiais executados nos
-              portais do FNS e SIOPS abaixo.
+              Painel com referências orçamentárias do SUS; você pode informar valores homologados do
+              SIOPS/FNS ou simular uma contratação abaixo.
             </span>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="h-7 px-2 text-xs"
-              onClick={restaurarOriximina}
-            >
-              <RefreshCw className="mr-1 h-3 w-3" aria-hidden />
-              Padrão Oriximiná/PA (1505304)
-            </Button>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-7 px-2 text-xs"
+                onClick={() => setMostrarAjustes((prev) => !prev)}
+              >
+                <Calculator className="mr-1 h-3 w-3" aria-hidden />
+                Informar Valores SIOPS/FNS &amp; Simular
+                {mostrarAjustes ? (
+                  <ChevronUp className="ml-1 h-3 w-3" aria-hidden />
+                ) : (
+                  <ChevronDown className="ml-1 h-3 w-3" aria-hidden />
+                )}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="h-7 px-2 text-xs"
+                onClick={restaurarOriximina}
+              >
+                <RefreshCw className="mr-1 h-3 w-3" aria-hidden />
+                Padrão Oriximiná/PA (1505304)
+              </Button>
+            </div>
           </div>
+
+          {mostrarAjustes && (
+            <div className="space-y-3 rounded-lg border border-border/70 bg-muted/25 p-3">
+              <div className="grid gap-2 sm:grid-cols-4">
+                <div>
+                  <Label htmlFor="saude-receita-base" className="text-xs">
+                    Receita Base SIOPS (R$)
+                  </Label>
+                  <Input
+                    id="saude-receita-base"
+                    value={receitaBaseInput}
+                    onChange={(e) => setReceitaBaseInput(e.target.value)}
+                    placeholder="Ex: 112000000"
+                    className="h-8 text-xs"
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="saude-despesa-asps" className="text-xs">
+                    Despesa Própria ASPS (R$)
+                  </Label>
+                  <Input
+                    id="saude-despesa-asps"
+                    value={despesaAspsInput}
+                    onChange={(e) => setDespesaAspsInput(e.target.value)}
+                    placeholder="Ex: 21840000"
+                    className="h-8 text-xs"
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="saude-total-fns" className="text-xs">
+                    Total Repasses FNS (R$)
+                  </Label>
+                  <Input
+                    id="saude-total-fns"
+                    value={totalFnsInput}
+                    onChange={(e) => setTotalFnsInput(e.target.value)}
+                    placeholder="Ex: 32450000"
+                    className="h-8 text-xs"
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="saude-bimestre" className="text-xs">
+                    Bimestre / Período
+                  </Label>
+                  <Input
+                    id="saude-bimestre"
+                    value={bimestreReferencia}
+                    onChange={(e) => setBimestreReferencia(e.target.value)}
+                    placeholder="Ex: 5º Bimestre/2026"
+                    className="h-8 text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-2 sm:grid-cols-4">
+                <div>
+                  <Label htmlFor="saude-valor-contratacao" className="text-xs">
+                    Simular Contratação (R$)
+                  </Label>
+                  <Input
+                    id="saude-valor-contratacao"
+                    value={valorContratacaoInput}
+                    onChange={(e) => setValorContratacaoInput(e.target.value)}
+                    placeholder="Ex: 450000"
+                    className="h-8 text-xs"
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="saude-objeto-contratacao" className="text-xs">
+                    Objeto (p/ Parecer e ETP)
+                  </Label>
+                  <Input
+                    id="saude-objeto-contratacao"
+                    value={objetoContratacao}
+                    onChange={(e) => setObjetoContratacao(e.target.value)}
+                    placeholder="Ex: Medicamentos RENAME"
+                    className="h-8 text-xs"
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="saude-responsavel" className="text-xs">
+                    Responsável Assinatura
+                  </Label>
+                  <Input
+                    id="saude-responsavel"
+                    value={responsavelNome}
+                    onChange={(e) => setResponsavelNome(e.target.value)}
+                    placeholder="Nome no PDF timbrado"
+                    className="h-8 text-xs"
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="saude-cargo" className="text-xs">
+                    Cargo
+                  </Label>
+                  <Input
+                    id="saude-cargo"
+                    value={cargoResponsavel}
+                    onChange={(e) => setCargoResponsavel(e.target.value)}
+                    placeholder="Ex: Secretário(a) de Saúde"
+                    className="h-8 text-xs"
+                  />
+                </div>
+              </div>
+
+              {impactoContratacao && (
+                <div className="flex flex-wrap items-center gap-3 rounded-md border border-primary/20 bg-primary/5 px-3 py-2 text-xs">
+                  <span>
+                    <strong>Impacto da Contratação:</strong>{" "}
+                    {formatarMoeda(impactoContratacao.valorContratacao)}
+                  </span>
+                  <span>
+                    · <strong>{impactoContratacao.percentualSobreFns.toFixed(2)}%</strong> do FNS
+                  </span>
+                  <span>
+                    · <strong>{impactoContratacao.percentualSobreAsps.toFixed(2)}%</strong> da ASPS
+                    própria
+                  </span>
+                  <span>
+                    · Projeção EC 29:{" "}
+                    <strong>{impactoContratacao.novoPercentualSiops.toFixed(2)}%</strong> (+
+                    {impactoContratacao.ganhoPontosPercentuais.toFixed(2)} p.p.)
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
         </CardContent>
       </Card>
 
