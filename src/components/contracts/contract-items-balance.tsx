@@ -288,11 +288,11 @@ export function ContractItemsBalance(props: {
         .single(),
       contractResult.data.process_id
         ? db
-          .from("procurement_processes")
-          .select("number")
-          .eq("tenant_id", props.tenantId)
-          .eq("id", contractResult.data.process_id)
-          .maybeSingle()
+            .from("procurement_processes")
+            .select("number")
+            .eq("tenant_id", props.tenantId)
+            .eq("id", contractResult.data.process_id)
+            .maybeSingle()
         : Promise.resolve({ data: null, error: null }),
     ]);
     if (supplierResult.error || !supplierResult.data)
@@ -445,11 +445,11 @@ export function ContractItemsBalance(props: {
         .maybeSingle(),
       contractResult.data.process_id
         ? db
-          .from("procurement_processes")
-          .select("number")
-          .eq("id", contractResult.data.process_id)
-          .eq("tenant_id", props.tenantId)
-          .maybeSingle()
+            .from("procurement_processes")
+            .select("number")
+            .eq("id", contractResult.data.process_id)
+            .eq("tenant_id", props.tenantId)
+            .maybeSingle()
         : Promise.resolve({ data: null, error: null }),
     ]);
 

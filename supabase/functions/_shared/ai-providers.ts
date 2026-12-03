@@ -136,7 +136,9 @@ function openAiResponseText(payload: JsonRecord): string {
       const content = record(item)["content"];
       return Array.isArray(content) ? content : [];
     })
-    .filter((item) => record(item)["type"] === "output_text" && typeof record(item)["text"] === "string")
+    .filter(
+      (item) => record(item)["type"] === "output_text" && typeof record(item)["text"] === "string",
+    )
     .map((item) => String(record(item)["text"]))
     .join("\n")
     .trim();
@@ -253,7 +255,7 @@ function requestForProvider(
       };
       break;
     }
-    case "openai_compatible":
+    case "openai_compatible": {
       if (!provider.api_base_url) throw new Error("URL base da API compatível não configurada.");
       url = compatibleEndpoint(provider.api_base_url);
       headers["Authorization"] = "Bearer " + apiKey;
@@ -272,6 +274,7 @@ function requestForProvider(
         ...(isOpenRouterNemotron ? { reasoning: { effort: "low" } } : {}),
       };
       break;
+    }
   }
 
   return { url, headers, body };

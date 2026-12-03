@@ -374,8 +374,11 @@ function Contratos() {
   }, [loading, selecionado?.id, tenantCarregadoId, lista]);
 
   const dadosTenantAtual = !!selecionado?.id && tenantCarregadoId === selecionado.id;
-  const listaAtual = dadosTenantAtual ? lista : [];
-  const fornecedoresAtuais = dadosTenantAtual ? fornecedores : [];
+  const listaAtual = useMemo(() => (dadosTenantAtual ? lista : []), [dadosTenantAtual, lista]);
+  const fornecedoresAtuais = useMemo(
+    () => (dadosTenantAtual ? fornecedores : []),
+    [dadosTenantAtual, fornecedores],
+  );
   const processosAtuais = dadosTenantAtual ? processos : [];
   const aditivosAtuais = dadosTenantAtual ? aditivos : [];
   const docsFornecedoresAtuais = useMemo(

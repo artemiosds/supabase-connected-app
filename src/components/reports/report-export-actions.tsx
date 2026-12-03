@@ -65,10 +65,7 @@ export function ReportExportActions<Row>(props: {
           size="sm"
           variant="default"
           disabled={
-            props.disabled ||
-            props.rows.length === 0 ||
-            props.gerandoPdfOfficial ||
-            gerandoXlsx
+            props.disabled || props.rows.length === 0 || props.gerandoPdfOfficial || gerandoXlsx
           }
           onClick={() => void props.onExportPdfOfficial!()}
         >

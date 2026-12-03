@@ -119,7 +119,9 @@ export function gerarHtmlDossie(params: DossieCompletoParams): string {
   const f = params.fornecedor;
 
   const enderecoCompleto = [
-    f.address_street ? `${f.address_street}${f.address_number ? `, nº ${f.address_number}` : ""}` : "",
+    f.address_street
+      ? `${f.address_street}${f.address_number ? `, nº ${f.address_number}` : ""}`
+      : "",
     f.address_complement,
     f.neighborhood,
     f.city && f.state ? `${f.city}/${f.state}` : f.city,
@@ -134,7 +136,9 @@ export function gerarHtmlDossie(params: DossieCompletoParams): string {
       ? `<tr><td colspan="4" class="text-center muted">Nenhuma verificação de regularidade oficial registrada nesta Secretaria.</td></tr>`
       : params.regularidades
           .map((r) => {
-            const statusLabel = rotuloStatusRegularidade((r.status as any) ?? "pending_review");
+            const statusLabel = rotuloStatusRegularidade(
+              (r.status ?? "pending_review") as Parameters<typeof rotuloStatusRegularidade>[0],
+            );
             const isReg = r.status === "regular";
             const isIrreg = r.status === "irregular";
             const badgeClass = isReg ? "badge-success" : isIrreg ? "badge-danger" : "badge-neutral";
@@ -154,14 +158,16 @@ export function gerarHtmlDossie(params: DossieCompletoParams): string {
     params.documentos.length === 0
       ? `<tr><td colspan="4" class="text-center muted">Nenhum documento cadastrado.</td></tr>`
       : params.documentos
-          .map((d) => `
+          .map(
+            (d) => `
             <tr>
               <td><strong>${escapeHtml(d.title)}</strong></td>
               <td>${escapeHtml(d.document_type.replaceAll("_", " "))}</td>
               <td>${escapeHtml(d.expires_at ? formatarData(d.expires_at) : "Sem vencimento")}</td>
               <td><span class="badge ${d.status === "active" ? "badge-neutral" : "badge-muted"}">${escapeHtml(d.status === "active" ? "Ativo" : "Arquivado")}</span></td>
             </tr>
-          `)
+          `,
+          )
           .join("");
 
   // Linhas de Sanções
@@ -169,14 +175,16 @@ export function gerarHtmlDossie(params: DossieCompletoParams): string {
     params.sancoes.length === 0
       ? `<tr><td colspan="4" class="text-center muted">Nenhum registro de sanção ou impedimento vigente nesta Secretaria.</td></tr>`
       : params.sancoes
-          .map((s) => `
+          .map(
+            (s) => `
             <tr>
               <td><strong>${escapeHtml(s.measure)}</strong></td>
               <td>${escapeHtml(s.reason || "Não informado")}</td>
               <td>${escapeHtml(formatarData(s.start_date))} a ${escapeHtml(s.end_date ? formatarData(s.end_date) : "Indeterminado")}</td>
               <td><span class="badge ${s.status === "active" ? "badge-danger" : "badge-neutral"}">${escapeHtml(s.status)}</span></td>
             </tr>
-          `)
+          `,
+          )
           .join("");
 
   return `<!doctype html>
@@ -445,7 +453,11 @@ export function gerarHtmlDossie(params: DossieCompletoParams): string {
       <div class="field-value">
         ${
           params.ultimaHomologacao
-            ? escapeHtml(rotuloStatusHomologacao(params.ultimaHomologacao.status as any))
+            ? escapeHtml(
+                rotuloStatusHomologacao(
+                  params.ultimaHomologacao.status as Parameters<typeof rotuloStatusHomologacao>[0],
+                ),
+              )
             : "Nenhum processo formal de homologação iniciado"
         }
       </div>

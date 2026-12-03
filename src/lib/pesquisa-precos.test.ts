@@ -175,8 +175,18 @@ describe("estatística amostral", () => {
 
   it("conta fontes distintas por fornecedor, CNPJ/CPF ou nome e valida prazos da IN 65/2021", () => {
     const distinct = contarFontesDistintas([
-      { id: "1", source_name: "Fornecedor Alpha", supplier_id: "s1", source_tax_id: "11.111.111/0001-11" },
-      { id: "2", source_name: "Filial Alpha", supplier_id: "s1", source_tax_id: "11.111.111/0001-11" },
+      {
+        id: "1",
+        source_name: "Fornecedor Alpha",
+        supplier_id: "s1",
+        source_tax_id: "11.111.111/0001-11",
+      },
+      {
+        id: "2",
+        source_name: "Filial Alpha",
+        supplier_id: "s1",
+        source_tax_id: "11.111.111/0001-11",
+      },
       { id: "3", source_name: "Painel de Preços", source_tax_id: null },
       { id: "4", source_name: "painel de precos", source_tax_id: null },
       { id: "5", source_name: "BPS Saúde", source_tax_id: null },
