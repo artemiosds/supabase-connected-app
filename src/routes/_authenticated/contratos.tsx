@@ -30,7 +30,10 @@ import { ContractInspectionsPanel } from "@/components/contracts/contract-inspec
 import { ContractReadjustmentCalculator } from "@/components/contracts/contract-readjustment-calculator";
 import { RenewalWorkspace } from "@/components/contracts/renewal-workspace";
 import { ContractExtensionDialog } from "@/components/contracts/contract-extension-dialog";
+import { PncpComplianceMirrorDialog } from "@/components/procurement/pncp-compliance-mirror-dialog";
 import { PncpExportDialog } from "@/components/procurement/pncp-export-dialog";
+import { PncpPortfolioComplianceBanner } from "@/components/procurement/pncp-portfolio-compliance-banner";
+import { diagnosticarConformidadeContratoPncp } from "@/lib/pncp-compliance-helper";
 import { carregarTodasAsPaginas, db, bancoNaoConfigurado } from "@/lib/db";
 import { useTenant } from "@/hooks/use-tenant";
 import { useAuth } from "@/hooks/use-auth";
@@ -121,6 +124,10 @@ type Contrato = {
   ordinance: string | null;
   status: string;
   notes: string | null;
+  pncp_control_number?: string | null;
+  pncp_published_at?: string | null;
+  pncp_url?: string | null;
+  pncp_environment?: string | null;
 };
 
 type ContratoForm = {
@@ -213,6 +220,7 @@ function Contratos() {
   const [novoAberto, setNovoAberto] = useState(false);
   const [contratoEditando, setContratoEditando] = useState<Contrato | null>(null);
   const [aditivoDe, setAditivoDe] = useState<Contrato | null>(null);
+  const [espelhoPncpContrato, setEspelhoPncpContrato] = useState<Contrato | null>(null);
   const [prorrogacaoDe, setProrrogacaoDe] = useState<Contrato | null>(null);
   const [filtro, setFiltro] = useState<"todos" | "alerta" | "irregular" | NivelAlerta>("todos");
   const [somenteMeus, setSomenteMeus] = useState(false);
@@ -704,6 +712,19 @@ function Contratos() {
         )
       ) : aba === "contratos" ? (
         <>
+          {!loadingAtual && (
+            <PncpPortfolioComplianceBanner
+              contratos={listaAtual.map((c) => ({
+                id: c.id,
+                numero: c.number,
+                modalidade: MODALIDADES[c.modality] ?? c.modality,
+                instrumentoTipo: c.instrument_type,
+                dataAssinatura: c.start_date,
+                numeroControlePncp: c.pncp_control_number,
+                dataPublicacaoPncp: c.pncp_published_at,
+              }))}
+            />
+          )}
           <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
             {loadingAtual
               ? [1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-24 rounded-2xl" />)
@@ -894,6 +915,32 @@ function Contratos() {
                             ? `Vencido há ${-c.dias} dia(s)`
                             : `${c.dias} dia(s) restantes`}
                       </Badge>
+                      {(() => {
+                        const diagPncp = diagnosticarConformidadeContratoPncp({
+                          contratoId: c.id,
+                          contratoNumero: c.number,
+                          modalidade: MODALIDADES[c.modality] ?? c.modality,
+                          instrumentoTipo: c.instrument_type,
+                          dataAssinatura: c.start_date,
+                          numeroControlePncp: c.pncp_control_number,
+                          dataPublicacaoPncp: c.pncp_published_at,
+                        });
+                        const labelPncp =
+                          diagPncp.status === "publicado"
+                            ? "PNCP: Publicado"
+                            : diagPncp.status === "em_prazo"
+                              ? "PNCP: No prazo"
+                              : diagPncp.status === "atencao_prazo"
+                                ? "PNCP: Atenção"
+                                : diagPncp.status === "atrasado_critico"
+                                  ? "PNCP: Atraso (Art. 94)"
+                                  : "PNCP: Pendente";
+                        return (
+                          <Badge variant={diagPncp.badgeVariant} title={diagPncp.mensagem}>
+                            {labelPncp}
+                          </Badge>
+                        );
+                      })()}
                     </div>
                   </CardHeader>
                   <CardContent className="space-y-3 text-sm">
@@ -967,6 +1014,14 @@ function Contratos() {
                           <Link to="/processos">Abrir processo relacionado</Link>
                         </Button>
                       )}
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setEspelhoPncpContrato(c)}
+                        className="gap-1.5"
+                      >
+                        <ShieldCheck className="h-4 w-4" /> Espelho PNCP (Art. 94)
+                      </Button>
                       <PncpExportDialog
                         kind="contract"
                         tenantId={selecionado.id}
@@ -1284,6 +1339,34 @@ function Contratos() {
           setBusca(prorrogacaoDe.number);
         }}
       />
+      {espelhoPncpContrato && (
+        <PncpComplianceMirrorDialog
+          open={Boolean(espelhoPncpContrato)}
+          onOpenChange={(aberto) => {
+            if (!aberto) setEspelhoPncpContrato(null);
+          }}
+          tenantId={selecionado.id}
+          tenantName={selecionado.nome}
+          tipo="contrato"
+          dados={{
+            id: espelhoPncpContrato.id,
+            numero: espelhoPncpContrato.number,
+            objeto: espelhoPncpContrato.object,
+            modalidade: MODALIDADES[espelhoPncpContrato.modality] ?? espelhoPncpContrato.modality,
+            instrumentoTipo: espelhoPncpContrato.instrument_type,
+            dataAssinatura: espelhoPncpContrato.start_date,
+            status: espelhoPncpContrato.status,
+            pncpControlNumber: espelhoPncpContrato.pncp_control_number,
+            pncpPublishedAt: espelhoPncpContrato.pncp_published_at,
+            pncpUrl: espelhoPncpContrato.pncp_url,
+            pncpEnvironment: espelhoPncpContrato.pncp_environment,
+          }}
+          onAtualizado={() => {
+            void carregar();
+            setEspelhoPncpContrato(null);
+          }}
+        />
+      )}
     </div>
   );
 }
