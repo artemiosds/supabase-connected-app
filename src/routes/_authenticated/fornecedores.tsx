@@ -25,6 +25,7 @@ import {
   Loader2,
   Pencil,
   Plus,
+  Scale,
   Search,
   ShieldCheck,
   WandSparkles,
@@ -33,6 +34,7 @@ import {
 import { toast } from "sonner";
 import { ReportExportActions } from "@/components/reports/report-export-actions";
 import { FichaFornecedor } from "@/components/suppliers/supplier-profile";
+import { SupplierSanctionDosimetryForm } from "@/components/suppliers/supplier-sanction-dosimetry-form";
 import { MonitoramentoDocumentalFornecedores } from "@/components/suppliers/supplier-document-monitor";
 import type { CsvColumn } from "@/lib/csv-export";
 import { carregarTodasAsPaginas, db, bancoNaoConfigurado } from "@/lib/db";
@@ -214,6 +216,7 @@ function Fornecedores() {
   const [fornecedorFicha, setFornecedorFicha] = useState<Fornecedor | null>(null);
   const [fornecedorSancoes, setFornecedorSancoes] = useState<Fornecedor | null>(null);
   const [sancoesAberto, setSancoesAberto] = useState(false);
+  const [dosimetriaAberta, setDosimetriaAberta] = useState(false);
   const [sancoes, setSancoes] = useState<SancaoFornecedor[]>([]);
   const [carregandoSancoes, setCarregandoSancoes] = useState(false);
   const [salvandoSancao, setSalvandoSancao] = useState(false);
@@ -1986,7 +1989,10 @@ function Fornecedores() {
       <Dialog
         open={sancoesAberto}
         onOpenChange={(valor) => {
-          if (!salvandoSancao) setSancoesAberto(valor);
+          if (!salvandoSancao) {
+            setSancoesAberto(valor);
+            if (!valor) setDosimetriaAberta(false);
+          }
         }}
       >
         <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
@@ -2000,7 +2006,35 @@ function Fornecedores() {
 
           {capacidades.can_update && (
             <form onSubmit={registrarSancao} className="space-y-4 rounded-lg border p-4">
-              <h3 className="font-medium">Registrar medida</h3>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-medium">Registrar medida</h3>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={dosimetriaAberta ? "secondary" : "outline"}
+                  onClick={() => setDosimetriaAberta((atual) => !atual)}
+                  className="gap-1.5 text-xs"
+                >
+                  <Scale className="h-3.5 w-3.5" aria-hidden />
+                  Calcular Dosimetria (Art. 156 - Lei 14.133/2021)
+                </Button>
+              </div>
+              {dosimetriaAberta && (
+                <SupplierSanctionDosimetryForm
+                  startDate={formSancao.start_date}
+                  onApplyDosimetry={(resultado) => {
+                    setFormSancao((atual) => ({
+                      ...atual,
+                      measure: resultado.measure,
+                      legal_basis: resultado.legal_basis,
+                      reason: resultado.reason,
+                      end_date: resultado.endDate ?? atual.end_date,
+                    }));
+                    setDosimetriaAberta(false);
+                    toast.success("Dosimetria aplicada ao formulário de registro.");
+                  }}
+                />
+              )}
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2 sm:col-span-2">
                   <Label htmlFor="sancao-medida">Medida aplicada *</Label>
