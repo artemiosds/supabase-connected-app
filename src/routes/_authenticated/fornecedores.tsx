@@ -20,6 +20,7 @@ import {
   Download,
   ContactRound,
   ExternalLink,
+  FileDown,
   FileText,
   History,
   Loader2,
@@ -217,6 +218,7 @@ function Fornecedores() {
   const [fornecedorSancoes, setFornecedorSancoes] = useState<Fornecedor | null>(null);
   const [sancoesAberto, setSancoesAberto] = useState(false);
   const [dosimetriaAberta, setDosimetriaAberta] = useState(false);
+  const [baixandoSancaoId, setBaixandoSancaoId] = useState<string | null>(null);
   const [sancoes, setSancoes] = useState<SancaoFornecedor[]>([]);
   const [carregandoSancoes, setCarregandoSancoes] = useState(false);
   const [salvandoSancao, setSalvandoSancao] = useState(false);
@@ -2163,18 +2165,65 @@ function Fornecedores() {
                         Vigência: {sancao.start_date}
                         {sancao.end_date ? ` a ${sancao.end_date}` : " em aberto"}
                       </p>
-                      {capacidades.can_update &&
-                        sancao.status === "active" &&
-                        statusExibido !== "encerrada" && (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => void revogarSancao(sancao)}
-                          >
-                            Revogar medida
-                          </Button>
-                        )}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={baixandoSancaoId === sancao.id || !fornecedorSancoes}
+                          onClick={async () => {
+                            if (!fornecedorSancoes) return;
+                            setBaixandoSancaoId(sancao.id);
+                            try {
+                              const { baixarPdfDespachoSancao } =
+                                await import("@/lib/administrative-sanction-pdf-helper");
+                              await baixarPdfDespachoSancao(
+                                {
+                                  fornecedorNome: fornecedorSancoes.legal_name,
+                                  fornecedorCnpj: fornecedorSancoes.cnpj,
+                                  atoNumero: sancao.reference_number ?? undefined,
+                                  tipoSancao: sancao.measure,
+                                  fundamentoLegal:
+                                    sancao.legal_basis || "Art. 156 da Lei Federal nº 14.133/2021",
+                                  motivoDescricao: sancao.reason,
+                                  dataInicio: sancao.start_date,
+                                  dataFim: sancao.end_date,
+                                  status: statusExibido,
+                                },
+                                {
+                                  tenantId: selecionado?.id,
+                                  tenantName: selecionado?.nome,
+                                },
+                              );
+                              toast.success("Despacho de Sanção baixado em PDF timbrado!");
+                            } catch (err) {
+                              console.error("Erro ao gerar PDF de sanção:", err);
+                              toast.error("Não foi possível gerar o PDF do Despacho de Sanção.");
+                            } finally {
+                              setBaixandoSancaoId(null);
+                            }
+                          }}
+                        >
+                          {baixandoSancaoId === sancao.id ? (
+                            <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden />
+                          ) : (
+                            <FileDown className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+                          )}
+                          Baixar Despacho PDF
+                        </Button>
+                        {capacidades.can_update &&
+                          sancao.status === "active" &&
+                          statusExibido !== "encerrada" && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => void revogarSancao(sancao)}
+                            >
+                              Revogar medida
+                            </Button>
+                          )}
+                      </div>
                     </article>
                   );
                 })}

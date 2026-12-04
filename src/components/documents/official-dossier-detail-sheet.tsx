@@ -54,6 +54,8 @@ function getIconePorTipo(type: OfficialDossierType) {
       );
     case "habilitacao_fiscal":
       return <ShieldCheck className="size-5 text-amber-600 dark:text-amber-400" aria-hidden />;
+    case "sancao_administrativa":
+      return <Scale className="size-5 text-amber-600 dark:text-amber-400" aria-hidden />;
     case "parecer_saude":
       return <HeartPulse className="size-5 text-rose-600 dark:text-rose-400" aria-hidden />;
     case "relatorio_executivo":
@@ -73,6 +75,8 @@ function getEnquadramentoLegal(type: OfficialDossierType): string {
       return "Lei Federal nº 14.133/2021, art. 140 (Recebimento Provisório e Definitivo)";
     case "habilitacao_fiscal":
       return "Lei Federal nº 14.133/2021, art. 68 (Habilitação Fiscal e Trabalhista)";
+    case "sancao_administrativa":
+      return "Lei Federal nº 14.133/2021, arts. 155 a 163 (Sanções Administrativas e Dosimetria)";
     case "parecer_saude":
       return "EC nº 29/2000, LC nº 141/2012 (SIOPS 15%) e Lei nº 8.080/1990 (FNS)";
     case "relatorio_executivo":
@@ -91,6 +95,7 @@ function getRotaModulo(
     case "termo_recebimento":
       return { to: "/contratos", label: "Abrir em Contratos" };
     case "habilitacao_fiscal":
+    case "sancao_administrativa":
       return { to: "/fornecedores", label: "Abrir em Fornecedores" };
     default:
       return null;

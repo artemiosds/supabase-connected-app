@@ -4,6 +4,7 @@ export type OfficialDossierType =
   | "ordem_fornecimento"
   | "termo_recebimento"
   | "habilitacao_fiscal"
+  | "sancao_administrativa"
   | "parecer_saude"
   | "relatorio_executivo";
 
@@ -66,6 +67,7 @@ export function contarDossiesPorTipo(
     ordem_fornecimento: 0,
     termo_recebimento: 0,
     habilitacao_fiscal: 0,
+    sancao_administrativa: 0,
     parecer_saude: 0,
     relatorio_executivo: 0,
   };
@@ -118,6 +120,13 @@ export function getMetadadosTipoDossie(type: OfficialDossierType): {
       return {
         label: "Capa de Habilitação & CNDs",
         descricao: "Regularidade fiscal Art. 68 com certidões e comprovante CNPJ.",
+        formatoPadrao: "A4 Retrato",
+      };
+    case "sancao_administrativa":
+      return {
+        label: "Despacho de Sanção (Art. 156)",
+        descricao:
+          "Despacho decisório de penalidade administrativa com dosimetria e prazo recursal (Lei 14.133/2021).",
         formatoPadrao: "A4 Retrato",
       };
     case "parecer_saude":

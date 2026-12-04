@@ -122,7 +122,7 @@ describe("unified-dossier-helper", () => {
   });
 
   describe("contarDossiesPorTipo", () => {
-    it("conta com precisão os itens distribuídos nos 7 tipos oficiais", () => {
+    it("conta com precisão os itens distribuídos nos 8 tipos oficiais", () => {
       const contagem = contarDossiesPorTipo([
         ...MOCK_DOSSIES,
         MOCK_DOSSIES[0]!,
@@ -137,6 +137,17 @@ describe("unified-dossier-helper", () => {
           badgeVariant: "secondary",
           summary: "Conferência de insulina e cadeia de frio +2°C a +8°C.",
         },
+        {
+          id: "sancao-1",
+          type: "sancao_administrativa",
+          title: "Despacho de Sanção — Distribuidora Norte",
+          referenceNumber: "DEC-004/2026",
+          category: "Fornecedores",
+          date: "2026-06-20",
+          badgeLabel: "Sanção Vigente",
+          badgeVariant: "destructive",
+          summary: "Multa Administrativa de 10,00% (Art. 156, II).",
+        },
       ]);
       expect(contagem).toEqual({
         processo: 2,
@@ -144,9 +155,30 @@ describe("unified-dossier-helper", () => {
         ordem_fornecimento: 1,
         termo_recebimento: 1,
         habilitacao_fiscal: 1,
+        sancao_administrativa: 1,
         parecer_saude: 1,
         relatorio_executivo: 1,
       });
+
+      const filtradasSancao = filtrarDossiesOficiais(
+        [
+          ...MOCK_DOSSIES,
+          {
+            id: "sancao-1",
+            type: "sancao_administrativa",
+            title: "Despacho de Sanção — Distribuidora Norte",
+            referenceNumber: "DEC-004/2026",
+            category: "Fornecedores",
+            date: "2026-06-20",
+            badgeLabel: "Sanção Vigente",
+            badgeVariant: "destructive",
+            summary: "Multa Administrativa de 10,00% (Art. 156, II).",
+          },
+        ],
+        { type: "sancao_administrativa" },
+      );
+      expect(filtradasSancao).toHaveLength(1);
+      expect(filtradasSancao[0]?.id).toBe("sancao-1");
     });
   });
 
@@ -158,6 +190,7 @@ describe("unified-dossier-helper", () => {
         "ordem_fornecimento",
         "termo_recebimento",
         "habilitacao_fiscal",
+        "sancao_administrativa",
       ];
       const tiposPaisagem: OfficialDossierType[] = ["parecer_saude", "relatorio_executivo"];
 

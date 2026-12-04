@@ -91,6 +91,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { Json, Tables } from "@/integrations/supabase/types";
+import { getSanctionDisplayStatus } from "@/lib/supplier-sanctions";
 import { importarTextoDeModelo } from "@/lib/docx-import";
 import {
   isMissingDocumentTemplateSourcesTable,
@@ -319,6 +320,9 @@ function Documentos() {
   const [catalogo, setCatalogo] = useState<ModeloCatalogo[]>([]);
   const [processos, setProcessos] = useState<ProcessoContratacao[]>([]);
   const [contratos, setContratos] = useState<ContratoGeracao[]>([]);
+  const [sancoesFornecedores, setSancoesFornecedores] = useState<Tables<"supplier_sanctions">[]>(
+    [],
+  );
   const [gerados, setGerados] = useState<DocumentoGerado[]>([]);
   const [fluxosGerados, setFluxosGerados] = useState<FluxoDocumento[]>([]);
   const [podeEnviarAprovacao, setPodeEnviarAprovacao] = useState(false);
@@ -394,6 +398,24 @@ function Documentos() {
       });
     }
 
+    const fornecedorMap = new Map(fornecedores.map((f) => [f.id, f]));
+    for (const s of sancoesFornecedores) {
+      const fornecedor = fornecedorMap.get(s.supplier_id);
+      const statusExibido = getSanctionDisplayStatus(s, hoje);
+      items.push({
+        id: `sancao-${s.id}`,
+        type: "sancao_administrativa",
+        title: `Despacho de Sanção — ${fornecedor?.legal_name || "Fornecedor"}`,
+        referenceNumber: s.reference_number || `SAN-${s.id.slice(0, 8).toUpperCase()}`,
+        category: "Fornecedores",
+        date: s.start_date || s.created_at.slice(0, 10),
+        ...(fornecedor?.legal_name ? { responsibleName: fornecedor.legal_name } : {}),
+        badgeLabel: statusExibido === "vigente" ? "Sanção Vigente" : "Encerrada / Revogada",
+        badgeVariant: statusExibido === "vigente" ? "destructive" : "outline",
+        summary: `${s.measure}${s.legal_basis ? ` (${s.legal_basis})` : ""}`,
+      });
+    }
+
     const mun = municipioSecretaria.trim() || "Oriximiná";
     const uf = ufSecretaria.trim().toUpperCase() || "PA";
     const ibge = codigoIbgeSecretaria.replace(/\D/g, "") || "1505304";
@@ -429,6 +451,7 @@ function Documentos() {
     contratos,
     fornecedores,
     documentos,
+    sancoesFornecedores,
     municipioSecretaria,
     ufSecretaria,
     codigoIbgeSecretaria,
@@ -635,6 +658,35 @@ function Documentos() {
           },
         );
         toast.success("PDF Timbrado do Termo de Recebimento (Art. 140) baixado!");
+        return;
+      }
+
+      if (item.type === "sancao_administrativa") {
+        const sancaoId = item.id.replace(/^sancao-/, "");
+        const sancao = sancoesFornecedores.find((s) => s.id === sancaoId);
+        const fornecedor = sancao
+          ? fornecedores.find((f) => f.id === sancao.supplier_id)
+          : undefined;
+        const { baixarPdfDespachoSancao } =
+          await import("@/lib/administrative-sanction-pdf-helper");
+        await baixarPdfDespachoSancao(
+          {
+            fornecedorNome: fornecedor?.legal_name ?? item.responsibleName ?? item.title,
+            fornecedorCnpj: fornecedor?.cnpj ?? "Não informado",
+            atoNumero: sancao?.reference_number ?? item.referenceNumber,
+            tipoSancao: sancao?.measure ?? item.summary,
+            fundamentoLegal: sancao?.legal_basis || "Art. 156 da Lei Federal nº 14.133/2021",
+            motivoDescricao: sancao?.reason ?? item.summary,
+            dataInicio: sancao?.start_date ?? item.date,
+            dataFim: sancao?.end_date,
+            status: item.badgeLabel,
+          },
+          {
+            tenantId: selecionado?.id,
+            tenantName: secretariaNome,
+          },
+        );
+        toast.success("Despacho de Sanção baixado em PDF timbrado!");
         return;
       }
 
@@ -859,6 +911,7 @@ function Documentos() {
     setCatalogo([]);
     setProcessos([]);
     setContratos([]);
+    setSancoesFornecedores([]);
     setGerados([]);
     setFluxosGerados([]);
     setPodeEnviarAprovacao(false);
@@ -881,6 +934,7 @@ function Documentos() {
       setCatalogo([]);
       setProcessos([]);
       setContratos([]);
+      setSancoesFornecedores([]);
       setGerados([]);
       setFluxosGerados([]);
       setPodeEnviarAprovacao(false);
@@ -907,6 +961,7 @@ function Documentos() {
         contractRecords,
         workflowCapabilities,
         workflowRecords,
+        sanctionRecords,
       ] = await Promise.all([
         db.rpc("get_document_capabilities", { p_tenant_id: selecionado.id }),
         carregarTodasAsPaginas<Fornecedor>((inicio, fim) =>
@@ -993,6 +1048,15 @@ function Documentos() {
         db.rpc("list_generated_document_workflows", {
           p_tenant_id: selecionado.id,
         }),
+        carregarTodasAsPaginas<Tables<"supplier_sanctions">>((inicio, fim) =>
+          db
+            .from("supplier_sanctions")
+            .select("*")
+            .eq("tenant_id", selecionado.id)
+            .order("start_date", { ascending: false })
+            .order("id", { ascending: false })
+            .range(inicio, fim),
+        ).catch(() => [] as Tables<"supplier_sanctions">[]),
       ]);
       if (requisicaoAtual !== requisicaoRef.current || tenantIdRef.current !== tenantId) return;
       for (const result of [cap, tenantData, workflowCapabilities, workflowRecords])
@@ -1016,6 +1080,7 @@ function Documentos() {
       setCatalogo(catalogTemplates);
       setProcessos(processRecords);
       setContratos(contractRecords);
+      setSancoesFornecedores(sanctionRecords);
       setGerados(generated);
       setFluxosGerados((workflowRecords.data ?? []) as unknown as FluxoDocumento[]);
       setPodeEnviarAprovacao(Boolean(workflowCapabilities.data?.[0]?.can_submit));
@@ -1033,6 +1098,7 @@ function Documentos() {
       setCatalogo([]);
       setProcessos([]);
       setContratos([]);
+      setSancoesFornecedores([]);
       setGerados([]);
       setFluxosGerados([]);
       setPodeEnviarAprovacao(false);

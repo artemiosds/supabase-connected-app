@@ -11,6 +11,7 @@ import {
   HeartPulse,
   Layers,
   Loader2,
+  Scale,
   Search,
   ShieldCheck,
   X,
@@ -51,6 +52,7 @@ const TIPOS_RESUMO: ReadonlyArray<{ tipo: OfficialDossierType; rotulo: string }>
   { tipo: "ordem_fornecimento", rotulo: "Ordens de Fornecimento" },
   { tipo: "termo_recebimento", rotulo: "Recebimentos (Art. 140)" },
   { tipo: "habilitacao_fiscal", rotulo: "Habilitação Art. 68" },
+  { tipo: "sancao_administrativa", rotulo: "Sanções (Art. 156)" },
   { tipo: "parecer_saude", rotulo: "Saúde / FMS" },
   { tipo: "relatorio_executivo", rotulo: "Relatórios Executivos" },
 ];
@@ -102,6 +104,8 @@ export function UnifiedDossiersTab({
         return <ClipboardCheck className="size-5 text-emerald-600 dark:text-emerald-400" />;
       case "habilitacao_fiscal":
         return <ShieldCheck className="size-5 text-amber-600 dark:text-amber-400" />;
+      case "sancao_administrativa":
+        return <Scale className="size-5 text-amber-600 dark:text-amber-400" />;
       case "parecer_saude":
         return <HeartPulse className="size-5 text-rose-600 dark:text-rose-400" />;
       case "relatorio_executivo":
@@ -175,6 +179,9 @@ export function UnifiedDossiersTab({
               <SelectItem value="ordem_fornecimento">Ordem de Fornecimento (OF)</SelectItem>
               <SelectItem value="termo_recebimento">Termo de Recebimento (Art. 140)</SelectItem>
               <SelectItem value="habilitacao_fiscal">Habilitação Fiscal (Art. 68)</SelectItem>
+              <SelectItem value="sancao_administrativa">
+                Sanções Administrativas (Art. 156)
+              </SelectItem>
               <SelectItem value="parecer_saude">Parecer Técnico Saúde (FMS)</SelectItem>
               <SelectItem value="relatorio_executivo">Relatório Executivo Timbrado</SelectItem>
             </SelectContent>
