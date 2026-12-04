@@ -1,5 +1,6 @@
 export type OfficialDossierType =
   | "processo"
+  | "pesquisa_precos"
   | "contrato"
   | "ordem_fornecimento"
   | "termo_recebimento"
@@ -63,6 +64,7 @@ export function contarDossiesPorTipo(
 ): Record<OfficialDossierType, number> {
   const contagem: Record<OfficialDossierType, number> = {
     processo: 0,
+    pesquisa_precos: 0,
     contrato: 0,
     ordem_fornecimento: 0,
     termo_recebimento: 0,
@@ -95,6 +97,13 @@ export function getMetadadosTipoDossie(type: OfficialDossierType): {
         label: "Dossiê do Processo (TCE)",
         descricao:
           "Autos completos com pesquisa de preços, propostas e histórico (Lei 14.133/2021).",
+        formatoPadrao: "A4 Retrato",
+      };
+    case "pesquisa_precos":
+      return {
+        label: "Pesquisa & Preços (Art. 23)",
+        descricao:
+          "Certidão técnica de estimativa de preços, análise de dispersão e saneamento IQR (IN 65/2021).",
         formatoPadrao: "A4 Retrato",
       };
     case "contrato":

@@ -2,6 +2,11 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { PriceCleansingDialog } from "./price-cleansing-dialog";
 import type { MatrixItem, MatrixQuote } from "@/lib/price-matrix-helper";
+import { baixarPdfCertidaoSaneamentoPrecos } from "@/lib/price-statistical-cleansing-pdf-helper";
+
+vi.mock("@/lib/price-statistical-cleansing-pdf-helper", () => ({
+  baixarPdfCertidaoSaneamentoPrecos: vi.fn().mockResolvedValue(undefined),
+}));
 
 const SAMPLE_ITEM: MatrixItem = {
   id: "item-1",
@@ -97,5 +102,31 @@ describe("PriceCleansingDialog", () => {
       expect(writeText).toHaveBeenCalledTimes(1);
       expect(writeText.mock.calls[0]?.[0]).toContain("14.133/2021");
     });
+  });
+
+  it("exibe o botão 'Emitir Certidão Técnica (PDF)' e dispara o download com os dados do item", async () => {
+    render(
+      <PriceCleansingDialog
+        open={true}
+        onOpenChange={vi.fn()}
+        item={SAMPLE_ITEM}
+        quotes={quotes}
+        processoNumero="PE-022/2026"
+        processoTitulo="Aquisição de Medicamentos"
+      />,
+    );
+
+    const btnPdf = screen.getByRole("button", {
+      name: /Emitir Certidão Técnica \(PDF\)/i,
+    });
+    fireEvent.click(btnPdf);
+
+    await waitFor(() => {
+      expect(baixarPdfCertidaoSaneamentoPrecos).toHaveBeenCalledTimes(1);
+    });
+    const payload = vi.mocked(baixarPdfCertidaoSaneamentoPrecos).mock.calls[0]?.[0];
+    expect(payload?.processoNumero).toBe("PE-022/2026");
+    expect(payload?.itemNumero).toBe(1);
+    expect(payload?.resultado.quantidadeOutliers).toBe(1);
   });
 });

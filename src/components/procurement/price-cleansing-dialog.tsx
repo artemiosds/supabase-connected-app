@@ -1,5 +1,14 @@
 import { useMemo, useState } from "react";
-import { AlertTriangle, ArrowRight, Check, Copy, ShieldCheck, Sparkles } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowRight,
+  Check,
+  Copy,
+  FileDown,
+  Loader2,
+  ShieldCheck,
+  Sparkles,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -22,12 +31,17 @@ import {
   type ResultadoSaneamentoPrecos,
   type StatusAmostraPreco,
 } from "@/lib/price-statistical-cleansing-helper";
+import { baixarPdfCertidaoSaneamentoPrecos } from "@/lib/price-statistical-cleansing-pdf-helper";
 
 export interface PriceCleansingDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   item: MatrixItem | null;
   quotes: MatrixQuote[];
+  processoNumero?: string | undefined;
+  processoTitulo?: string | undefined;
+  tenantId?: string | undefined;
+  tenantName?: string | undefined;
 }
 
 function formatMoney(value: number | null): string {
@@ -135,8 +149,13 @@ export function PriceCleansingDialog({
   onOpenChange,
   item,
   quotes,
+  processoNumero,
+  processoTitulo,
+  tenantId,
+  tenantName,
 }: PriceCleansingDialogProps) {
   const [copiado, setCopiado] = useState(false);
+  const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
 
   const amostras: AmostraPrecoEntrada[] = useMemo(() => {
     if (!item) return [];
@@ -171,6 +190,34 @@ export function PriceCleansingDialog({
       window.setTimeout(() => setCopiado(false), 2500);
     } catch {
       toast.error("Não foi possível copiar automaticamente a justificativa.");
+    }
+  };
+
+  const handleEmitirCertidaoPdf = async () => {
+    if (!item || isGeneratingPdf) return;
+    setIsGeneratingPdf(true);
+    try {
+      await baixarPdfCertidaoSaneamentoPrecos(
+        {
+          processoNumero,
+          processoTitulo,
+          itemNumero: item.line_number,
+          itemDescricao: item.description,
+          itemQuantidade: item.quantity,
+          itemUnidade: item.unit,
+          resultado,
+        },
+        {
+          tenantId,
+          tenantName,
+        },
+      );
+      toast.success("Certidão Técnica de Saneamento emitida em PDF timbrado!");
+    } catch (err) {
+      console.error("Erro ao gerar certidão de saneamento de preços:", err);
+      toast.error("Não foi possível gerar a Certidão Técnica em PDF.");
+    } finally {
+      setIsGeneratingPdf(false);
     }
   };
 
@@ -336,8 +383,26 @@ export function PriceCleansingDialog({
           </div>
         </div>
 
-        <DialogFooter className="border-t px-6 py-3">
-          <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
+        <DialogFooter className="gap-2 border-t px-6 py-3">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!item || isGeneratingPdf}
+            onClick={() => void handleEmitirCertidaoPdf()}
+          >
+            {isGeneratingPdf ? (
+              <Loader2 className="mr-1.5 h-4 w-4 animate-spin" aria-hidden />
+            ) : (
+              <FileDown className="mr-1.5 h-4 w-4" aria-hidden />
+            )}
+            Emitir Certidão Técnica (PDF)
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={isGeneratingPdf}
+            onClick={() => onOpenChange(false)}
+          >
             Fechar
           </Button>
         </DialogFooter>

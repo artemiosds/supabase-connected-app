@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import {
   BarChart3,
+  Calculator,
   Calendar,
   ClipboardCheck,
   FileCheck2,
@@ -48,6 +49,7 @@ interface UnifiedDossiersTabProps {
 
 const TIPOS_RESUMO: ReadonlyArray<{ tipo: OfficialDossierType; rotulo: string }> = [
   { tipo: "processo", rotulo: "Processos" },
+  { tipo: "pesquisa_precos", rotulo: "Pesquisa & Preços (Art. 23)" },
   { tipo: "contrato", rotulo: "Contratos" },
   { tipo: "ordem_fornecimento", rotulo: "Ordens de Fornecimento" },
   { tipo: "termo_recebimento", rotulo: "Recebimentos (Art. 140)" },
@@ -96,6 +98,8 @@ export function UnifiedDossiersTab({
     switch (type) {
       case "processo":
         return <Layers className="size-5 text-blue-600 dark:text-blue-400" />;
+      case "pesquisa_precos":
+        return <Calculator className="size-5 text-cyan-600 dark:text-cyan-400" />;
       case "contrato":
         return <FileCheck2 className="size-5 text-emerald-600 dark:text-emerald-400" />;
       case "ordem_fornecimento":
@@ -175,6 +179,7 @@ export function UnifiedDossiersTab({
             <SelectContent>
               <SelectItem value="all">Todos os tipos</SelectItem>
               <SelectItem value="processo">Processo (Lei 14.133 / TCE)</SelectItem>
+              <SelectItem value="pesquisa_precos">Pesquisa &amp; Preços (Art. 23)</SelectItem>
               <SelectItem value="contrato">Contrato &amp; Aditivos</SelectItem>
               <SelectItem value="ordem_fornecimento">Ordem de Fornecimento (OF)</SelectItem>
               <SelectItem value="termo_recebimento">Termo de Recebimento (Art. 140)</SelectItem>

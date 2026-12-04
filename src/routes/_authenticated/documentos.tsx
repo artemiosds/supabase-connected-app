@@ -350,6 +350,19 @@ function Documentos() {
         summary:
           p.description?.trim() || `Modalidade: ${p.modality || "Lei 14.133"} · Etapa: ${p.stage}`,
       });
+
+      items.push({
+        id: `preco-${p.id}`,
+        type: "pesquisa_precos",
+        title: `Pesquisa & Saneamento de Preços — ${p.title || p.number}`,
+        referenceNumber: p.number,
+        category: "Processos",
+        date: (p.due_date || hoje).slice(0, 10),
+        ...(resp ? { responsibleName: resp } : {}),
+        badgeLabel: "Art. 23 / IN 65",
+        badgeVariant: "secondary",
+        summary: `Cesta de preços públicos, análise de dispersão (CV%) e saneamento estatístico IQR do processo ${p.number}.`,
+      });
     }
 
     for (const c of contratos) {
@@ -687,6 +700,34 @@ function Documentos() {
           },
         );
         toast.success("Despacho de Sanção baixado em PDF timbrado!");
+        return;
+      }
+
+      if (item.type === "pesquisa_precos") {
+        const procId = item.id.replace(/^preco-/, "");
+        const proc = processos.find((p) => p.id === procId);
+        const [{ sanearCestaPrecos }, { baixarPdfCertidaoSaneamentoPrecos }] = await Promise.all([
+          import("@/lib/price-statistical-cleansing-helper"),
+          import("@/lib/price-statistical-cleansing-pdf-helper"),
+        ]);
+        await baixarPdfCertidaoSaneamentoPrecos(
+          {
+            processoNumero: proc?.number ?? item.referenceNumber,
+            processoTitulo: proc?.title ?? item.title,
+            itemNumero: 1,
+            itemDescricao: `Consolidado da Pesquisa de Preços (${proc?.number ?? item.referenceNumber})`,
+            itemQuantidade: 1,
+            itemUnidade: "cesta",
+            resultado: sanearCestaPrecos([]),
+            responsavelNome: item.responsibleName ?? "Equipe de Planejamento / Compras",
+            dataEmissao: item.date,
+          },
+          {
+            tenantId: selecionado?.id,
+            tenantName: secretariaNome,
+          },
+        );
+        toast.success("Certidão Técnica de Pesquisa & Preços (Art. 23) baixada!");
         return;
       }
 

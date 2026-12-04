@@ -122,10 +122,21 @@ describe("unified-dossier-helper", () => {
   });
 
   describe("contarDossiesPorTipo", () => {
-    it("conta com precisão os itens distribuídos nos 8 tipos oficiais", () => {
+    it("conta com precisão os itens distribuídos nos 9 tipos oficiais", () => {
       const contagem = contarDossiesPorTipo([
         ...MOCK_DOSSIES,
         MOCK_DOSSIES[0]!,
+        {
+          id: "preco-1",
+          type: "pesquisa_precos",
+          title: "Pesquisa & Saneamento de Preços — PE-012/2026",
+          referenceNumber: "PE-012/2026",
+          category: "Processos",
+          date: "2026-06-17",
+          badgeLabel: "Art. 23 / IN 65",
+          badgeVariant: "secondary",
+          summary: "Cesta saneada IQR com mediana balizadora.",
+        },
         {
           id: "trd-1",
           type: "termo_recebimento",
@@ -151,6 +162,7 @@ describe("unified-dossier-helper", () => {
       ]);
       expect(contagem).toEqual({
         processo: 2,
+        pesquisa_precos: 1,
         contrato: 1,
         ordem_fornecimento: 1,
         termo_recebimento: 1,
@@ -186,6 +198,7 @@ describe("unified-dossier-helper", () => {
     it("retorna metadados válidos e formato retrato/paisagem correto para cada tipo", () => {
       const tiposRetrato: OfficialDossierType[] = [
         "processo",
+        "pesquisa_precos",
         "contrato",
         "ordem_fornecimento",
         "termo_recebimento",

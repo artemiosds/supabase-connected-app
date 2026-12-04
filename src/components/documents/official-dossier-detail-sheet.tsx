@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import {
   BarChart3,
+  Calculator,
   Calendar,
   ClipboardCheck,
   ExternalLink,
@@ -42,6 +43,8 @@ function getIconePorTipo(type: OfficialDossierType) {
   switch (type) {
     case "processo":
       return <Layers className="size-5 text-blue-600 dark:text-blue-400" aria-hidden />;
+    case "pesquisa_precos":
+      return <Calculator className="size-5 text-cyan-600 dark:text-cyan-400" aria-hidden />;
     case "contrato":
       return <FileCheck2 className="size-5 text-emerald-600 dark:text-emerald-400" aria-hidden />;
     case "ordem_fornecimento":
@@ -67,6 +70,8 @@ function getEnquadramentoLegal(type: OfficialDossierType): string {
   switch (type) {
     case "processo":
       return "Lei Federal nº 14.133/2021 (Fase Preparatória / TCE)";
+    case "pesquisa_precos":
+      return "Lei Federal nº 14.133/2021, art. 23 e IN SEGES/ME nº 65/2021 (Pesquisa e Saneamento IQR)";
     case "contrato":
       return "Lei Federal nº 14.133/2021, arts. 89 a 136 (Contratos e Aditivos)";
     case "ordem_fornecimento":
@@ -89,6 +94,7 @@ function getRotaModulo(
 ): { to: "/processos" | "/contratos" | "/fornecedores"; label: string } | null {
   switch (type) {
     case "processo":
+    case "pesquisa_precos":
       return { to: "/processos", label: "Abrir em Processos" };
     case "contrato":
     case "ordem_fornecimento":
