@@ -1548,6 +1548,8 @@ export function ContractItemsBalance(props: {
         onOpenChange={(abertoDialog) => {
           if (!abertoDialog) setOrdemParaRecebimento(null);
         }}
+        tenantId={props.tenantId}
+        tenantName={selecionado?.nome}
         contratoNumero={props.contract.number}
         fornecedorNome={
           props.contract.supplier_name || supplierInfo?.name || "Fornecedor contratado"

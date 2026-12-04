@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import {
   BarChart3,
   Calendar,
+  ClipboardCheck,
   ExternalLink,
   FileCheck2,
   FileSpreadsheet,
@@ -47,6 +48,10 @@ function getIconePorTipo(type: OfficialDossierType) {
       return (
         <FileSpreadsheet className="size-5 text-indigo-600 dark:text-indigo-400" aria-hidden />
       );
+    case "termo_recebimento":
+      return (
+        <ClipboardCheck className="size-5 text-emerald-600 dark:text-emerald-400" aria-hidden />
+      );
     case "habilitacao_fiscal":
       return <ShieldCheck className="size-5 text-amber-600 dark:text-amber-400" aria-hidden />;
     case "parecer_saude":
@@ -64,6 +69,8 @@ function getEnquadramentoLegal(type: OfficialDossierType): string {
       return "Lei Federal nº 14.133/2021, arts. 89 a 136 (Contratos e Aditivos)";
     case "ordem_fornecimento":
       return "Lei Federal nº 14.133/2021, art. 95 e art. 140 (Execução/Recebimento)";
+    case "termo_recebimento":
+      return "Lei Federal nº 14.133/2021, art. 140 (Recebimento Provisório e Definitivo)";
     case "habilitacao_fiscal":
       return "Lei Federal nº 14.133/2021, art. 68 (Habilitação Fiscal e Trabalhista)";
     case "parecer_saude":
@@ -81,6 +88,7 @@ function getRotaModulo(
       return { to: "/processos", label: "Abrir em Processos" };
     case "contrato":
     case "ordem_fornecimento":
+    case "termo_recebimento":
       return { to: "/contratos", label: "Abrir em Contratos" };
     case "habilitacao_fiscal":
       return { to: "/fornecedores", label: "Abrir em Fornecedores" };

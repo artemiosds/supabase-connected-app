@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import {
   BarChart3,
   Calendar,
+  ClipboardCheck,
   FileCheck2,
   FileDown,
   FileSpreadsheet,
@@ -48,6 +49,7 @@ const TIPOS_RESUMO: ReadonlyArray<{ tipo: OfficialDossierType; rotulo: string }>
   { tipo: "processo", rotulo: "Processos" },
   { tipo: "contrato", rotulo: "Contratos" },
   { tipo: "ordem_fornecimento", rotulo: "Ordens de Fornecimento" },
+  { tipo: "termo_recebimento", rotulo: "Recebimentos (Art. 140)" },
   { tipo: "habilitacao_fiscal", rotulo: "Habilitação Art. 68" },
   { tipo: "parecer_saude", rotulo: "Saúde / FMS" },
   { tipo: "relatorio_executivo", rotulo: "Relatórios Executivos" },
@@ -96,6 +98,8 @@ export function UnifiedDossiersTab({
         return <FileCheck2 className="size-5 text-emerald-600 dark:text-emerald-400" />;
       case "ordem_fornecimento":
         return <FileSpreadsheet className="size-5 text-indigo-600 dark:text-indigo-400" />;
+      case "termo_recebimento":
+        return <ClipboardCheck className="size-5 text-emerald-600 dark:text-emerald-400" />;
       case "habilitacao_fiscal":
         return <ShieldCheck className="size-5 text-amber-600 dark:text-amber-400" />;
       case "parecer_saude":
@@ -169,6 +173,7 @@ export function UnifiedDossiersTab({
               <SelectItem value="processo">Processo (Lei 14.133 / TCE)</SelectItem>
               <SelectItem value="contrato">Contrato &amp; Aditivos</SelectItem>
               <SelectItem value="ordem_fornecimento">Ordem de Fornecimento (OF)</SelectItem>
+              <SelectItem value="termo_recebimento">Termo de Recebimento (Art. 140)</SelectItem>
               <SelectItem value="habilitacao_fiscal">Habilitação Fiscal (Art. 68)</SelectItem>
               <SelectItem value="parecer_saude">Parecer Técnico Saúde (FMS)</SelectItem>
               <SelectItem value="relatorio_executivo">Relatório Executivo Timbrado</SelectItem>

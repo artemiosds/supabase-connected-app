@@ -122,12 +122,27 @@ describe("unified-dossier-helper", () => {
   });
 
   describe("contarDossiesPorTipo", () => {
-    it("conta com precisão os itens distribuídos nos 6 tipos oficiais", () => {
-      const contagem = contarDossiesPorTipo([...MOCK_DOSSIES, MOCK_DOSSIES[0]!]);
+    it("conta com precisão os itens distribuídos nos 7 tipos oficiais", () => {
+      const contagem = contarDossiesPorTipo([
+        ...MOCK_DOSSIES,
+        MOCK_DOSSIES[0]!,
+        {
+          id: "trd-1",
+          type: "termo_recebimento",
+          title: "Termo de Recebimento Definitivo TRD-2026/001",
+          referenceNumber: "TRD-2026/001",
+          category: "Saúde & FMS",
+          date: "2026-06-18",
+          badgeLabel: "Art. 140",
+          badgeVariant: "secondary",
+          summary: "Conferência de insulina e cadeia de frio +2°C a +8°C.",
+        },
+      ]);
       expect(contagem).toEqual({
         processo: 2,
         contrato: 1,
         ordem_fornecimento: 1,
+        termo_recebimento: 1,
         habilitacao_fiscal: 1,
         parecer_saude: 1,
         relatorio_executivo: 1,
@@ -141,6 +156,7 @@ describe("unified-dossier-helper", () => {
         "processo",
         "contrato",
         "ordem_fornecimento",
+        "termo_recebimento",
         "habilitacao_fiscal",
       ];
       const tiposPaisagem: OfficialDossierType[] = ["parecer_saude", "relatorio_executivo"];

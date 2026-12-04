@@ -608,6 +608,36 @@ function Documentos() {
         return;
       }
 
+      if (item.type === "termo_recebimento") {
+        const { baixarPdfTermoRecebimento } = await import("@/lib/health-receipt-term-pdf-helper");
+        await baixarPdfTermoRecebimento(
+          {
+            termoType: item.referenceNumber.startsWith("TRP") ? "provisorio" : "definitivo",
+            termNumber: item.referenceNumber,
+            issueDate: item.date,
+            contractNumber: item.referenceNumber,
+            supplierName: item.responsibleName ?? "Fornecedor Contratado",
+            supplierCnpj: "Conforme contrato vigente",
+            invoiceNumber: "Espelho Hub de Dossiês",
+            invoiceDate: item.date,
+            invoiceTotalValue: 0,
+            healthUnitName: "Almoxarifado Central / FMS",
+            blockFns: "Geral",
+            items: [],
+            fiscalName: item.responsibleName ?? "Fiscal de Contrato",
+            fiscalRegistration: "Conforme portaria de designação",
+            conclusionText: item.summary,
+            isApproved: true,
+          },
+          {
+            tenantId: selecionado?.id,
+            tenantName: secretariaNome,
+          },
+        );
+        toast.success("PDF Timbrado do Termo de Recebimento (Art. 140) baixado!");
+        return;
+      }
+
       if (item.type === "processo" || item.type === "contrato") {
         const texto = [
           `# ${item.type === "processo" ? "ESPELHO OFICIAL DO PROCESSO DE CONTRATAÇÃO" : "ESPELHO OFICIAL DO INSTRUMENTO CONTRATUAL"}`,

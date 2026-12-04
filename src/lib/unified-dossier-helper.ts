@@ -2,6 +2,7 @@ export type OfficialDossierType =
   | "processo"
   | "contrato"
   | "ordem_fornecimento"
+  | "termo_recebimento"
   | "habilitacao_fiscal"
   | "parecer_saude"
   | "relatorio_executivo";
@@ -63,6 +64,7 @@ export function contarDossiesPorTipo(
     processo: 0,
     contrato: 0,
     ordem_fornecimento: 0,
+    termo_recebimento: 0,
     habilitacao_fiscal: 0,
     parecer_saude: 0,
     relatorio_executivo: 0,
@@ -103,6 +105,13 @@ export function getMetadadosTipoDossie(type: OfficialDossierType): {
       return {
         label: "Ordem de Fornecimento (OF)",
         descricao: "Documento oficial de requisição e entrega de bens e serviços.",
+        formatoPadrao: "A4 Retrato",
+      };
+    case "termo_recebimento":
+      return {
+        label: "Termo de Recebimento (Art. 140)",
+        descricao:
+          "Recebimento Provisório (TRP) e Definitivo (TRD) com conferência sanitária e cadeia de frio.",
         formatoPadrao: "A4 Retrato",
       };
     case "habilitacao_fiscal":

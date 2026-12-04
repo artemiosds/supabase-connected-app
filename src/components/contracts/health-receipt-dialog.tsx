@@ -3,6 +3,8 @@ import {
   AlertTriangle,
   CheckCircle2,
   ClipboardCheck,
+  FileDown,
+  Loader2,
   ThermometerSnowflake,
   XCircle,
 } from "lucide-react";
@@ -33,10 +35,13 @@ import {
   type ItemRecebimentoSaude,
   type TipoTermoRecebimento,
 } from "@/lib/health-receipt-term-helper";
+import { baixarPdfTermoRecebimento } from "@/lib/health-receipt-term-pdf-helper";
 
 export interface HealthReceiptDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  tenantId?: string | undefined;
+  tenantName?: string | undefined;
   contratoNumero: string;
   fornecedorNome: string;
   fornecedorCnpj?: string | undefined;
@@ -85,6 +90,8 @@ function buildInitialItems(
 export function HealthReceiptDialog({
   open,
   onOpenChange,
+  tenantId,
+  tenantName,
   contratoNumero,
   fornecedorNome,
   fornecedorCnpj,
@@ -106,6 +113,7 @@ export function HealthReceiptDialog({
     buildInitialItems(itensIniciais),
   );
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [gerandoPdf, setGerandoPdf] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -131,24 +139,22 @@ export function HealthReceiptDialog({
     setItems((prev) => prev.map((item, idx) => (idx === index ? updater(item) : item)));
   };
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-
+  const buildValidatedPayload = (): DadosTermoRecebimentoSaude | null => {
     const nf = invoiceNumber.trim();
     const dtNf = invoiceDate.trim();
     const fiscal = fiscalName.trim();
 
     if (!nf) {
       setValidationError("Informe o número da Nota Fiscal para emitir o termo.");
-      return;
+      return null;
     }
     if (!dtNf) {
       setValidationError("Informe a data de emissão da Nota Fiscal.");
-      return;
+      return null;
     }
     if (!fiscal) {
       setValidationError("Informe o nome do Fiscal Responsável pelo recebimento.");
-      return;
+      return null;
     }
 
     setValidationError(null);
@@ -164,7 +170,7 @@ export function HealthReceiptDialog({
         : "Recebimento definitivo atestado com plena conformidade física, quantitativa e sanitária, autorizando o prosseguimento para liquidação."
       : `Recebimento registrado com ${conformidade.pendencias.length} pendência(s) técnica(s)/sanitária(s) apontada(s) na conferência.`;
 
-    const dados: DadosTermoRecebimentoSaude = {
+    return {
       termoType,
       termNumber: `${prefix}-${ano}/${String(Date.now()).slice(-4)}`,
       issueDate: todayIso,
@@ -184,6 +190,12 @@ export function HealthReceiptDialog({
       conclusionText: conclusionText.trim() || conclusaoPadrao,
       isApproved: conformidade.todosConformes,
     };
+  };
+
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const dados = buildValidatedPayload();
+    if (!dados) return;
 
     onConcluir?.(dados);
     toast.success(
@@ -193,6 +205,27 @@ export function HealthReceiptDialog({
       },
     );
     onOpenChange(false);
+  };
+
+  const handleBaixarPdf = async () => {
+    const dados = buildValidatedPayload();
+    if (!dados) return;
+
+    setGerandoPdf(true);
+    try {
+      await baixarPdfTermoRecebimento(dados, {
+        tenantId,
+        tenantName: tenantName ?? "Fundo Municipal de Saúde",
+      });
+      toast.success("PDF Timbrado do Termo de Recebimento baixado!", {
+        description: `Arquivo gerado para ${dados.termNumber} (Art. 140).`,
+      });
+    } catch (err) {
+      console.error("Erro ao gerar PDF do termo de recebimento:", err);
+      toast.error("Não foi possível gerar o PDF timbrado do termo.");
+    } finally {
+      setGerandoPdf(false);
+    }
   };
 
   return (
@@ -606,11 +639,31 @@ export function HealthReceiptDialog({
             )}
           </div>
 
-          <DialogFooter className="border-t px-6 py-3">
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+          <DialogFooter className="gap-2 border-t px-6 py-3">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={gerandoPdf}
+              onClick={() => onOpenChange(false)}
+            >
               Cancelar
             </Button>
-            <Button type="submit">Confirmar &amp; Emitir Termo</Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={gerandoPdf}
+              onClick={() => void handleBaixarPdf()}
+            >
+              {gerandoPdf ? (
+                <Loader2 className="mr-1 h-4 w-4 animate-spin" />
+              ) : (
+                <FileDown className="mr-1 h-4 w-4" />
+              )}
+              Baixar Termo em PDF Timbrado
+            </Button>
+            <Button type="submit" disabled={gerandoPdf}>
+              Confirmar &amp; Emitir Termo
+            </Button>
           </DialogFooter>
         </form>
       </DialogContent>
