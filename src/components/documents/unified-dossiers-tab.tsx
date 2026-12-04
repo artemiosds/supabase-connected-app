@@ -51,6 +51,7 @@ const TIPOS_RESUMO: ReadonlyArray<{ tipo: OfficialDossierType; rotulo: string }>
   { tipo: "processo", rotulo: "Processos" },
   { tipo: "pesquisa_precos", rotulo: "Pesquisa & Preços (Art. 23)" },
   { tipo: "contrato", rotulo: "Contratos" },
+  { tipo: "conformidade_pncp", rotulo: "PNCP (Art. 94)" },
   { tipo: "ordem_fornecimento", rotulo: "Ordens de Fornecimento" },
   { tipo: "termo_recebimento", rotulo: "Recebimentos (Art. 140)" },
   { tipo: "habilitacao_fiscal", rotulo: "Habilitação Art. 68" },
@@ -102,6 +103,8 @@ export function UnifiedDossiersTab({
         return <Calculator className="size-5 text-cyan-600 dark:text-cyan-400" />;
       case "contrato":
         return <FileCheck2 className="size-5 text-emerald-600 dark:text-emerald-400" />;
+      case "conformidade_pncp":
+        return <ShieldCheck className="size-5 text-emerald-600 dark:text-emerald-400" />;
       case "ordem_fornecimento":
         return <FileSpreadsheet className="size-5 text-indigo-600 dark:text-indigo-400" />;
       case "termo_recebimento":
@@ -181,6 +184,7 @@ export function UnifiedDossiersTab({
               <SelectItem value="processo">Processo (Lei 14.133 / TCE)</SelectItem>
               <SelectItem value="pesquisa_precos">Pesquisa &amp; Preços (Art. 23)</SelectItem>
               <SelectItem value="contrato">Contrato &amp; Aditivos</SelectItem>
+              <SelectItem value="conformidade_pncp">Conformidade PNCP (Art. 94)</SelectItem>
               <SelectItem value="ordem_fornecimento">Ordem de Fornecimento (OF)</SelectItem>
               <SelectItem value="termo_recebimento">Termo de Recebimento (Art. 140)</SelectItem>
               <SelectItem value="habilitacao_fiscal">Habilitação Fiscal (Art. 68)</SelectItem>

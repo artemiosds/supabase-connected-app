@@ -47,6 +47,8 @@ function getIconePorTipo(type: OfficialDossierType) {
       return <Calculator className="size-5 text-cyan-600 dark:text-cyan-400" aria-hidden />;
     case "contrato":
       return <FileCheck2 className="size-5 text-emerald-600 dark:text-emerald-400" aria-hidden />;
+    case "conformidade_pncp":
+      return <ShieldCheck className="size-5 text-emerald-600 dark:text-emerald-400" aria-hidden />;
     case "ordem_fornecimento":
       return (
         <FileSpreadsheet className="size-5 text-indigo-600 dark:text-indigo-400" aria-hidden />
@@ -74,6 +76,8 @@ function getEnquadramentoLegal(type: OfficialDossierType): string {
       return "Lei Federal nº 14.133/2021, art. 23 e IN SEGES/ME nº 65/2021 (Pesquisa e Saneamento IQR)";
     case "contrato":
       return "Lei Federal nº 14.133/2021, arts. 89 a 136 (Contratos e Aditivos)";
+    case "conformidade_pncp":
+      return "Lei Federal nº 14.133/2021, arts. 54, 94, 174 e 175 (Publicidade e Eficácia no PNCP)";
     case "ordem_fornecimento":
       return "Lei Federal nº 14.133/2021, art. 95 e art. 140 (Execução/Recebimento)";
     case "termo_recebimento":
@@ -97,6 +101,7 @@ function getRotaModulo(
     case "pesquisa_precos":
       return { to: "/processos", label: "Abrir em Processos" };
     case "contrato":
+    case "conformidade_pncp":
     case "ordem_fornecimento":
     case "termo_recebimento":
       return { to: "/contratos", label: "Abrir em Contratos" };

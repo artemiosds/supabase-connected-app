@@ -92,6 +92,7 @@ import {
 } from "@/components/ui/select";
 import type { Json, Tables } from "@/integrations/supabase/types";
 import { getSanctionDisplayStatus } from "@/lib/supplier-sanctions";
+import { diagnosticarConformidadeContratoPncp } from "@/lib/pncp-compliance-helper";
 import { importarTextoDeModelo } from "@/lib/docx-import";
 import {
   isMissingDocumentTemplateSourcesTable,
@@ -173,6 +174,10 @@ type ContratoGeracao = Pick<
   | "manager_name"
   | "inspector_name"
   | "ordinance"
+  | "created_at"
+  | "pncp_control_number"
+  | "pncp_published_at"
+  | "pncp_url"
 >;
 type CampoComplementar = {
   key: string;
@@ -379,6 +384,43 @@ function Documentos() {
         badgeVariant: c.status === "vigente" ? "secondary" : "outline",
         summary: `Vigência: ${c.start_date} a ${c.end_date} · ${c.instrument_type || "Contrato"}`,
       });
+
+      const dataAssinatura = c.start_date || c.created_at.slice(0, 10);
+      if (dataAssinatura || c.pncp_control_number) {
+        const diagPncp = diagnosticarConformidadeContratoPncp({
+          contratoId: c.id,
+          contratoNumero: c.number,
+          modalidade: c.modality || "contrato",
+          instrumentoTipo: c.instrument_type,
+          dataAssinatura,
+          numeroControlePncp: c.pncp_control_number,
+          dataPublicacaoPncp: c.pncp_published_at,
+          dataReferenciaISO: hoje,
+        });
+        const badgeLabelPncp =
+          diagPncp.status === "publicado"
+            ? "Publicado no PNCP"
+            : diagPncp.status === "em_prazo"
+              ? "No Prazo Legal"
+              : diagPncp.status === "atencao_prazo"
+                ? "Atenção ao Prazo"
+                : diagPncp.status === "atrasado_critico"
+                  ? "Atraso Crítico (Art. 94)"
+                  : "Aguardando Assinatura";
+
+        items.push({
+          id: `pncp-${c.id}`,
+          type: "conformidade_pncp",
+          title: `Conformidade PNCP — ${c.number || "Contrato"}`,
+          referenceNumber: c.pncp_control_number || c.number,
+          category: "Contratos",
+          date: (c.pncp_published_at || c.start_date || hoje).slice(0, 10),
+          ...(resp ? { responsibleName: resp } : {}),
+          badgeLabel: badgeLabelPncp,
+          badgeVariant: diagPncp.badgeVariant,
+          summary: `Eficácia Art. 94: ${diagPncp.mensagem} · ${c.object ? c.object.slice(0, 100) : "Contrato administrativo"}`,
+        });
+      }
     }
 
     const docsPorFornecedor = new Map<string, DocumentoFornecedor[]>();
@@ -731,6 +773,45 @@ function Documentos() {
         return;
       }
 
+      if (item.type === "conformidade_pncp") {
+        const contratoId = item.id.replace(/^pncp-/, "");
+        const contrato = contratos.find((c) => c.id === contratoId);
+        const hoje = new Date().toISOString().slice(0, 10);
+        const diagPncp = diagnosticarConformidadeContratoPncp({
+          contratoId: contrato?.id ?? contratoId,
+          contratoNumero: contrato?.number ?? item.referenceNumber,
+          modalidade: contrato?.modality ?? "contrato",
+          instrumentoTipo: contrato?.instrument_type,
+          dataAssinatura: contrato?.start_date || contrato?.created_at?.slice(0, 10) || item.date,
+          numeroControlePncp: contrato?.pncp_control_number,
+          dataPublicacaoPncp: contrato?.pncp_published_at,
+          dataReferenciaISO: hoje,
+        });
+        const { baixarPdfCertidaoConformidadePncp } =
+          await import("@/lib/pncp-compliance-pdf-helper");
+        await baixarPdfCertidaoConformidadePncp(
+          {
+            tipo: "contrato",
+            numero: contrato?.number ?? item.referenceNumber,
+            objeto: contrato?.object ?? item.title,
+            modalidade: contrato?.modality,
+            instrumentoTipo: contrato?.instrument_type,
+            dataAssinatura: contrato?.start_date || contrato?.created_at?.slice(0, 10) || item.date,
+            pncpControlNumber: contrato?.pncp_control_number,
+            pncpPublishedAt: contrato?.pncp_published_at,
+            pncpUrl: contrato?.pncp_url,
+            diagnostico: diagPncp,
+            responsavelNome: item.responsibleName ?? contrato?.manager_name ?? undefined,
+          },
+          {
+            tenantId: selecionado?.id,
+            tenantName: secretariaNome,
+          },
+        );
+        toast.success("Certidão de Conformidade PNCP baixada em PDF timbrado!");
+        return;
+      }
+
       if (item.type === "processo" || item.type === "contrato") {
         const texto = [
           `# ${item.type === "processo" ? "ESPELHO OFICIAL DO PROCESSO DE CONTRATAÇÃO" : "ESPELHO OFICIAL DO INSTRUMENTO CONTRATUAL"}`,
@@ -1075,7 +1156,7 @@ function Documentos() {
               db
                 .from("contracts")
                 .select(
-                  "id,number,object,process_id,supplier_id,status,instrument_type,modality,total_value,start_date,end_date,manager_name,inspector_name,ordinance",
+                  "id,number,object,process_id,supplier_id,status,instrument_type,modality,total_value,start_date,end_date,manager_name,inspector_name,ordinance,created_at,pncp_control_number,pncp_published_at,pncp_url",
                 )
                 .eq("tenant_id", selecionado.id)
                 .order("number")

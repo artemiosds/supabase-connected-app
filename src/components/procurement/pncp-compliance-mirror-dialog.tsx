@@ -5,6 +5,7 @@ import {
   Download,
   ExternalLink,
   FileCheck2,
+  FileDown,
   Loader2,
   Save,
   ShieldAlert,
@@ -29,6 +30,7 @@ import {
   diagnosticarConformidadeProcessoPncp,
   type PncpComplianceStatus,
 } from "@/lib/pncp-compliance-helper";
+import { baixarPdfCertidaoConformidadePncp } from "@/lib/pncp-compliance-pdf-helper";
 
 export interface PncpComplianceMirrorDialogProps {
   open: boolean;
@@ -89,6 +91,7 @@ export function PncpComplianceMirrorDialog({
   );
   const [urlInput, setUrlInput] = useState(dados.pncpUrl ?? "");
   const [saving, setSaving] = useState(false);
+  const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -202,6 +205,38 @@ export function PncpComplianceMirrorDialog({
     document.body.removeChild(a);
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     toast.success("Pacote JSON de pré-validação PNCP exportado!");
+  };
+
+  const handleEmitirCertidaoPdf = async () => {
+    const diag = diagContrato ?? diagProcesso;
+    if (!diag || isGeneratingPdf) return;
+    setIsGeneratingPdf(true);
+    try {
+      await baixarPdfCertidaoConformidadePncp(
+        {
+          tipo,
+          numero: dados.numero,
+          objeto: dados.objeto,
+          modalidade: dados.modalidade,
+          instrumentoTipo: dados.instrumentoTipo,
+          dataAssinatura: dados.dataAssinatura,
+          pncpControlNumber: dados.pncpControlNumber,
+          pncpPublishedAt: dados.pncpPublishedAt,
+          pncpUrl: dados.pncpUrl,
+          diagnostico: diag,
+        },
+        {
+          tenantId,
+          tenantName,
+        },
+      );
+      toast.success("Certidão de Conformidade PNCP baixada em PDF timbrado!");
+    } catch (err) {
+      console.error("Erro ao gerar certidão PNCP:", err);
+      toast.error("Não foi possível gerar a Certidão de Conformidade PNCP.");
+    } finally {
+      setIsGeneratingPdf(false);
+    }
   };
 
   return (
@@ -391,13 +426,34 @@ export function PncpComplianceMirrorDialog({
             type="button"
             variant="outline"
             size="sm"
+            disabled={isGeneratingPdf}
+            onClick={() => void handleEmitirCertidaoPdf()}
+            className="gap-1.5 text-xs"
+          >
+            {isGeneratingPdf ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+            ) : (
+              <FileDown className="h-3.5 w-3.5" aria-hidden />
+            )}
+            Emitir Certidão Oficial (PDF)
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={isGeneratingPdf}
             onClick={handleExportarPacoteJson}
             className="gap-1.5 text-xs"
           >
             <Download className="h-3.5 w-3.5" aria-hidden />
             Exportação / Pré-validação do Pacote JSON
           </Button>
-          <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={isGeneratingPdf}
+            onClick={() => onOpenChange(false)}
+          >
             Fechar
           </Button>
         </DialogFooter>

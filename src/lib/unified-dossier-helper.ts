@@ -2,6 +2,7 @@ export type OfficialDossierType =
   | "processo"
   | "pesquisa_precos"
   | "contrato"
+  | "conformidade_pncp"
   | "ordem_fornecimento"
   | "termo_recebimento"
   | "habilitacao_fiscal"
@@ -66,6 +67,7 @@ export function contarDossiesPorTipo(
     processo: 0,
     pesquisa_precos: 0,
     contrato: 0,
+    conformidade_pncp: 0,
     ordem_fornecimento: 0,
     termo_recebimento: 0,
     habilitacao_fiscal: 0,
@@ -110,6 +112,13 @@ export function getMetadadosTipoDossie(type: OfficialDossierType): {
       return {
         label: "Dossiê do Contrato & Aditivos",
         descricao: "Espelho contratual com itens, saldo de empenho e termos aditivos.",
+        formatoPadrao: "A4 Retrato",
+      };
+    case "conformidade_pncp":
+      return {
+        label: "Conformidade PNCP (Art. 94)",
+        descricao:
+          "Certidão oficial de eficácia e publicidade no Portal Nacional de Contratações Públicas (Lei 14.133/2021).",
         formatoPadrao: "A4 Retrato",
       };
     case "ordem_fornecimento":

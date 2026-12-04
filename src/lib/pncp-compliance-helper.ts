@@ -32,6 +32,9 @@ export interface DiagnosticoConformidadeProcessoPncp {
   badgeVariant: "default" | "secondary" | "destructive" | "outline";
 }
 
+export type DiagnosticoConformidadePncp =
+  DiagnosticoConformidadeContratoPncp | DiagnosticoConformidadeProcessoPncp;
+
 export interface ResumoConformidadeCarteiraPncp {
   total: number;
   publicados: number;

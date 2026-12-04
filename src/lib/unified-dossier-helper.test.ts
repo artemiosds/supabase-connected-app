@@ -122,7 +122,7 @@ describe("unified-dossier-helper", () => {
   });
 
   describe("contarDossiesPorTipo", () => {
-    it("conta com precisão os itens distribuídos nos 9 tipos oficiais", () => {
+    it("conta com precisão os itens distribuídos nos 10 tipos oficiais", () => {
       const contagem = contarDossiesPorTipo([
         ...MOCK_DOSSIES,
         MOCK_DOSSIES[0]!,
@@ -136,6 +136,17 @@ describe("unified-dossier-helper", () => {
           badgeLabel: "Art. 23 / IN 65",
           badgeVariant: "secondary",
           summary: "Cesta saneada IQR com mediana balizadora.",
+        },
+        {
+          id: "pncp-1",
+          type: "conformidade_pncp",
+          title: "Conformidade PNCP — CT-045/2026",
+          referenceNumber: "1505304-2-000012/2026",
+          category: "Contratos",
+          date: "2026-06-17",
+          badgeLabel: "Publicado no PNCP",
+          badgeVariant: "default",
+          summary: "Eficácia Art. 94 garantida.",
         },
         {
           id: "trd-1",
@@ -164,6 +175,7 @@ describe("unified-dossier-helper", () => {
         processo: 2,
         pesquisa_precos: 1,
         contrato: 1,
+        conformidade_pncp: 1,
         ordem_fornecimento: 1,
         termo_recebimento: 1,
         habilitacao_fiscal: 1,
@@ -200,6 +212,7 @@ describe("unified-dossier-helper", () => {
         "processo",
         "pesquisa_precos",
         "contrato",
+        "conformidade_pncp",
         "ordem_fornecimento",
         "termo_recebimento",
         "habilitacao_fiscal",
