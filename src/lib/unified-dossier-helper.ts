@@ -7,6 +7,7 @@ export type OfficialDossierType =
   | "termo_recebimento"
   | "habilitacao_fiscal"
   | "sancao_administrativa"
+  | "fiscalizacao_contrato"
   | "parecer_saude"
   | "relatorio_executivo";
 
@@ -72,6 +73,7 @@ export function contarDossiesPorTipo(
     termo_recebimento: 0,
     habilitacao_fiscal: 0,
     sancao_administrativa: 0,
+    fiscalizacao_contrato: 0,
     parecer_saude: 0,
     relatorio_executivo: 0,
   };
@@ -145,6 +147,13 @@ export function getMetadadosTipoDossie(type: OfficialDossierType): {
         label: "Despacho de Sanção (Art. 156)",
         descricao:
           "Despacho decisório de penalidade administrativa com dosimetria e prazo recursal (Lei 14.133/2021).",
+        formatoPadrao: "A4 Retrato",
+      };
+    case "fiscalizacao_contrato":
+      return {
+        label: "Fiscalização & Livro (Art. 117)",
+        descricao:
+          "Registro informatizado de vistorias, ocorrências e notificações da execução contratual (Lei 14.133/2021).",
         formatoPadrao: "A4 Retrato",
       };
     case "parecer_saude":

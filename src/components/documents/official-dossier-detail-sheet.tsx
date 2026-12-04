@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import {
   BarChart3,
+  BookOpen,
   Calculator,
   Calendar,
   ClipboardCheck,
@@ -61,6 +62,8 @@ function getIconePorTipo(type: OfficialDossierType) {
       return <ShieldCheck className="size-5 text-amber-600 dark:text-amber-400" aria-hidden />;
     case "sancao_administrativa":
       return <Scale className="size-5 text-amber-600 dark:text-amber-400" aria-hidden />;
+    case "fiscalizacao_contrato":
+      return <BookOpen className="size-5 text-sky-600 dark:text-sky-400" aria-hidden />;
     case "parecer_saude":
       return <HeartPulse className="size-5 text-rose-600 dark:text-rose-400" aria-hidden />;
     case "relatorio_executivo":
@@ -86,6 +89,8 @@ function getEnquadramentoLegal(type: OfficialDossierType): string {
       return "Lei Federal nº 14.133/2021, art. 68 (Habilitação Fiscal e Trabalhista)";
     case "sancao_administrativa":
       return "Lei Federal nº 14.133/2021, arts. 155 a 163 (Sanções Administrativas e Dosimetria)";
+    case "fiscalizacao_contrato":
+      return "Lei Federal nº 14.133/2021, art. 117 (Acompanhamento e Fiscalização da Execução Contratual)";
     case "parecer_saude":
       return "EC nº 29/2000, LC nº 141/2012 (SIOPS 15%) e Lei nº 8.080/1990 (FNS)";
     case "relatorio_executivo":
@@ -104,6 +109,7 @@ function getRotaModulo(
     case "conformidade_pncp":
     case "ordem_fornecimento":
     case "termo_recebimento":
+    case "fiscalizacao_contrato":
       return { to: "/contratos", label: "Abrir em Contratos" };
     case "habilitacao_fiscal":
     case "sancao_administrativa":

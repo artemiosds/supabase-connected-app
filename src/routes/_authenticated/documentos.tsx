@@ -35,6 +35,14 @@ import { OfficialDossierDetailSheet } from "@/components/documents/official-doss
 import { SupplierComplianceSheet } from "@/components/documents/supplier-compliance-sheet";
 import { UnifiedDossiersTab } from "@/components/documents/unified-dossiers-tab";
 import type { OfficialDossierItem } from "@/lib/unified-dossier-helper";
+import {
+  FUNDAMENTOS_LEGAIS_PADRAO,
+  ROTULOS_STATUS_FISCALIZACAO,
+  ROTULOS_TIPO_FISCALIZACAO,
+  type SeveridadeFiscalizacao,
+  type StatusFiscalizacao,
+  type TipoRegistroFiscalizacao,
+} from "@/lib/contract-inspections-helper";
 import type { CsvColumn } from "@/lib/csv-export";
 import { ETAPAS } from "@/lib/contratacao";
 import { gerarRoteiroEstruturadoAgu } from "@/lib/agu-etp-tr-helper";
@@ -328,6 +336,9 @@ function Documentos() {
   const [sancoesFornecedores, setSancoesFornecedores] = useState<Tables<"supplier_sanctions">[]>(
     [],
   );
+  const [registrosFiscalizacao, setRegistrosFiscalizacao] = useState<
+    Tables<"contract_inspection_records">[]
+  >([]);
   const [gerados, setGerados] = useState<DocumentoGerado[]>([]);
   const [fluxosGerados, setFluxosGerados] = useState<FluxoDocumento[]>([]);
   const [podeEnviarAprovacao, setPodeEnviarAprovacao] = useState(false);
@@ -471,6 +482,58 @@ function Documentos() {
       });
     }
 
+    const contratoMap = new Map(contratos.map((c) => [c.id, c]));
+    for (const r of registrosFiscalizacao) {
+      const contratoVinculado = contratoMap.get(r.contract_id);
+      const numContrato = contratoVinculado?.number ? `CT ${contratoVinculado.number}` : "Contrato";
+      const tipoFiscalizacao = (
+        r.record_type in ROTULOS_TIPO_FISCALIZACAO ? r.record_type : "vistoria"
+      ) as TipoRegistroFiscalizacao;
+      const rotuloTipo =
+        r.record_type === "notificacao"
+          ? "Notificação Formal"
+          : r.record_type === "penalidade"
+            ? "Apuração de Sanção"
+            : r.record_type === "ocorrencia"
+              ? "Ocorrência Contratual"
+              : r.record_type === "medicao"
+                ? "Medição de Fiscalização"
+                : r.record_type === "atesto"
+                  ? "Atesto de Execução"
+                  : ROTULOS_TIPO_FISCALIZACAO[tipoFiscalizacao];
+
+      const isResolvido = r.status === "regularizada" || r.status === "encerrada";
+      const badgeLabel = isResolvido
+        ? ROTULOS_STATUS_FISCALIZACAO[r.status as StatusFiscalizacao]
+        : r.status === "encaminhada_sancao"
+          ? "Encaminhada p/ Sanção"
+          : r.severity === "critica"
+            ? "Ocorrência Crítica"
+            : r.severity === "atencao"
+              ? "Atenção"
+              : "Em Acompanhamento";
+
+      const badgeVariant: OfficialDossierItem["badgeVariant"] =
+        r.severity === "critica" || r.status === "encaminhada_sancao"
+          ? "destructive"
+          : isResolvido
+            ? "secondary"
+            : "outline";
+
+      items.push({
+        id: `fisc-${r.id}`,
+        type: "fiscalizacao_contrato",
+        title: `${rotuloTipo} — ${r.record_number}`,
+        referenceNumber: r.record_number,
+        category: "Contratos",
+        date: (r.occurred_at || r.created_at).slice(0, 10),
+        ...(r.inspector_name ? { responsibleName: r.inspector_name } : {}),
+        badgeLabel,
+        badgeVariant,
+        summary: `${numContrato} · ${r.title ? `${r.title} — ` : ""}${r.description.slice(0, 100)}`,
+      });
+    }
+
     const mun = municipioSecretaria.trim() || "Oriximiná";
     const uf = ufSecretaria.trim().toUpperCase() || "PA";
     const ibge = codigoIbgeSecretaria.replace(/\D/g, "") || "1505304";
@@ -507,6 +570,7 @@ function Documentos() {
     fornecedores,
     documentos,
     sancoesFornecedores,
+    registrosFiscalizacao,
     municipioSecretaria,
     ufSecretaria,
     codigoIbgeSecretaria,
@@ -742,6 +806,68 @@ function Documentos() {
           },
         );
         toast.success("Despacho de Sanção baixado em PDF timbrado!");
+        return;
+      }
+
+      if (item.type === "fiscalizacao_contrato") {
+        const registroId = item.id.replace(/^fisc-/, "");
+        const registro = registrosFiscalizacao.find((r) => r.id === registroId);
+        const contrato = registro
+          ? contratos.find((c) => c.id === registro.contract_id)
+          : undefined;
+        const fornecedor = contrato?.supplier_id
+          ? fornecedores.find((f) => f.id === contrato.supplier_id)
+          : undefined;
+
+        const tipoRegistro = (
+          registro && registro.record_type in ROTULOS_TIPO_FISCALIZACAO
+            ? registro.record_type
+            : "vistoria"
+        ) as TipoRegistroFiscalizacao;
+        const statusRegistro = (
+          registro && registro.status in ROTULOS_STATUS_FISCALIZACAO
+            ? registro.status
+            : "registrada"
+        ) as StatusFiscalizacao;
+        const severidadeRegistro: SeveridadeFiscalizacao =
+          registro?.severity === "critica" ||
+          registro?.severity === "atencao" ||
+          registro?.severity === "informativa"
+            ? registro.severity
+            : "informativa";
+
+        const { baixarPdfTermoFiscalizacao } =
+          await import("@/lib/contract-inspections-pdf-helper");
+        await baixarPdfTermoFiscalizacao(
+          {
+            registroNumero: registro?.record_number ?? item.referenceNumber,
+            tipo: tipoRegistro,
+            status: statusRegistro,
+            severidade: severidadeRegistro,
+            titulo: registro?.title ?? item.title,
+            descricao: registro?.description ?? item.summary,
+            dataOcorrencia: registro?.occurred_at ?? item.date,
+            prazoDefesa: registro?.defense_deadline ?? null,
+            fundamentoLegal: registro?.legal_basis || FUNDAMENTOS_LEGAIS_PADRAO[tipoRegistro],
+            fiscalNome:
+              registro?.inspector_name ||
+              contrato?.inspector_name ||
+              contrato?.manager_name ||
+              item.responsibleName ||
+              "Fiscal de Contrato",
+            contratoNumero: contrato?.number ?? item.referenceNumber,
+            contratoObjeto: contrato?.object ?? item.summary,
+            fornecedorNome: fornecedor?.legal_name ?? "Contratado",
+            fornecedorCnpj: fornecedor?.cnpj ?? null,
+            manifestacaoFornecedor: registro?.supplier_response ?? null,
+            observacaoResolucao: registro?.resolution_notes ?? null,
+          },
+          {
+            tenantId: selecionado?.id,
+            tenantName: secretariaNome,
+          },
+        );
+        toast.success("Termo de fiscalização baixado em PDF timbrado!");
         return;
       }
 
@@ -1034,6 +1160,7 @@ function Documentos() {
     setProcessos([]);
     setContratos([]);
     setSancoesFornecedores([]);
+    setRegistrosFiscalizacao([]);
     setGerados([]);
     setFluxosGerados([]);
     setPodeEnviarAprovacao(false);
@@ -1084,6 +1211,7 @@ function Documentos() {
         workflowCapabilities,
         workflowRecords,
         sanctionRecords,
+        inspectionRecords,
       ] = await Promise.all([
         db.rpc("get_document_capabilities", { p_tenant_id: selecionado.id }),
         carregarTodasAsPaginas<Fornecedor>((inicio, fim) =>
@@ -1179,6 +1307,17 @@ function Documentos() {
             .order("id", { ascending: false })
             .range(inicio, fim),
         ).catch(() => [] as Tables<"supplier_sanctions">[]),
+        selecionado.enabled_modules["contratos"] === true
+          ? carregarTodasAsPaginas<Tables<"contract_inspection_records">>((inicio, fim) =>
+              db
+                .from("contract_inspection_records")
+                .select("*")
+                .eq("tenant_id", selecionado.id)
+                .order("occurred_at", { ascending: false })
+                .order("id", { ascending: false })
+                .range(inicio, fim),
+            ).catch(() => [] as Tables<"contract_inspection_records">[])
+          : Promise.resolve([] as Tables<"contract_inspection_records">[]),
       ]);
       if (requisicaoAtual !== requisicaoRef.current || tenantIdRef.current !== tenantId) return;
       for (const result of [cap, tenantData, workflowCapabilities, workflowRecords])
@@ -1203,6 +1342,7 @@ function Documentos() {
       setProcessos(processRecords);
       setContratos(contractRecords);
       setSancoesFornecedores(sanctionRecords);
+      setRegistrosFiscalizacao(inspectionRecords);
       setGerados(generated);
       setFluxosGerados((workflowRecords.data ?? []) as unknown as FluxoDocumento[]);
       setPodeEnviarAprovacao(Boolean(workflowCapabilities.data?.[0]?.can_submit));

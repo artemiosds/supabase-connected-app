@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import {
   BarChart3,
+  BookOpen,
   Calculator,
   Calendar,
   ClipboardCheck,
@@ -56,6 +57,7 @@ const TIPOS_RESUMO: ReadonlyArray<{ tipo: OfficialDossierType; rotulo: string }>
   { tipo: "termo_recebimento", rotulo: "Recebimentos (Art. 140)" },
   { tipo: "habilitacao_fiscal", rotulo: "Habilitação Art. 68" },
   { tipo: "sancao_administrativa", rotulo: "Sanções (Art. 156)" },
+  { tipo: "fiscalizacao_contrato", rotulo: "Fiscalização (Art. 117)" },
   { tipo: "parecer_saude", rotulo: "Saúde / FMS" },
   { tipo: "relatorio_executivo", rotulo: "Relatórios Executivos" },
 ];
@@ -113,6 +115,8 @@ export function UnifiedDossiersTab({
         return <ShieldCheck className="size-5 text-amber-600 dark:text-amber-400" />;
       case "sancao_administrativa":
         return <Scale className="size-5 text-amber-600 dark:text-amber-400" />;
+      case "fiscalizacao_contrato":
+        return <BookOpen className="size-5 text-sky-600 dark:text-sky-400" />;
       case "parecer_saude":
         return <HeartPulse className="size-5 text-rose-600 dark:text-rose-400" />;
       case "relatorio_executivo":
@@ -190,6 +194,9 @@ export function UnifiedDossiersTab({
               <SelectItem value="habilitacao_fiscal">Habilitação Fiscal (Art. 68)</SelectItem>
               <SelectItem value="sancao_administrativa">
                 Sanções Administrativas (Art. 156)
+              </SelectItem>
+              <SelectItem value="fiscalizacao_contrato">
+                Fiscalização &amp; Livro (Art. 117)
               </SelectItem>
               <SelectItem value="parecer_saude">Parecer Técnico Saúde (FMS)</SelectItem>
               <SelectItem value="relatorio_executivo">Relatório Executivo Timbrado</SelectItem>

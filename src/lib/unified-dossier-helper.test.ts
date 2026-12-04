@@ -122,7 +122,7 @@ describe("unified-dossier-helper", () => {
   });
 
   describe("contarDossiesPorTipo", () => {
-    it("conta com precisão os itens distribuídos nos 10 tipos oficiais", () => {
+    it("conta com precisão os itens distribuídos nos 11 tipos oficiais", () => {
       const contagem = contarDossiesPorTipo([
         ...MOCK_DOSSIES,
         MOCK_DOSSIES[0]!,
@@ -170,6 +170,17 @@ describe("unified-dossier-helper", () => {
           badgeVariant: "destructive",
           summary: "Multa Administrativa de 10,00% (Art. 156, II).",
         },
+        {
+          id: "fisc-1",
+          type: "fiscalizacao_contrato",
+          title: "Notificação Formal — NOTIF-001/2026",
+          referenceNumber: "NOTIF-001/2026",
+          category: "Contratos",
+          date: "2026-06-21",
+          badgeLabel: "Ocorrência Crítica",
+          badgeVariant: "destructive",
+          summary: "CT 045/2026 · Atraso na entrega de lote hospitalar.",
+        },
       ]);
       expect(contagem).toEqual({
         processo: 2,
@@ -180,6 +191,7 @@ describe("unified-dossier-helper", () => {
         termo_recebimento: 1,
         habilitacao_fiscal: 1,
         sancao_administrativa: 1,
+        fiscalizacao_contrato: 1,
         parecer_saude: 1,
         relatorio_executivo: 1,
       });
@@ -217,6 +229,7 @@ describe("unified-dossier-helper", () => {
         "termo_recebimento",
         "habilitacao_fiscal",
         "sancao_administrativa",
+        "fiscalizacao_contrato",
       ];
       const tiposPaisagem: OfficialDossierType[] = ["parecer_saude", "relatorio_executivo"];
 
