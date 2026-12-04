@@ -1,12 +1,14 @@
 import { SupplyOrderDialog } from "@/components/contracts/supply-order-dialog";
 import { NfeConferenceDialog } from "@/components/contracts/nfe-conference-dialog";
 import { StockReplenishmentDialog } from "@/components/contracts/stock-replenishment-dialog";
+import { HealthReceiptDialog } from "@/components/contracts/health-receipt-dialog";
 import { ContractItemsImport } from "@/components/contracts/contract-items-import";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronDown,
   ChevronUp,
   AlertTriangle,
+  ClipboardCheck,
   Eye,
   FileText,
   Loader2,
@@ -36,7 +38,10 @@ import {
   classificarNivelSaldo,
   resumirAlertasSaldo,
 } from "@/lib/contract-item-balance";
-import { groupMovementsBySupplyOrder } from "@/lib/supply-order-history-helper";
+import {
+  groupMovementsBySupplyOrder,
+  type GroupedSupplyOrder,
+} from "@/lib/supply-order-history-helper";
 import {
   buildContractDossierDocumentText,
   calcularResumoDossieContratual,
@@ -54,6 +59,8 @@ type Contract = {
   end_date: string;
   process_id: string | null;
   supplier_id?: string | null;
+  supplier_name?: string | null;
+  supplier_cnpj?: string | null;
   object?: string | null;
   manager_user_id?: string | null;
   inspector_user_id?: string | null;
@@ -151,12 +158,17 @@ export function ContractItemsBalance(props: {
   const [gerandoDossie, setGerandoDossie] = useState(false);
   const [documentoVisualizando, setDocumentoVisualizando] =
     useState<DocumentoParaVisualizar | null>(null);
+  const [ordemParaRecebimento, setOrdemParaRecebimento] = useState<GroupedSupplyOrder | null>(null);
+  const [supplierInfo, setSupplierInfo] = useState<{
+    name: string;
+    cnpj?: string | undefined;
+  } | null>(null);
 
   const carregar = useCallback(async () => {
     setLoading(true);
     setErro(null);
     try {
-      const [itemRows, capabilityResult] = await Promise.all([
+      const [itemRows, capabilityResult, supplierResult] = await Promise.all([
         carregarTodasAsPaginas((inicio, fim) =>
           db
             .from("contract_items")
@@ -170,7 +182,24 @@ export function ContractItemsBalance(props: {
             .range(inicio, fim),
         ),
         db.rpc("get_document_capabilities", { p_tenant_id: props.tenantId }),
+        props.contract.supplier_id
+          ? db
+              .from("suppliers")
+              .select("legal_name,trade_name,cnpj")
+              .eq("id", props.contract.supplier_id)
+              .eq("tenant_id", props.tenantId)
+              .maybeSingle()
+          : Promise.resolve({ data: null, error: null }),
       ]);
+      if (supplierResult?.data) {
+        setSupplierInfo({
+          name:
+            supplierResult.data.trade_name ||
+            supplierResult.data.legal_name ||
+            "Fornecedor contratado",
+          cnpj: supplierResult.data.cnpj ?? undefined,
+        });
+      }
       setCanUpdate(capabilityResult.data?.[0]?.can_update === true);
       const nextItems: Item[] = (itemRows ?? []).map((row) => ({
         ...row,
@@ -205,7 +234,7 @@ export function ContractItemsBalance(props: {
     } finally {
       setLoading(false);
     }
-  }, [props.contract.id, props.tenantId]);
+  }, [props.contract.id, props.contract.supplier_id, props.tenantId]);
 
   useEffect(() => {
     if (props.autoOpen) setAberto(true);
@@ -1426,6 +1455,17 @@ export function ContractItemsBalance(props: {
                           )}
                           Reimprimir Termo (PDF)
                         </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={loading || Boolean(erro)}
+                          onClick={() => setOrdemParaRecebimento(order)}
+                          title="Emitir Termo de Recebimento Provisório ou Definitivo (Art. 140)"
+                        >
+                          <ClipboardCheck className="mr-1 h-4 w-4" aria-hidden />
+                          Recebimento (Art. 140)
+                        </Button>
                       </div>
                     </div>
                     <p className="text-sm text-muted-foreground">{order.reason}</p>
@@ -1501,6 +1541,29 @@ export function ContractItemsBalance(props: {
           if (!abertoSheet) setDocumentoVisualizando(null);
         }}
         onImprimir={() => window.print()}
+      />
+
+      <HealthReceiptDialog
+        open={Boolean(ordemParaRecebimento)}
+        onOpenChange={(abertoDialog) => {
+          if (!abertoDialog) setOrdemParaRecebimento(null);
+        }}
+        contratoNumero={props.contract.number}
+        fornecedorNome={
+          props.contract.supplier_name || supplierInfo?.name || "Fornecedor contratado"
+        }
+        fornecedorCnpj={props.contract.supplier_cnpj ?? supplierInfo?.cnpj ?? undefined}
+        ordemNumero={ordemParaRecebimento?.referenceNumber}
+        itensIniciais={ordemParaRecebimento?.items.map((item) => ({
+          description: item.description,
+          unit: item.unit,
+          quantity: item.quantity,
+        }))}
+        onConcluir={(dados) => {
+          toast.success(
+            `Conferência registrada para o termo ${dados.termNumber} (${dados.termoType === "provisorio" ? "Provisório" : "Definitivo"}).`,
+          );
+        }}
       />
     </section>
   );
