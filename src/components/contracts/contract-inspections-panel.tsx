@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   AlertTriangle,
+  BookOpen,
   CheckCircle2,
   ClipboardCheck,
+  FileDown,
   FileWarning,
   Loader2,
   Plus,
-  Printer,
   ShieldAlert,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -18,7 +19,6 @@ import {
   avaliarUrgenciaPrazoDefesa,
   calcularPrazoDefesaUtil,
   FUNDAMENTOS_LEGAIS_PADRAO,
-  gerarHtmlNotificacaoFormal,
   ROTULOS_SEVERIDADE_FISCALIZACAO,
   ROTULOS_STATUS_FISCALIZACAO,
   ROTULOS_TIPO_FISCALIZACAO,
@@ -28,6 +28,12 @@ import {
   type StatusFiscalizacao,
   type TipoRegistroFiscalizacao,
 } from "@/lib/contract-inspections-helper";
+import {
+  baixarPdfLivroConsolidado,
+  baixarPdfTermoFiscalizacao,
+  type DadosLivroFiscalizacaoConsolidado,
+  type DadosTermoFiscalizacaoIndividual,
+} from "@/lib/contract-inspections-pdf-helper";
 import { ReportExportActions } from "@/components/reports/report-export-actions";
 import { PublicIntelligenceDialog } from "@/components/shared/public-intelligence-dialog";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -57,6 +63,7 @@ export interface ContratoFiscalizacaoItem {
   number: string;
   object_description: string;
   supplier_name: string;
+  supplier_cnpj?: string | null | undefined;
   responsible_name: string | null;
   status: string;
 }
@@ -116,6 +123,8 @@ export function ContractInspectionsPanel(props: Props) {
   const [supplierResponse, setSupplierResponse] = useState("");
   const [resolutionNotes, setResolutionNotes] = useState("");
   const [salvandoDesfecho, setSalvandoDesfecho] = useState(false);
+  const [baixandoTermoId, setBaixandoTermoId] = useState<string | null>(null);
+  const [baixandoLivro, setBaixandoLivro] = useState(false);
 
   const hoje = dataHojeLocalISO();
 
@@ -292,39 +301,93 @@ export function ContractInspectionsPanel(props: Props) {
     await carregar();
   }
 
-  function imprimirNotificacao(item: RegistroFiscalizacao) {
+  function montarDadosTermoFiscalizacao(
+    item: RegistroFiscalizacao,
+    contrato: ContratoFiscalizacaoItem,
+  ): DadosTermoFiscalizacaoIndividual {
+    return {
+      registroNumero: item.record_number,
+      tipo: item.record_type,
+      status: item.status,
+      severidade: item.severity,
+      titulo: item.title,
+      descricao: item.description,
+      dataOcorrencia: item.occurred_at,
+      prazoDefesa: item.defense_deadline,
+      fundamentoLegal: item.legal_basis || FUNDAMENTOS_LEGAIS_PADRAO[item.record_type],
+      fiscalNome: item.inspector_name,
+      contratoNumero: contrato.number,
+      contratoObjeto: contrato.object_description,
+      fornecedorNome: contrato.supplier_name,
+      fornecedorCnpj: contrato.supplier_cnpj ?? null,
+      manifestacaoFornecedor: item.supplier_response,
+      observacaoResolucao: item.resolution_notes,
+    };
+  }
+
+  async function handleBaixarTermoPdf(item: RegistroFiscalizacao) {
     const contrato = contratosPorId.get(item.contract_id);
     if (!contrato) {
       toast.error("Contrato vinculado não encontrado.");
       return;
     }
-    const html = gerarHtmlNotificacaoFormal({
-      orgaoNome: props.orgaoNome,
-      ...(props.municipioUf ? { municipioUf: props.municipioUf } : {}),
-      contratoNumero: contrato.number,
-      contratoObjeto: contrato.object_description,
-      fornecedorNome: contrato.supplier_name,
-      registroNumero: item.record_number,
-      tipo: item.record_type,
-      titulo: item.title,
-      descricao: item.description,
-      fundamentoLegal: item.legal_basis || FUNDAMENTOS_LEGAIS_PADRAO[item.record_type],
-      dataOcorrencia: item.occurred_at,
-      prazoDefesa: item.defense_deadline,
-      fiscalNome: item.inspector_name,
-      manifestacaoFornecedor: item.supplier_response,
-      observacaoResolucao: item.resolution_notes,
-    });
-    const janela = window.open("", "_blank", "noopener,noreferrer");
-    if (!janela) {
-      toast.error("Permita pop-ups para imprimir ou gerar PDF da notificação.");
+    setBaixandoTermoId(item.id);
+    try {
+      await baixarPdfTermoFiscalizacao(montarDadosTermoFiscalizacao(item, contrato), {
+        tenantId: props.tenantId,
+        tenantName: props.orgaoNome,
+      });
+      toast.success("Termo em PDF timbrado gerado com sucesso.");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Erro ao gerar PDF do termo.";
+      toast.error(msg);
+    } finally {
+      setBaixandoTermoId(null);
+    }
+  }
+
+  async function handleBaixarLivroConsolidado() {
+    if (filtroContrato === "todos") {
+      toast.error(
+        "Selecione um contrato específico no filtro para emitir o Livro Consolidado em PDF.",
+      );
       return;
     }
-    janela.document.open();
-    janela.document.write(html);
-    janela.document.close();
-    janela.focus();
-    setTimeout(() => janela.print(), 250);
+    const contrato = contratosPorId.get(filtroContrato);
+    if (!contrato) {
+      toast.error("Contrato selecionado não encontrado.");
+      return;
+    }
+    const registrosContrato = registros.filter((r) => r.contract_id === contrato.id);
+    if (registrosContrato.length === 0) {
+      toast.error("Não há registros de fiscalização lançados para este contrato.");
+      return;
+    }
+    setBaixandoLivro(true);
+    try {
+      const dadosLivro: DadosLivroFiscalizacaoConsolidado = {
+        contratoNumero: contrato.number,
+        contratoObjeto: contrato.object_description,
+        fornecedorNome: contrato.supplier_name,
+        fornecedorCnpj: contrato.supplier_cnpj ?? null,
+        fiscalTitularNome:
+          contrato.responsible_name?.trim() ||
+          registrosContrato[0]?.inspector_name ||
+          props.userName?.trim() ||
+          "Fiscal do Contrato",
+        registros: registrosContrato.map((item) => montarDadosTermoFiscalizacao(item, contrato)),
+      };
+      await baixarPdfLivroConsolidado(dadosLivro, {
+        tenantId: props.tenantId,
+        tenantName: props.orgaoNome,
+      });
+      toast.success("Livro Digital de Fiscalização em PDF timbrado gerado com sucesso.");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Erro ao gerar PDF do livro consolidado.";
+      toast.error(msg);
+    } finally {
+      setBaixandoLivro(false);
+    }
   }
 
   const metricas = useMemo(() => {
@@ -477,6 +540,20 @@ export function ContractInspectionsPanel(props: Props) {
             columns={colunasCsv}
           />
           <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={baixandoLivro || props.contratos.length === 0}
+            onClick={() => void handleBaixarLivroConsolidado()}
+          >
+            {baixandoLivro ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <BookOpen className="h-4 w-4" />
+            )}
+            Livro em PDF (Art. 117)
+          </Button>
+          <Button
             onClick={() => abrirNovo(filtroContrato !== "todos" ? filtroContrato : undefined)}
             disabled={props.contratos.length === 0}
           >
@@ -562,8 +639,18 @@ export function ContractInspectionsPanel(props: Props) {
                       </CardDescription>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <Button size="sm" variant="outline" onClick={() => imprimirNotificacao(item)}>
-                        <Printer className="h-3.5 w-3.5" /> Imprimir / PDF
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={baixandoTermoId === item.id}
+                        onClick={() => void handleBaixarTermoPdf(item)}
+                      >
+                        {baixandoTermoId === item.id ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <FileDown className="h-3.5 w-3.5" />
+                        )}
+                        Termo PDF
                       </Button>
                       <Button size="sm" variant="secondary" onClick={() => abrirDesfecho(item)}>
                         <CheckCircle2 className="h-3.5 w-3.5" /> Registrar desfecho

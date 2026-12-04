@@ -690,6 +690,7 @@ function Contratos() {
               number: c.number,
               object_description: c.object,
               supplier_name: nomeFornecedor(c.supplier_id),
+              supplier_cnpj: fornecedoresAtuais.find((f) => f.id === c.supplier_id)?.cnpj ?? null,
               responsible_name: c.inspector_name || c.manager_name || null,
               status: c.status,
             }))}
