@@ -144,3 +144,4 @@ describe("executive-report-pdf-helper", () => {
     expect(semLimite.margemRestante).toBe(0);
   });
 });
+

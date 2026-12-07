@@ -209,3 +209,4 @@ export function buildExecutiveReportDocumentText(payload: ExecutiveReportPayload
 
   return linhas.join("\n");
 }
+

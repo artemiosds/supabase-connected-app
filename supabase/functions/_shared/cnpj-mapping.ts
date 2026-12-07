@@ -179,8 +179,8 @@ function first(...values: unknown[]): string | null {
 export function onlyCnpjChars(value: unknown): string {
   return typeof value === "string" || typeof value === "number"
     ? String(value)
-        .toUpperCase()
-        .replace(/[^A-Z0-9]/g, "")
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, "")
     : "";
 }
 
