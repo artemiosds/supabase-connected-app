@@ -15,6 +15,7 @@ import {
   Pencil,
   Loader2,
   Plus,
+  RefreshCw,
   Search,
   ScrollText,
   Download,
@@ -35,6 +36,7 @@ import { PncpExportDialog } from "@/components/procurement/pncp-export-dialog";
 import { PncpPortfolioComplianceBanner } from "@/components/procurement/pncp-portfolio-compliance-banner";
 import { diagnosticarConformidadeContratoPncp } from "@/lib/pncp-compliance-helper";
 import { carregarTodasAsPaginas, db, bancoNaoConfigurado } from "@/lib/db";
+import { syncContractQuotes } from "@/lib/contract-quote-sync";
 import { useTenant } from "@/hooks/use-tenant";
 import { useAuth } from "@/hooks/use-auth";
 import { useFormDraft } from "@/hooks/use-form-draft";
@@ -1391,6 +1393,14 @@ function NovoContrato(props: {
   const members = useAssignees(props.aberto ? props.tenantId : undefined);
   const [f, setF] = useState<ContratoForm>(CONTRATO_FORM_VAZIO);
   const [salvando, setSalvando] = useState(false);
+  const [sincronizando, setSincronizando] = useState(false);
+  const operacaoRef = useRef(false);
+  const contextoRef = useRef({ tenantId: props.tenantId, userId: props.userId });
+  contextoRef.current = { tenantId: props.tenantId, userId: props.userId };
+  const vinculosAlterados =
+    !!props.contrato &&
+    (f.process_id !== (props.contrato.process_id ?? "") ||
+      f.supplier_id !== (props.contrato.supplier_id ?? ""));
   const formId = props.contrato ? `editar_contrato_${props.contrato.id}` : "novo_contrato";
   const { isOnline, draftAvailable, lastSavedAt, restoreDraft, discardDraft, clearDraft } =
     useFormDraft({
@@ -1432,9 +1442,73 @@ function NovoContrato(props: {
     );
   }, [props.aberto, props.contrato]);
 
+  function contextoValido() {
+    return (
+      !!props.userId &&
+      contextoRef.current.tenantId === props.tenantId &&
+      contextoRef.current.userId === props.userId
+    );
+  }
+
+  async function sincronizarContrato(
+    contractId: string,
+    processId: string,
+    supplierId: string,
+    aposSalvar: boolean,
+  ) {
+    const prefixo = aposSalvar
+      ? "Contrato salvo, mas cotações pendentes: "
+      : "Não foi possível concluir a sincronização: ";
+    if (!contextoValido()) {
+      toast.warning(prefixo + "A Secretaria ou a sessão mudou. Reabra o contrato.");
+      return;
+    }
+
+    const result = await syncContractQuotes({
+      supabase: db,
+      tenantId: props.tenantId,
+      contractId,
+      processId,
+      supplierId,
+      userId: props.userId,
+    });
+    if (!result.success) {
+      const parcial = result.linkedCount > 0 ? ` (${result.linkedCount} já vinculada(s))` : "";
+      toast.warning(prefixo + (result.errorMessage ?? "Falha na consulta.") + parcial);
+    } else if (!aposSalvar || result.linkedCount > 0) {
+      toast.success(
+        result.linkedCount > 0
+          ? `${result.linkedCount} cotação(ões) de referência vinculada(s).`
+          : "Nenhuma nova cotação elegível para vincular.",
+      );
+    }
+  }
+
+  async function sincronizarManualmente() {
+    const contrato = props.contrato;
+    if (
+      operacaoRef.current ||
+      !contrato?.process_id ||
+      !contrato.supplier_id ||
+      vinculosAlterados ||
+      !isOnline
+    ) {
+      return;
+    }
+
+    operacaoRef.current = true;
+    setSincronizando(true);
+    try {
+      await sincronizarContrato(contrato.id, contrato.process_id, contrato.supplier_id, false);
+    } finally {
+      operacaoRef.current = false;
+      setSincronizando(false);
+    }
+  }
+
   async function salvar(e: React.FormEvent) {
     e.preventDefault();
-    if (salvando) return;
+    if (salvando || sincronizando || operacaoRef.current) return;
     if (!props.userId) {
       toast.error("Não foi possível identificar o usuário da sessão.");
       return;
@@ -1459,6 +1533,7 @@ function NovoContrato(props: {
       return;
     }
 
+    operacaoRef.current = true;
     setSalvando(true);
     try {
       const dadosContrato = {
@@ -1502,6 +1577,14 @@ function NovoContrato(props: {
           return;
         }
         toast.success("Contrato atualizado. As alterações foram registradas no histórico.");
+        if (dadosContrato.process_id && dadosContrato.supplier_id) {
+          await sincronizarContrato(
+            updated.id,
+            dadosContrato.process_id,
+            dadosContrato.supplier_id,
+            true,
+          );
+        }
         clearDraft();
         props.onFechar();
         props.onSalvo();
@@ -1522,52 +1605,31 @@ function NovoContrato(props: {
         return;
       }
 
-      let linkedQuotes = 0;
-      if (createdContract?.id && f.process_id && f.supplier_id) {
-        const { data: processItems, error: itemError } = await db
-          .from("procurement_items")
-          .select("id")
-          .eq("tenant_id", props.tenantId)
-          .eq("process_id", f.process_id);
-        if (!itemError && processItems?.length) {
-          const { data: linked, error: linkError } = await db
-            .from("procurement_price_quotes")
-            .update({ contract_id: createdContract.id, updated_by: props.userId })
-            .eq("tenant_id", props.tenantId)
-            .eq("supplier_id", f.supplier_id)
-            .eq("selected_for_estimate", true)
-            .eq("is_active", true)
-            .in(
-              "procurement_item_id",
-              processItems.map((item) => item.id),
-            )
-            .is("contract_id", null)
-            .select("id");
-          if (!linkError) linkedQuotes = linked?.length ?? 0;
-          else
-            toast.warning(
-              "Contrato salvo, mas não foi possível vincular as cotações selecionadas: " +
-                linkError.message,
-            );
-        }
-      }
       clearDraft();
-      toast.success(
-        linkedQuotes
-          ? "Contrato cadastrado e " + linkedQuotes + " cotação(ões) de referência vinculada(s)."
-          : "Contrato cadastrado.",
-      );
+      toast.success("Contrato cadastrado.");
+      if (createdContract?.id && dadosContrato.process_id && dadosContrato.supplier_id) {
+        await sincronizarContrato(
+          createdContract.id,
+          dadosContrato.process_id,
+          dadosContrato.supplier_id,
+          true,
+        );
+      }
       props.onFechar();
       props.onSalvo();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Erro ao salvar o contrato.");
     } finally {
+      operacaoRef.current = false;
       setSalvando(false);
     }
   }
 
   return (
-    <Dialog open={props.aberto} onOpenChange={(open) => !open && !salvando && props.onFechar()}>
+    <Dialog
+      open={props.aberto}
+      onOpenChange={(open) => !open && !operacaoRef.current && props.onFechar()}
+    >
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{props.contrato ? "Editar contrato" : "Novo contrato"}</DialogTitle>
@@ -1659,6 +1721,31 @@ function NovoContrato(props: {
               onValueChange={(value) => set("supplier_id")(value === "sem_fornecedor" ? "" : value)}
             />
           </Campo>
+          {props.contrato?.process_id && props.contrato.supplier_id && (
+            <div className="space-y-2 rounded-md border p-3 sm:col-span-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={
+                  salvando || sincronizando || vinculosAlterados || !isOnline || !props.userId
+                }
+                onClick={() => void sincronizarManualmente()}
+              >
+                {sincronizando ? (
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                ) : (
+                  <RefreshCw className="h-4 w-4" aria-hidden />
+                )}
+                Sincronizar cotações do processo
+              </Button>
+              <p className="text-xs text-muted-foreground">
+                {vinculosAlterados
+                  ? "Salve os novos vínculos antes de sincronizar."
+                  : "Recupere cotações selecionadas e ativas do fornecedor ainda sem contrato."}
+              </p>
+            </div>
+          )}
           <Campo label="Valor global (R$)">
             <Input
               inputMode="decimal"
@@ -1762,10 +1849,15 @@ function NovoContrato(props: {
             </p>
           )}
           <DialogFooter className="sm:col-span-2">
-            <Button type="button" variant="outline" onClick={props.onFechar}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={props.onFechar}
+              disabled={salvando || sincronizando}
+            >
               Cancelar
             </Button>
-            <Button type="submit" disabled={salvando}>
+            <Button type="submit" disabled={salvando || sincronizando}>
               {salvando && <Loader2 className="h-4 w-4 animate-spin" />}
               {props.contrato ? "Salvar alterações" : "Salvar contrato"}
             </Button>
