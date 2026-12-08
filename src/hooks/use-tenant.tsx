@@ -1,4 +1,13 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { QueryClientContext } from "@tanstack/react-query";
 import { db, bancoNaoConfigurado } from "@/lib/db";
 import { supportRpc } from "@/lib/support-rpc";
 import { useAuth } from "@/hooks/use-auth";
@@ -88,14 +97,21 @@ function mapTenant(row: TenantRow): Tenant {
 
 export function TenantProvider({ children }: { children: ReactNode }) {
   const { session } = useAuth();
+  const queryClient = useContext(QueryClientContext);
   const [tenants, setTenants] = useState<Tenant[]>([]);
   const [selecionadoId, setSelecionadoId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const [bancoPendente, setBancoPendente] = useState(false);
   const [supportAccess, setSupportAccess] = useState<PlatformSupportAccess | null>(null);
+  const requisicaoCarregarRef = useRef(0);
+  const selecionadoIdRef = useRef<string | null>(null);
+  selecionadoIdRef.current = selecionadoId;
 
   const carregar = useCallback(async () => {
+    const requisicaoAtual = ++requisicaoCarregarRef.current;
+    const aindaAtual = () => requisicaoAtual === requisicaoCarregarRef.current;
+
     if (!session?.user.id) {
       setTenants([]);
       setSupportAccess(null);
@@ -116,6 +132,7 @@ export function TenantProvider({ children }: { children: ReactNode }) {
         .eq("is_active", true)
         .maybeSingle();
 
+      if (!aindaAtual()) return;
       if (adminResult.error) throw adminResult.error;
 
       const tenantSelect =
@@ -127,17 +144,20 @@ export function TenantProvider({ children }: { children: ReactNode }) {
           .from("tenants")
           .select(tenantSelect)
           .order("name", { ascending: true });
+        if (!aindaAtual()) return;
         if (error) throw error;
         resolvedTenants = ((data ?? []) as TenantRow[]).map(mapTenant);
       } else {
         // Convites municipais continuam sendo aceitos pelo fluxo original.
         const { error: invitationError } = await db.rpc("accept_my_tenant_invitations");
+        if (!aindaAtual()) return;
         if (invitationError) throw invitationError;
 
         const { data, error } = await db
           .from("tenant_memberships")
           .select(`tenant:tenants(${tenantSelect})`)
           .eq("status", "active");
+        if (!aindaAtual()) return;
         if (error) throw error;
 
         const registros = (data ?? []) as unknown as { tenant: TenantRow | null }[];
@@ -150,11 +170,13 @@ export function TenantProvider({ children }: { children: ReactNode }) {
           const { data: activated, error: activationError } = await supportRpc(
             "activate_my_platform_support_agent",
           );
+          if (!aindaAtual()) return;
           if (activationError) throw activationError;
           if (activated === true) {
             const { data: assigned, error: supportTenantsError } = await supportRpc(
               "list_my_platform_support_tenants_safe",
             );
+            if (!aindaAtual()) return;
             if (supportTenantsError) throw supportTenantsError;
             resolvedTenants = ((assigned ?? []) as PlatformSupportTenantRow[]).map((row) => ({
               id: row.id,
@@ -176,17 +198,19 @@ export function TenantProvider({ children }: { children: ReactNode }) {
       const { data: supportStatus, error: supportStatusError } = await supportRpc(
         "get_my_platform_support_status",
       );
+      if (!aindaAtual()) return;
       if (supportStatusError) throw supportStatusError;
       setSupportAccess(supportStatus?.[0] ?? null);
       setTenants(resolvedTenants);
     } catch (cause) {
+      if (!aindaAtual()) return;
       const message = cause instanceof Error ? cause.message : String(cause);
       setTenants([]);
       setSupportAccess(null);
       if (bancoNaoConfigurado(message)) setBancoPendente(true);
       else setErro(message);
     } finally {
-      setLoading(false);
+      if (aindaAtual()) setLoading(false);
     }
   }, [session?.user.id]);
 
@@ -202,14 +226,20 @@ export function TenantProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const selecionar = useCallback((id: string) => {
-    setSelecionadoId(id);
-    try {
-      window.localStorage.setItem(CHAVE_ORG, id);
-    } catch {
-      // A seleção permanece apenas em memória quando o storage não estiver disponível.
-    }
-  }, []);
+  const selecionar = useCallback(
+    (id: string) => {
+      if (selecionadoIdRef.current && selecionadoIdRef.current !== id) {
+        queryClient?.clear();
+      }
+      setSelecionadoId(id);
+      try {
+        window.localStorage.setItem(CHAVE_ORG, id);
+      } catch {
+        // A seleção permanece apenas em memória quando o storage não estiver disponível.
+      }
+    },
+    [queryClient],
+  );
 
   const selectedForSupportSession = supportAccess?.session_id
     ? tenants.find((tenant) => tenant.id === supportAccess.tenant_id)

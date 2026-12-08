@@ -19,17 +19,14 @@ function PoliticaPrivacidade() {
         <header className="mt-8 border-b pb-8">
           <p className="text-xs font-semibold uppercase tracking-widest text-primary">PRIMUS TECNOLOGIA E GESTÃO</p>
           <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Política de Privacidade</h1>
-          <p className="mt-3 text-sm text-muted-foreground">Versão preliminar — 17 de novembro de 2026</p>
-          <p className="mt-5 rounded-lg border border-amber-500/40 bg-amber-500/5 p-4 text-sm leading-6">
-            <strong>Documento em validação:</strong> os dados de identificação e contato do fornecedor foram preenchidos com as informações fornecidas pelo titular. Antes de adotar esta política como documento oficial ou cadastrá-la no Google OAuth, revise juridicamente os papéis de controlador e operador, os prazos de retenção, os provedores efetivamente utilizados e os procedimentos operacionais descritos.
-          </p>
+          <p className="mt-3 text-sm text-muted-foreground">Atualizada em dezembro de 2026</p>
         </header>
 
         <article className="prose prose-neutral mt-8 max-w-none dark:prose-invert prose-headings:tracking-tight prose-p:leading-7">
           <h2>1. Escopo e papéis no tratamento</h2>
-          <p>A plataforma PRIMUSGESTAO é disponibilizada sob a marca PRIMUS TECNOLOGIA E GESTÃO, cujo titular e responsável informado é ARTEMIO SILVA DE SOUZA, pessoa física. A plataforma apoia a gestão administrativa de fornecedores, documentos, processos, contratos e atividades relacionadas à gestão pública da saúde. A plataforma pode ser utilizada por diferentes Secretarias e organizações, cada qual em seu ambiente.</p>
-          <p>Em regra, a organização cliente que insere e administra dados de fornecedores, representantes e documentos define as finalidades e instruções do tratamento desses dados e atua como controladora. O fornecedor que opera a plataforma poderá atuar como operador desses dados, conforme o contrato e as instruções legítimas da organização cliente. Para dados necessários à administração da própria plataforma, segurança, suporte e cumprimento de obrigações legais, o fornecedor poderá atuar como controlador independente. A definição final depende dos contratos e da operação efetivamente adotada.</p>
-          <p><strong>Responsável informado pela plataforma:</strong> ARTEMIO SILVA DE SOUZA, pessoa física, titular da marca PRIMUS TECNOLOGIA E GESTÃO. CPF: 047.782.792-63. Endereço para contato: Rua Padre José Nicolino de Souza, 1440, bairro São Pedro, Oriximiná, Pará, Brasil.</p>
+          <p>A plataforma PRIMUSGESTAO é disponibilizada sob a marca PRIMUS TECNOLOGIA E GESTÃO e apoia a gestão administrativa de fornecedores, documentos, processos, contratos e atividades relacionadas à gestão pública da saúde, utilizada por Secretarias e organizações clientes em ambientes isolados.</p>
+          <p>Em regra, a organização cliente que insere e administra dados de fornecedores, representantes e documentos define as finalidades e instruções do tratamento desses dados e atua como controladora. A operadora técnica da plataforma atua conforme o contrato e as instruções legítimas da organização cliente, podendo atuar como controladora apenas para segurança, auditoria de acesso e cumprimento de obrigações legais da própria plataforma.</p>
+          <p><strong>Responsável pela plataforma:</strong> PRIMUS TECNOLOGIA E GESTÃO — plataforma PRIMUSGESTAO. O atendimento formal é realizado pelos canais institucionais previstos no contrato da respectiva organização cliente.</p>
 
           <h2>2. Dados que podem ser tratados</h2>
           <ul>
@@ -61,14 +58,14 @@ function PoliticaPrivacidade() {
           <h2>8. Direitos dos titulares</h2>
           <p>Os titulares podem exercer os direitos previstos na LGPD perante o controlador responsável pelo tratamento, incluindo confirmação, acesso, correção, anonimização, bloqueio, eliminação quando cabível, portabilidade nos termos da regulamentação, informação sobre compartilhamentos e revisão de decisões automatizadas quando aplicável.</p>
           <p>Solicitações relacionadas a dados inseridos por uma Secretaria devem ser encaminhadas inicialmente à própria organização controladora. A plataforma disponibiliza mecanismos internos para registrar e analisar solicitações, mas o registro de um pedido não significa que a exclusão, exportação ou outra providência tenha sido automaticamente executada. O controlador deve avaliar, decidir e efetivar a resposta cabível.</p>
-          <p><strong>Canal de privacidade do fornecedor:</strong> artemiosouza99@gmail.com. Para dados tratados sob responsabilidade da organização cliente, contate também o encarregado ou canal oficial dessa organização.</p>
+          <p><strong>Canal de privacidade:</strong> solicitações de titulares referentes a dados tratados por uma Secretaria devem ser direcionadas ao encarregado ou canal oficial da organização controladora, ou registradas diretamente nos canais de suporte vinculados ao contrato institucional.</p>
 
           <h2>9. Transferências internacionais</h2>
           <p>Provedores de infraestrutura ou integrações podem processar dados em outros países, conforme a região de hospedagem, arquitetura e termos dos serviços contratados. Antes da operação com dados reais, o controlador deve verificar os provedores, a localização do tratamento e os mecanismos de transferência internacional aplicáveis à LGPD e à regulamentação da ANPD.</p>
 
           <h2>10. Alterações e contato</h2>
           <p>Esta política poderá ser atualizada para refletir mudanças no serviço, nos provedores ou nas exigências legais. A versão vigente deverá indicar a data de atualização e ser comunicada às organizações clientes quando a alteração for relevante.</p>
-          <p><strong>Identificação e contato do fornecedor:</strong> ARTEMIO SILVA DE SOUZA, pessoa física, titular da marca PRIMUS TECNOLOGIA E GESTÃO. CPF: 047.782.792-63. Endereço: Rua Padre José Nicolino de Souza, 1440, bairro São Pedro, Oriximiná, Pará, Brasil. E-mail: artemiosouza99@gmail.com.</p>
+          <p><strong>Identificação do serviço:</strong> PRIMUS TECNOLOGIA E GESTÃO — plataforma PRIMUSGESTAO. Questões administrativas, contratuais e de privacidade devem ser encaminhadas pelos canais oficiais vinculados à organização contratante.</p>
         </article>
       </div>
     </main>

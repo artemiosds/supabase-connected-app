@@ -1,5 +1,10 @@
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { getAllowedOrigins } from "../_shared/origins.ts";
+import {
+  hasAnyEnabledModule,
+  isTenantInGoodStanding,
+  type TenantAccessRecord,
+} from "../_shared/tenant-access.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATE_BR = /^\d{2}\/\d{2}\/\d{4}$/;
@@ -130,11 +135,41 @@ Deno.serve(async (request: Request) => {
 
   const { data: tenantRow, error: tenantError } = await userClient
     .from("tenants")
-    .select("id")
+    .select("id,status,commercial_status,trial_starts_at,trial_ends_at,enabled_modules")
     .eq("id", tenantId)
     .maybeSingle();
   if (tenantError || !tenantRow) {
     return response({ error: "Sem permissão para consultar dados nesta Secretaria." }, 403, origin);
+  }
+
+  const typedTenant = tenantRow as TenantAccessRecord;
+  if (
+    !isTenantInGoodStanding(typedTenant) ||
+    !hasAnyEnabledModule(typedTenant.enabled_modules, [
+      "processos",
+      "contratos",
+      "fornecedores",
+    ])
+  ) {
+    return response(
+      { error: "Assinatura suspensa ou módulos habilitados insuficientes." },
+      403,
+      origin,
+    );
+  }
+
+  const [{ data: supCaps }, { data: docCaps }] = await Promise.all([
+    userClient.rpc("get_supplier_capabilities", { p_tenant_id: tenantId }),
+    userClient.rpc("get_document_capabilities", { p_tenant_id: tenantId }),
+  ]);
+  const supRow = Array.isArray(supCaps) ? supCaps[0] : supCaps;
+  const docRow = Array.isArray(docCaps) ? docCaps[0] : docCaps;
+  if (!supRow?.can_view && !docRow?.can_view) {
+    return response(
+      { error: "Sem permissão funcional de leitura nesta Secretaria." },
+      403,
+      origin,
+    );
   }
 
   if (mode === "tcu_acordaos") {

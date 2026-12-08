@@ -1,4 +1,9 @@
 import { getAllowedOrigins } from "../_shared/origins.ts";
+import {
+  hasAnyEnabledModule,
+  isTenantInGoodStanding,
+  type TenantAccessRecord,
+} from "../_shared/tenant-access.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 
 type JsonObject = Record<string, unknown>;
@@ -132,12 +137,33 @@ Deno.serve(async (req: Request) => {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  const { data: canPublish, error: permError } = await userClient.rpc("has_tenant_permission", {
-    p_tenant_id: tenantId,
-    p_permission: "documents:update",
-  });
+  const { data: tenantRow, error: tenantError } = await userClient
+    .from("tenants")
+    .select("id,cnpj,status,commercial_status,trial_starts_at,trial_ends_at,enabled_modules")
+    .eq("id", tenantId)
+    .maybeSingle();
 
-  if (permError || !canPublish) {
+  if (tenantError || !tenantRow) {
+    return json({ error: "Sem permissão para acessar esta Secretaria." }, 403, origin);
+  }
+
+  const typedTenant = tenantRow as TenantAccessRecord;
+  if (
+    !isTenantInGoodStanding(typedTenant) ||
+    !hasAnyEnabledModule(typedTenant.enabled_modules, ["processos", "contratos", "pca"])
+  ) {
+    return json(
+      { error: "Assinatura suspensa ou módulo de compras/contratos desabilitado." },
+      403,
+      origin,
+    );
+  }
+
+  const { data: docCaps, error: permError } = await userClient.rpc("get_document_capabilities", {
+    p_tenant_id: tenantId,
+  });
+  const capRow = Array.isArray(docCaps) ? docCaps[0] : docCaps;
+  if (permError || !capRow?.can_update) {
     return json({ error: "Sem permissão para publicar pelo órgão." }, 403, origin);
   }
 
@@ -198,9 +224,8 @@ Deno.serve(async (req: Request) => {
     }
     const authHeader = loginResp.headers.get("Authorization") ?? "";
     pncpToken = authHeader.replace(/^Bearer\s+/i, "").trim();
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : "Erro de conexão com o PNCP.";
-    return json({ error: msg }, 502, origin);
+  } catch {
+    return json({ error: "Erro de conexão com o PNCP." }, 502, origin);
   }
 
   if (action === "test") {
@@ -220,6 +245,40 @@ Deno.serve(async (req: Request) => {
   const orgaoCnpj = typeof body.orgao_cnpj === "string" ? body.orgao_cnpj.replace(/\D/g, "") : "";
   if (!["contract", "process", "pca"].includes(kind) || !payload || typeof payload !== "object" || orgaoCnpj.length !== 14) {
     return json({ error: "Informe tipo (contract/process/pca), CNPJ do órgão e payload válido." }, 400, origin);
+  }
+
+  const tenantCnpj = (typedTenant.cnpj ?? "").replace(/\D/g, "");
+  if (!tenantCnpj || tenantCnpj !== orgaoCnpj) {
+    return json(
+      { error: "O CNPJ informado não corresponde ao CNPJ cadastrado para esta Secretaria." },
+      403,
+      origin,
+    );
+  }
+
+  if (recordId) {
+    if (!UUID.test(recordId)) {
+      return json({ error: "Identificador do registro inválido." }, 400, origin);
+    }
+    const targetTable =
+      kind === "contract"
+        ? "contracts"
+        : kind === "process"
+          ? "procurement_processes"
+          : "annual_procurement_demands";
+    const { data: ownedRecord, error: ownedError } = await admin
+      .from(targetTable)
+      .select("id")
+      .eq("tenant_id", tenantId)
+      .eq("id", recordId)
+      .maybeSingle();
+    if (ownedError || !ownedRecord) {
+      return json(
+        { error: "Registro não encontrado ou não pertence à Secretaria informada." },
+        403,
+        origin,
+      );
+    }
   }
 
   const endpoint =
@@ -252,10 +311,7 @@ Deno.serve(async (req: Request) => {
     if (!pubResp.ok) {
       return json(
         {
-          error:
-            (typeof respJson.message === "string" && respJson.message) ||
-            `PNCP retornou HTTP ${pubResp.status}.`,
-          details: respJson,
+          error: `PNCP retornou HTTP ${pubResp.status}. Verifique os dados enviados e tente novamente.`,
         },
         502,
         origin,

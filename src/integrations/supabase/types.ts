@@ -3901,6 +3901,7 @@ export type Database = {
           email_smtp_secret_ciphertext: string | null
           email_smtp_security: string
           email_smtp_username: string | null
+          fiscalapi_api_key_ciphertext: string | null
           govbr_client_id: string | null
           govbr_client_secret_ciphertext: string | null
           govbr_enabled: boolean
@@ -3946,6 +3947,7 @@ export type Database = {
           email_smtp_secret_ciphertext?: string | null
           email_smtp_security?: string
           email_smtp_username?: string | null
+          fiscalapi_api_key_ciphertext?: string | null
           govbr_client_id?: string | null
           govbr_client_secret_ciphertext?: string | null
           govbr_enabled?: boolean
@@ -3990,6 +3992,7 @@ export type Database = {
           email_smtp_secret_ciphertext?: string | null
           email_smtp_security?: string
           email_smtp_username?: string | null
+          fiscalapi_api_key_ciphertext?: string | null
           govbr_client_id?: string | null
           govbr_client_secret_ciphertext?: string | null
           govbr_enabled?: boolean
@@ -5729,6 +5732,17 @@ export type Database = {
           p_notes?: string
           p_status?: string
           p_tenant_id: string
+        }
+        Returns: string
+      }
+      save_workflow_template_atomic: {
+        Args: {
+          p_description: string | null
+          p_entity_type: string
+          p_name: string
+          p_steps: Json
+          p_tenant_id: string
+          p_template_id: string | null
         }
         Returns: string
       }

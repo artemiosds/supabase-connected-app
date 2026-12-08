@@ -98,6 +98,7 @@ export const Route = createFileRoute("/admin-master")({
         name: "description",
         content: "Backoffice global de clientes e operação comercial da plataforma.",
       },
+      { name: "robots", content: "noindex, nofollow" },
     ],
   }),
   validateSearch: (search: Record<string, unknown>) => {
@@ -309,7 +310,7 @@ function AdminMaster() {
 
   useEffect(() => {
     if (!authLoading && !session) {
-      navigate({ to: "/entrar", replace: true });
+      navigate({ to: "/entrar", search: { portal: "master" }, replace: true });
     }
   }, [authLoading, session, navigate]);
 
@@ -728,15 +729,13 @@ function AdminMaster() {
     }
   }
 
-  if (authLoading || loading) {
+  if (authLoading || loading || !session) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
         <Loader2 className="h-7 w-7 animate-spin text-muted-foreground" aria-hidden />
       </div>
     );
   }
-
-  if (!session) return null;
 
   if (authorized && !isPlatformAdmin && staffAccess) {
     return <PlatformStaffWorkspace access={staffAccess} />;
@@ -767,7 +766,7 @@ function AdminMaster() {
   }
 
   return (
-    <MasterMfaGate>
+    <MasterMfaGate onMfaVerified={() => void refresh()}>
       <div className="min-h-screen bg-muted/30">
         <header className="border-b bg-background">
           <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-4 px-4 py-4 md:px-8">

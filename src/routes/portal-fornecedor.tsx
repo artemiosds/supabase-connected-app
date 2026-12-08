@@ -58,6 +58,7 @@ export const Route = createFileRoute("/portal-fornecedor")({
         name: "description",
         content: "Envio de certidões, homologação cadastral e cotações eletrônicas.",
       },
+      { name: "robots", content: "noindex, nofollow" },
     ],
   }),
   component: PortalFornecedorPage,

@@ -142,32 +142,32 @@ const CATEGORIAS: {
   descricao: string;
   icone: typeof UserRound;
 }[] = [
-    { id: "conta", titulo: "Minha conta", descricao: "Perfil e acesso", icone: UserRound },
-    {
-      id: "organizacao",
-      titulo: "Organização",
-      descricao: "Dados cadastrais da Secretaria",
-      icone: Building2,
-    },
-    {
-      id: "compras",
-      titulo: "Compras e Licitações",
-      descricao: "Regulamento local e alçadas da Lei 14.133",
-      icone: Scale,
-    },
-    {
-      id: "documentos",
-      titulo: "Documentos oficiais",
-      descricao: "Timbrado, margens e paginação",
-      icone: FileText,
-    },
-    {
-      id: "integracoes",
-      titulo: "Integrações e LGPD",
-      descricao: "E-mail, Google Drive e privacidade",
-      icone: Plug,
-    },
-  ];
+  { id: "conta", titulo: "Minha conta", descricao: "Perfil e acesso", icone: UserRound },
+  {
+    id: "organizacao",
+    titulo: "Organização",
+    descricao: "Dados cadastrais da Secretaria",
+    icone: Building2,
+  },
+  {
+    id: "compras",
+    titulo: "Compras e Licitações",
+    descricao: "Regulamento local e alçadas da Lei 14.133",
+    icone: Scale,
+  },
+  {
+    id: "documentos",
+    titulo: "Documentos oficiais",
+    descricao: "Timbrado, margens e paginação",
+    icone: FileText,
+  },
+  {
+    id: "integracoes",
+    titulo: "Integrações e LGPD",
+    descricao: "E-mail, Google Drive e privacidade",
+    icone: Plug,
+  },
+];
 
 function Configuracoes() {
   const [categoria, setCategoria] = useState<CategoriaConfig>("conta");
@@ -189,11 +189,11 @@ function Configuracoes() {
   const [removerBrasao, setRemoverBrasao] = useState(false);
   const [logoPreviewUrl, setLogoPreviewUrl] = useState<string | null>(null);
   const [emailIntegrado, setEmailIntegrado] = useState(false);
-  const [dadosCompliance, setDadosCompliance] = useState<DadosComplianceFormulario>(
-    DADOS_COMPLIANCE_PADRAO,
-  );
+  const [dadosCompliance, setDadosCompliance] =
+    useState<DadosComplianceFormulario>(DADOS_COMPLIANCE_PADRAO);
   const [podeEditarCompras, setPodeEditarCompras] = useState(false);
   const [salvandoCompliance, setSalvandoCompliance] = useState(false);
+  const requisicaoSecretariaRef = useRef(0);
   const requisicaoTimbradoRef = useRef(0);
 
   useEffect(() => {
@@ -253,9 +253,14 @@ function Configuracoes() {
   }, [session?.user.id]);
 
   const carregarSecretaria = useCallback(async () => {
+    const requisicao = ++requisicaoSecretariaRef.current;
+    const aindaAtual = () => requisicao === requisicaoSecretariaRef.current;
     if (!selecionado?.id) {
       setDadosSecretaria(DADOS_VAZIOS);
       setPodeEditarSecretaria(false);
+      setPodeEditarCompras(false);
+      setDadosCompliance(DADOS_COMPLIANCE_PADRAO);
+      setLoadingSecretaria(false);
       return;
     }
     setLoadingSecretaria(true);
@@ -275,6 +280,7 @@ function Configuracoes() {
         .maybeSingle(),
       db.rpc("get_procurement_price_capabilities", { p_tenant_id: selecionado.id }),
     ]);
+    if (!aindaAtual()) return;
     if (caps.error || tenant.error) {
       const error = caps.error ?? tenant.error;
       if (error && !bancoNaoConfigurado(error.message)) toast.error(error.message);
@@ -286,7 +292,7 @@ function Configuracoes() {
       const podeEditarLocal = caps.data?.[0]?.can_edit ?? false;
       const podeAprovarPreco = Boolean(
         priceCapsRes.data?.[0]?.can_approve_price ||
-          priceCapsRes.data?.[0]?.can_validate_normative_basis,
+        priceCapsRes.data?.[0]?.can_validate_normative_basis,
       );
       setPodeEditarSecretaria(podeEditarLocal);
       setPodeEditarCompras(podeEditarLocal || podeAprovarPreco);
@@ -313,9 +319,7 @@ function Configuracoes() {
               ? basis
               : "pending",
           in65_applicability:
-            app === "applicable" || app === "adopted" || app === "not_applicable"
-              ? app
-              : "pending",
+            app === "applicable" || app === "adopted" || app === "not_applicable" ? app : "pending",
           local_regulation_name: comp.local_regulation_name ?? "",
           local_regulation_reference: comp.local_regulation_reference ?? "",
           legal_review_status: rev === "validated" ? "validated" : "pending",
@@ -325,7 +329,7 @@ function Configuracoes() {
         setDadosCompliance(DADOS_COMPLIANCE_PADRAO);
       }
     }
-    setLoadingSecretaria(false);
+    if (aindaAtual()) setLoadingSecretaria(false);
   }, [selecionado?.id]);
 
   useEffect(() => {
@@ -366,19 +370,19 @@ function Configuracoes() {
     setDadosTimbrado(
       data
         ? {
-          header_title: data.header_title,
-          header_subtitle: data.header_subtitle,
-          footer_text: data.footer_text,
-          margin_top_mm: data.margin_top_mm,
-          margin_bottom_mm: data.margin_bottom_mm,
-          margin_left_mm: data.margin_left_mm,
-          margin_right_mm: data.margin_right_mm,
-          show_page_numbers: data.show_page_numbers,
-          logo_storage_path: data.logo_storage_path,
-          logo_mime: data.logo_mime,
-          logo_file_name: data.logo_file_name,
-          logo_file_size: data.logo_file_size,
-        }
+            header_title: data.header_title,
+            header_subtitle: data.header_subtitle,
+            footer_text: data.footer_text,
+            margin_top_mm: data.margin_top_mm,
+            margin_bottom_mm: data.margin_bottom_mm,
+            margin_left_mm: data.margin_left_mm,
+            margin_right_mm: data.margin_right_mm,
+            show_page_numbers: data.show_page_numbers,
+            logo_storage_path: data.logo_storage_path,
+            logo_mime: data.logo_mime,
+            logo_file_name: data.logo_file_name,
+            logo_file_size: data.logo_file_size,
+          }
         : timbradoVazio(selecionado.nome),
     );
     if (data?.logo_storage_path) {
@@ -845,7 +849,9 @@ function Configuracoes() {
                     {c.id === "documentos" && (
                       <Badge
                         variant={
-                          dadosTimbrado.logo_storage_path || logoPreviewUrl ? "outline" : "secondary"
+                          dadosTimbrado.logo_storage_path || logoPreviewUrl
+                            ? "outline"
+                            : "secondary"
                         }
                         className="shrink-0 text-[10px] font-normal"
                       >
@@ -1001,7 +1007,8 @@ function Configuracoes() {
                             placeholder="Ex: Fundo Municipal de Saúde de Oriximiná"
                           />
                           <p className="text-[11px] text-muted-foreground">
-                            Utilizado na identificação de empenhos, termos de referência e contratos.
+                            Utilizado na identificação de empenhos, termos de referência e
+                            contratos.
                           </p>
                         </div>
                         <div className="space-y-2">
@@ -1175,10 +1182,7 @@ function Configuracoes() {
             )}
 
             {selecionado && (
-              <TenantManualBackupCard
-                tenantId={selecionado.id}
-                tenantName={selecionado.nome}
-              />
+              <TenantManualBackupCard tenantId={selecionado.id} tenantName={selecionado.nome} />
             )}
           </section>
 
@@ -1204,8 +1208,7 @@ function Configuracoes() {
                         onValueChange={(val) =>
                           setDadosCompliance((prev) => ({
                             ...prev,
-                            normative_basis:
-                              val as DadosComplianceFormulario["normative_basis"],
+                            normative_basis: val as DadosComplianceFormulario["normative_basis"],
                           }))
                         }
                         disabled={!podeEditarCompras}
@@ -1338,9 +1341,7 @@ function Configuracoes() {
                             setDadosCompliance((prev) => ({
                               ...prev,
                               legal_review_status:
-                                prev.legal_review_status === "validated"
-                                  ? "pending"
-                                  : "validated",
+                                prev.legal_review_status === "validated" ? "pending" : "validated",
                             }))
                           }
                         >
@@ -1723,10 +1724,7 @@ function Configuracoes() {
             )}
 
             {selecionado && (
-              <TenantManualBackupCard
-                tenantId={selecionado.id}
-                tenantName={selecionado.nome}
-              />
+              <TenantManualBackupCard tenantId={selecionado.id} tenantName={selecionado.nome} />
             )}
           </section>
 

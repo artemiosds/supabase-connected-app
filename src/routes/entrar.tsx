@@ -33,6 +33,7 @@ export const Route = createFileRoute("/entrar")({
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
+      { name: "robots", content: "noindex, nofollow" },
     ],
   }),
   component: Entrar,

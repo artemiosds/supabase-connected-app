@@ -81,7 +81,9 @@ function AnnualDemands({ tenantId, onConverted }: Props) {
       });
       if (result.error) throw new Error(result.error.message);
       await query.refetch();
-      await queryClient.invalidateQueries({ queryKey: ["annual-demand-source"] });
+      await queryClient.invalidateQueries({
+        queryKey: ["annual-demand-source", session?.user.id, tenantId],
+      });
       if (action === "convert") await onConverted();
       toast.success(
         action === "convert"
@@ -258,7 +260,9 @@ function AnnualDemands({ tenantId, onConverted }: Props) {
             )}
             <p className="text-sm">{demand.justification}</p>
             {isRejected && demand.rejection_reason && (
-              <p className="text-xs text-destructive">Motivo da devolução: {demand.rejection_reason}</p>
+              <p className="text-xs text-destructive">
+                Motivo da devolução: {demand.rejection_reason}
+              </p>
             )}
             <ul className="list-inside list-disc text-sm">
               {Array.isArray(demand.items) &&
@@ -280,46 +284,49 @@ function AnnualDemands({ tenantId, onConverted }: Props) {
                 Aprovar demanda
               </Button>
             )}
-            {demand.approved_at && !demand.process_id && !isCancelled && permissions?.can_create && (
-              <form
-                className="flex flex-wrap items-end gap-2"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const data = new FormData(e.currentTarget);
-                  const number = String(data.get("number") || "").trim();
-                  const modality = String(data.get("modality") || "");
-                  if (!number || !modality) {
-                    toast.error("Informe o número e a modalidade do processo.");
-                    return;
-                  }
-                  void save("convert", demand.id, { number, modality });
-                }}
-              >
-                <label className="text-xs">
-                  Número do processo
-                  <Input name="number" required minLength={1} maxLength={60} />
-                </label>
-                <label className="text-xs">
-                  Modalidade
-                  <select
-                    className="block rounded border p-2 text-sm"
-                    name="modality"
-                    required
-                    defaultValue=""
-                  >
-                    <option value="" disabled>
-                      Selecione
-                    </option>
-                    {Object.entries(MODALIDADES).map(([key, label]) => (
-                      <option key={key} value={key}>
-                        {label}
+            {demand.approved_at &&
+              !demand.process_id &&
+              !isCancelled &&
+              permissions?.can_create && (
+                <form
+                  className="flex flex-wrap items-end gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const data = new FormData(e.currentTarget);
+                    const number = String(data.get("number") || "").trim();
+                    const modality = String(data.get("modality") || "");
+                    if (!number || !modality) {
+                      toast.error("Informe o número e a modalidade do processo.");
+                      return;
+                    }
+                    void save("convert", demand.id, { number, modality });
+                  }}
+                >
+                  <label className="text-xs">
+                    Número do processo
+                    <Input name="number" required minLength={1} maxLength={60} />
+                  </label>
+                  <label className="text-xs">
+                    Modalidade
+                    <select
+                      className="block rounded border p-2 text-sm"
+                      name="modality"
+                      required
+                      defaultValue=""
+                    >
+                      <option value="" disabled>
+                        Selecione
                       </option>
-                    ))}
-                  </select>
-                </label>
-                <Button disabled={busy}>Criar processo desta demanda</Button>
-              </form>
-            )}
+                      {Object.entries(MODALIDADES).map(([key, label]) => (
+                        <option key={key} value={key}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <Button disabled={busy}>Criar processo desta demanda</Button>
+                </form>
+              )}
             {demand.process_id && (
               <Link
                 className="text-sm text-primary underline"

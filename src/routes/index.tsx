@@ -35,7 +35,7 @@ function Index() {
     navigate({ to: "/painel", replace: true });
   }, [loading, session, navigate]);
 
-  if (loading || session) {
+  if (!loading && session) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
         <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" aria-hidden />

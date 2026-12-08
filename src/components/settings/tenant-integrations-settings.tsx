@@ -16,7 +16,6 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import {
-  obterChaveFiscalApi,
   removerChaveLegadaFiscalApi,
   salvarChaveFiscalApiServidor,
   testarConexaoFiscalApiServidor,
@@ -162,7 +161,6 @@ export function TenantIntegrationsSettings() {
   } | null>(null);
   const [simulacaoAlertas, setSimulacaoAlertas] = useState<ResumoSimulacaoAlertas | null>(null);
   const [fiscalApiKey, setFiscalApiKey] = useState("");
-  const [hasLegacyFiscalApiKey, setHasLegacyFiscalApiKey] = useState(false);
   const [showFiscalApiKey, setShowFiscalApiKey] = useState(false);
   const [savingFiscalApi, setSavingFiscalApi] = useState(false);
   const [testingFiscalApi, setTestingFiscalApi] = useState(false);
@@ -172,18 +170,10 @@ export function TenantIntegrationsSettings() {
 
   useEffect(() => {
     setFiscalApiTestMsg(null);
-    if (!selecionado?.id) {
-      setFiscalApiKey("");
-      setHasLegacyFiscalApiKey(false);
-      return;
-    }
-    const legacy = obterChaveFiscalApi(selecionado.id);
-    if (legacy) {
-      setFiscalApiKey(legacy);
-      setHasLegacyFiscalApiKey(true);
-    } else {
-      setFiscalApiKey("");
-      setHasLegacyFiscalApiKey(false);
+    setFiscalApiKey("");
+    if (selecionado?.id) {
+      // Remove qualquer chave legada em localStorage ao migrar para armazenamento exclusivo no cofre criptografado.
+      removerChaveLegadaFiscalApi(selecionado.id);
     }
   }, [selecionado?.id]);
 
@@ -198,7 +188,6 @@ export function TenantIntegrationsSettings() {
       );
       setSettings((prev) => ({ ...prev, has_fiscalapi_key: res.hasFiscalApiKey }));
       setFiscalApiKey("");
-      setHasLegacyFiscalApiKey(false);
       setFiscalApiTestMsg(null);
       toast.success(res.mensagem);
     } catch (err) {
@@ -300,7 +289,6 @@ export function TenantIntegrationsSettings() {
       });
       if (row.has_fiscalapi_key && selecionado?.id) {
         removerChaveLegadaFiscalApi(selecionado.id);
-        setHasLegacyFiscalApiKey(false);
       }
     }
 
@@ -1445,18 +1433,6 @@ export function TenantIntegrationsSettings() {
                   <ExternalLink className="h-3 w-3" aria-hidden="true" />
                 </a>
               </div>
-
-              {hasLegacyFiscalApiKey && !settings.has_fiscalapi_key && (
-                <Alert>
-                  <AlertCircle className="h-4 w-4" />
-                  <AlertTitle>Chave detectada no navegador</AlertTitle>
-                  <AlertDescription>
-                    Encontramos uma chave salva localmente neste navegador. Clique em{" "}
-                    <strong>Salvar no Cofre</strong> para protegê-la com criptografia no servidor e
-                    disponibilizá-la para toda a equipe da Secretaria.
-                  </AlertDescription>
-                </Alert>
-              )}
 
               <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
                 <div className="flex-1 space-y-1.5">

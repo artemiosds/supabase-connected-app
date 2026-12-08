@@ -1,13 +1,13 @@
 name: Deploy Supabase Migrations
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "supabase/migrations/**"
-      - "supabase/tests/**"
-      - ".github/workflows/deploy-migrations.yml"
   workflow_dispatch:
+    inputs:
+      apply_migrations:
+        description: "Aplicar migrations pendentes no SMS2 (true = dry-run + push; false = apenas dry-run)"
+        required: true
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -47,6 +47,7 @@ jobs:
           supabase db push --db-url "$SUPABASE_DB_URL" --include-all --dry-run
 
       - name: Push pending migrations to SMS2
+        if: ${{ inputs.apply_migrations == true }}
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: |

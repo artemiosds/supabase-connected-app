@@ -1,4 +1,5 @@
 import { getAllowedOrigins } from "../_shared/origins.ts";
+import { hasJwtAal2 } from "../_shared/tenant-access.ts";
 import {
   AiProviderError,
   getAiProviderCompatibilityIssue,
@@ -234,6 +235,13 @@ Deno.serve(async (request: Request) => {
       403,
       origin,
     );
+  if (!hasJwtAal2(token)) {
+    return response(
+      { error: "Autenticação em duas etapas (MFA/AAL2) obrigatória para o Administrador Master." },
+      403,
+      origin,
+    );
+  }
 
   if (Number(request.headers.get("Content-Length") ?? "0") > 20_000)
     return response({ error: "A solicitação excede o tamanho permitido." }, 413, origin);

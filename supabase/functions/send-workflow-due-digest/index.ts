@@ -2,6 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { smtpSender } from "../_shared/tenant-smtp.ts";
 import { sendResendEmail, type ResendEmailInput } from "../_shared/expiry-notification-provider.ts";
 import { renderInstitutionalEmail } from "../_shared/institutional-email.ts";
+import { constantTimeEquals, normalizeAppOrigin } from "../_shared/tenant-access.ts";
 import { escapeHtml } from "../_shared/expiry-notification.ts";
 
 type AdminClient = ReturnType<typeof createClient>;
@@ -91,13 +92,13 @@ Deno.serve(async (request: Request) => {
 
   const expected = Deno.env.get("WORKFLOW_DIGEST_SECRET") ?? "";
   const supplied = request.headers.get("x-workflow-digest-secret") ?? "";
-  if (expected.length < 16 || supplied !== expected) {
+  if (expected.length < 32 || !constantTimeEquals(supplied, expected)) {
     return json({ error: "unauthorized" }, 401);
   }
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-  const appUrl = Deno.env.get("APP_URL") ?? "";
+  const appUrl = normalizeAppOrigin(Deno.env.get("APP_URL") ?? "");
   if (!supabaseUrl || !serviceKey) {
     return json({ error: "server_not_configured" }, 500);
   }

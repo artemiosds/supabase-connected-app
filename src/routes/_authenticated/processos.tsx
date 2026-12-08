@@ -81,6 +81,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -1724,6 +1734,8 @@ function DadosEstruturados(props: {
   const [quoteTarget, setQuoteTarget] = useState<string | null>(null);
   const [budgetFormOpen, setBudgetFormOpen] = useState(false);
   const [mapaAberto, setMapaAberto] = useState(false);
+  const [itemArquivando, setItemArquivando] = useState<ItemCompra | null>(null);
+  const [dotacaoArquivando, setDotacaoArquivando] = useState<DotacaoCompra | null>(null);
 
   const emptyItem = {
     description: "",
@@ -3560,7 +3572,20 @@ function DadosEstruturados(props: {
                               <Button
                                 size="icon"
                                 variant="ghost"
-                                onClick={() => void arquivarItem(item)}
+                                onClick={() => {
+                                  if (
+                                    quotes.some(
+                                      (quote) =>
+                                        quote.procurement_item_id === item.id && quote.is_active,
+                                    )
+                                  ) {
+                                    toast.error(
+                                      "Arquive primeiro as cotações deste item para preservar a pesquisa de preços.",
+                                    );
+                                    return;
+                                  }
+                                  setItemArquivando(item);
+                                }}
                                 disabled={saving}
                                 aria-label="Arquivar item"
                               >
@@ -4283,7 +4308,7 @@ function DadosEstruturados(props: {
                           <Button
                             size="icon"
                             variant="ghost"
-                            onClick={() => void arquivarDotacao(entry)}
+                            onClick={() => setDotacaoArquivando(entry)}
                             disabled={saving}
                             aria-label="Arquivar dotação"
                           >
@@ -5092,6 +5117,70 @@ function DadosEstruturados(props: {
           </DialogContent>
         </Dialog>
       </DialogContent>
+
+      <AlertDialog
+        open={itemArquivando !== null}
+        onOpenChange={(open) => {
+          if (!open) setItemArquivando(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Arquivar item do processo?</AlertDialogTitle>
+            <AlertDialogDescription>
+              O item{" "}
+              <span className="font-medium text-foreground">
+                {itemArquivando?.description ?? ""}
+              </span>{" "}
+              será inativado na lista do processo {props.processNumber}.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                const alvo = itemArquivando;
+                setItemArquivando(null);
+                if (alvo) void arquivarItem(alvo);
+              }}
+            >
+              Arquivar item
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={dotacaoArquivando !== null}
+        onOpenChange={(open) => {
+          if (!open) setDotacaoArquivando(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Arquivar dotação orçamentária?</AlertDialogTitle>
+            <AlertDialogDescription>
+              A alocação na unidade{" "}
+              <span className="font-medium text-foreground">
+                {dotacaoArquivando?.budget_unit ?? ""}
+              </span>{" "}
+              será inativada neste processo.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                const alvo = dotacaoArquivando;
+                setDotacaoArquivando(null);
+                if (alvo) void arquivarDotacao(alvo);
+              }}
+            >
+              Arquivar dotação
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Dialog>
   );
 }

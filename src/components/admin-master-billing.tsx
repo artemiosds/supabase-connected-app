@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { AdminMasterCommercialAlerts } from "@/components/admin-master-commercial-alerts";
+import { normalizeExternalDocumentUrl } from "@/lib/external-document-url";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -862,14 +863,28 @@ export function MasterBillingSettings({
                                       Link
                                     </Button>
                                     <Button size="sm" variant="ghost" asChild>
-                                      <a
-                                        href={inv.payment_url}
-                                        target="_blank"
-                                        rel="noreferrer"
-                                        title="Abrir checkout"
-                                      >
-                                        <ExternalLink className="h-3.5 w-3.5" aria-hidden />
-                                      </a>
+                                      {(() => {
+                                        const hrefSeguro = normalizeExternalDocumentUrl(
+                                          inv.payment_url!,
+                                        );
+                                        return hrefSeguro ? (
+                                          <a
+                                            href={hrefSeguro}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            title="Abrir checkout"
+                                          >
+                                            <ExternalLink className="h-3.5 w-3.5" aria-hidden />
+                                          </a>
+                                        ) : (
+                                          <span
+                                            className="inline-flex items-center px-2 text-xs text-muted-foreground"
+                                            title="Link inválido"
+                                          >
+                                            URL inválida
+                                          </span>
+                                        );
+                                      })()}
                                     </Button>
                                   </>
                                 ) : configuration?.payments_enabled ? (

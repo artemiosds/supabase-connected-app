@@ -73,6 +73,16 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
   Table,
   TableBody,
   TableCell,
@@ -102,7 +112,7 @@ type Fornecedor = Tables<"suppliers">;
 type SancaoFornecedor = Tables<"supplier_sanctions">;
 type ResumoSancaoFornecedor = Pick<
   SancaoFornecedor,
-  "supplier_id" | "start_date" | "end_date" | "status"
+  "id" | "supplier_id" | "start_date" | "end_date" | "status"
 >;
 type Categoria =
   | "medicamentos"
@@ -221,6 +231,7 @@ function Fornecedores() {
   const [dosimetriaAberta, setDosimetriaAberta] = useState(false);
   const [baixandoSancaoId, setBaixandoSancaoId] = useState<string | null>(null);
   const [sancoes, setSancoes] = useState<SancaoFornecedor[]>([]);
+  const [sancaoRevogando, setSancaoRevogando] = useState<SancaoFornecedor | null>(null);
   const [carregandoSancoes, setCarregandoSancoes] = useState(false);
   const [salvandoSancao, setSalvandoSancao] = useState(false);
   const contextoSancoesRef = useRef({ tenantId: selecionado?.id, userId: session?.user.id });
@@ -312,7 +323,7 @@ function Fornecedores() {
         const todosResumos = await carregarTodasAsPaginas((inicio, fim) =>
           db
             .from("supplier_sanctions")
-            .select("supplier_id,start_date,end_date,status")
+            .select("id,supplier_id,start_date,end_date,status")
             .eq("tenant_id", tenantId)
             .order("start_date", { ascending: false })
             .order("supplier_id")
@@ -956,6 +967,7 @@ function Fornecedores() {
     setSancoes((atuais) => [data, ...atuais]);
     setResumosSancoes((atuais) => [
       {
+        id: data.id,
         supplier_id: data.supplier_id,
         start_date: data.start_date,
         end_date: data.end_date,
@@ -991,14 +1003,7 @@ function Fornecedores() {
       atuais.map((atual) => (atual.id === sancao.id ? { ...atual, status: "revoked" } : atual)),
     );
     setResumosSancoes((atuais) =>
-      atuais.map((atual) =>
-        atual.supplier_id === sancao.supplier_id &&
-        atual.start_date === sancao.start_date &&
-        atual.end_date === sancao.end_date &&
-        atual.status === sancao.status
-          ? { ...atual, status: "revoked" }
-          : atual,
-      ),
+      atuais.map((atual) => (atual.id === sancao.id ? { ...atual, status: "revoked" } : atual)),
     );
     toast.success("Medida revogada. O evento foi registrado na auditoria.");
   }
@@ -2284,7 +2289,7 @@ function Fornecedores() {
                               type="button"
                               variant="outline"
                               size="sm"
-                              onClick={() => void revogarSancao(sancao)}
+                              onClick={() => setSancaoRevogando(sancao)}
                             >
                               Revogar medida
                             </Button>
@@ -2298,6 +2303,41 @@ function Fornecedores() {
           </section>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog
+        open={sancaoRevogando !== null}
+        onOpenChange={(open) => {
+          if (!open) setSancaoRevogando(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Revogar medida sancionatória?</AlertDialogTitle>
+            <AlertDialogDescription>
+              A sanção{" "}
+              <span className="font-medium text-foreground">{sancaoRevogando?.measure ?? ""}</span>{" "}
+              será marcada como revogada no histórico do fornecedor{" "}
+              <span className="font-medium text-foreground">
+                {fornecedorSancoes?.legal_name ?? ""}
+              </span>
+              . Esta alteração exige novo registro caso precise ser reaplicada.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => {
+                const alvo = sancaoRevogando;
+                setSancaoRevogando(null);
+                if (alvo) void revogarSancao(alvo);
+              }}
+            >
+              Confirmar revogação
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

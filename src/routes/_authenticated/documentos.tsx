@@ -89,6 +89,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -329,6 +339,7 @@ function Documentos() {
   const [cnpjSecretaria, setCnpjSecretaria] = useState("");
   const [codigoIbgeSecretaria, setCodigoIbgeSecretaria] = useState("");
   const [documentos, setDocumentos] = useState<DocumentoFornecedor[]>([]);
+  const [documentoArquivando, setDocumentoArquivando] = useState<DocumentoFornecedor | null>(null);
   const [modelos, setModelos] = useState<Modelo[]>([]);
   const [catalogo, setCatalogo] = useState<ModeloCatalogo[]>([]);
   const [processos, setProcessos] = useState<ProcessoContratacao[]>([]);
@@ -3596,7 +3607,7 @@ function Documentos() {
                                     <Button
                                       size="icon"
                                       variant="ghost"
-                                      onClick={() => void arquivarDocumento(d)}
+                                      onClick={() => setDocumentoArquivando(d)}
                                       aria-label="Arquivar documento"
                                     >
                                       <X className="h-4 w-4" />
@@ -3898,14 +3909,25 @@ function Documentos() {
                           <p className="text-xs text-muted-foreground">
                             <strong>Base legal:</strong> {m.legal_basis}
                           </p>
-                          <a
-                            href={m.source_reference.split(" | ")[0]}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="text-xs text-primary underline underline-offset-4"
-                          >
-                            Consultar referência normativa
-                          </a>
+                          {(() => {
+                            const hrefSeguro = normalizeExternalDocumentUrl(
+                              m.source_reference.split(" | ")[0] ?? "",
+                            );
+                            return hrefSeguro ? (
+                              <a
+                                href={hrefSeguro}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-xs text-primary underline underline-offset-4"
+                              >
+                                Consultar referência normativa
+                              </a>
+                            ) : (
+                              <span className="text-xs text-muted-foreground">
+                                Referência normativa: {m.source_reference}
+                              </span>
+                            );
+                          })()}
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-xs text-muted-foreground">{m.template_code}</span>
                             {instalado ? (
@@ -5385,6 +5407,38 @@ function Documentos() {
           </Button>
         </div>
       )}
+
+      <AlertDialog
+        open={documentoArquivando !== null}
+        onOpenChange={(open) => {
+          if (!open) setDocumentoArquivando(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Arquivar documento do fornecedor?</AlertDialogTitle>
+            <AlertDialogDescription>
+              O documento{" "}
+              <span className="font-medium text-foreground">
+                {documentoArquivando?.title ?? ""}
+              </span>{" "}
+              será movido para o status arquivado nesta Secretaria.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                const alvo = documentoArquivando;
+                setDocumentoArquivando(null);
+                if (alvo) void arquivarDocumento(alvo);
+              }}
+            >
+              Arquivar documento
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

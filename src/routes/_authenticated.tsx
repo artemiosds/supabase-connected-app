@@ -174,6 +174,9 @@ function limparBrilhoMenu(event: ReactPointerEvent<HTMLElement>) {
 }
 
 export const Route = createFileRoute("/_authenticated")({
+  head: () => ({
+    meta: [{ name: "robots", content: "noindex, nofollow" }],
+  }),
   component: LayoutAutenticado,
 });
 

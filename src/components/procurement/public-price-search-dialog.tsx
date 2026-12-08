@@ -11,6 +11,7 @@ import {
   Search,
 } from "lucide-react";
 import { toast } from "sonner";
+import { normalizeExternalDocumentUrl } from "@/lib/external-document-url";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -923,18 +924,23 @@ export function PublicPriceSearchDialog({
                           {ata.valorTotal !== null ? formatarMoeda(ata.valorTotal) : "—"}
                         </td>
                         <td className="p-2">
-                          {ata.linkAtaPNCP ? (
-                            <a
-                              href={ata.linkAtaPNCP}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex items-center gap-1 text-primary underline"
-                            >
-                              Ata <ExternalLink className="h-3 w-3" />
-                            </a>
-                          ) : (
-                            "—"
-                          )}
+                          {(() => {
+                            const hrefSeguro = ata.linkAtaPNCP
+                              ? normalizeExternalDocumentUrl(ata.linkAtaPNCP)
+                              : null;
+                            return hrefSeguro ? (
+                              <a
+                                href={hrefSeguro}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-primary underline"
+                              >
+                                Ata <ExternalLink className="h-3 w-3" />
+                              </a>
+                            ) : (
+                              "—"
+                            );
+                          })()}
                         </td>
                       </tr>
                     ))}

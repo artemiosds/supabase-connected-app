@@ -1,18 +1,9 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
-import {
-  KeyRound,
-  Loader2,
-  LockKeyhole,
-  LogOut,
-  QrCode,
-  ShieldAlert,
-  ShieldCheck,
-} from "lucide-react";
+import { Loader2, LockKeyhole, LogOut, QrCode, ShieldAlert, ShieldCheck } from "lucide-react";
 import type { AuthenticatorAssuranceLevels } from "@supabase/supabase-js";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -41,7 +32,13 @@ function traduzirErroMfa(message: string): string {
   return message;
 }
 
-export function MasterMfaGate({ children }: { children: ReactNode }) {
+export function MasterMfaGate({
+  children,
+  onMfaVerified,
+}: {
+  children: ReactNode;
+  onMfaVerified?: (() => void) | undefined;
+}) {
   const { signOut } = useAuth();
   const [checking, setChecking] = useState(true);
   const [aalLevel, setAalLevel] = useState<AuthenticatorAssuranceLevels | null>(null);
@@ -145,6 +142,7 @@ export function MasterMfaGate({ children }: { children: ReactNode }) {
         : "Sessão Master verificada com MFA (AAL2).",
     );
     await loadMfaState();
+    onMfaVerified?.();
   }
 
   if (checking) {
@@ -242,132 +240,133 @@ export function MasterMfaGate({ children }: { children: ReactNode }) {
     );
   }
 
-  // Se ainda não possui MFA cadastrado, orienta o cadastro sem bloquear a operação atual
-  const needsEnrollment = !verifiedFactorId;
-
-  return (
-    <>
-      {needsEnrollment && (
-        <div className="border-b border-amber-500/30 bg-amber-50/70 px-4 py-3 dark:bg-amber-950/20">
-          <div className="mx-auto max-w-[1440px] space-y-4 md:px-4">
-            <Alert className="border-amber-500/40 bg-background/95">
-              <ShieldAlert className="h-4 w-4 text-amber-600" aria-hidden />
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <AlertTitle className="flex items-center gap-2">
-                    Recomendação de segurança: ative o MFA (2FA) na conta Master
-                    <Badge variant="outline">AAL1</Badge>
-                  </AlertTitle>
-                  <AlertDescription className="mt-1">
-                    Assim que um fator TOTP for vinculado, o Painel Master passará a exigir o código
-                    de 6 dígitos em todo acesso administrativo.
-                  </AlertDescription>
-                </div>
-                {!showSetup && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={() => void iniciarConfiguracaoTotp()}
-                    disabled={submitting}
+  // Fail-closed: bloqueia o Painel Master até que o Administrador Master possua fator TOTP verificado (AAL2)
+  if (!verifiedFactorId) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-muted/30 px-4 py-12">
+        <Card className="w-full max-w-xl border-primary/30 shadow-sm">
+          <CardHeader className="items-center text-center">
+            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
+              <ShieldAlert className="h-6 w-6" aria-hidden />
+            </div>
+            <CardTitle className="flex items-center gap-2">
+              Ativação obrigatória de MFA (2FA)
+              <Badge variant="outline">AAL1</Badge>
+            </CardTitle>
+            <CardDescription>
+              Por segurança da plataforma, o Painel Master exige autenticação em duas etapas (TOTP)
+              cadastrada e verificada antes de liberar o acesso.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {!showSetup || !enrollment ? (
+              <div className="space-y-3">
+                {error && (
+                  <p
+                    role="alert"
+                    className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive"
                   >
-                    {submitting ? (
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />
-                    ) : (
-                      <QrCode className="mr-2 h-4 w-4" aria-hidden />
-                    )}
-                    Configurar MFA (TOTP)
-                  </Button>
+                    {error}
+                  </p>
                 )}
+                <Button
+                  type="button"
+                  className="w-full"
+                  onClick={() => void iniciarConfiguracaoTotp()}
+                  disabled={submitting}
+                >
+                  {submitting ? (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />
+                  ) : (
+                    <QrCode className="mr-2 h-4 w-4" aria-hidden />
+                  )}
+                  Configurar MFA (TOTP) agora
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="w-full text-muted-foreground"
+                  onClick={() => void signOut()}
+                >
+                  <LogOut className="mr-2 h-4 w-4" aria-hidden />
+                  Sair da conta
+                </Button>
               </div>
-            </Alert>
-
-            {showSetup && enrollment && (
-              <Card className="border-primary/30">
-                <CardHeader className="pb-3">
-                  <CardTitle className="flex items-center gap-2 text-base">
-                    <KeyRound className="h-4 w-4 text-primary" aria-hidden />
-                    Vincular aplicativo autenticador
-                  </CardTitle>
-                  <CardDescription>
-                    Escaneie o QR Code no Google Authenticator, Authy, 1Password ou Bitwarden e
-                    informe o código de 6 dígitos gerado.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="grid gap-6 md:grid-cols-[180px_1fr] md:items-center">
-                  <div className="flex justify-center rounded-lg border bg-white p-3">
-                    <img
-                      src={enrollment.qrCodeSrc}
-                      alt="QR Code para autenticação MFA TOTP"
-                      className="h-40 w-40"
+            ) : (
+              <div className="grid gap-6 md:grid-cols-[180px_1fr] md:items-center">
+                <div className="flex justify-center rounded-lg border bg-white p-3">
+                  <img
+                    src={enrollment.qrCodeSrc}
+                    alt="QR Code para autenticação MFA TOTP"
+                    className="h-40 w-40"
+                  />
+                </div>
+                <form
+                  onSubmit={(event) => void confirmarCodigo(event, enrollment.factorId, true)}
+                  className="space-y-4"
+                >
+                  <div className="space-y-1">
+                    <Label htmlFor="master-mfa-secret">Chave manual (se não usar câmera)</Label>
+                    <Input
+                      id="master-mfa-secret"
+                      readOnly
+                      value={enrollment.secret}
+                      className="font-mono text-xs"
                     />
                   </div>
-                  <form
-                    onSubmit={(event) => void confirmarCodigo(event, enrollment.factorId, true)}
-                    className="space-y-4"
-                  >
-                    <div className="space-y-1">
-                      <Label htmlFor="master-mfa-secret">Chave manual (se não usar câmera)</Label>
-                      <Input
-                        id="master-mfa-secret"
-                        readOnly
-                        value={enrollment.secret}
-                        className="font-mono text-xs"
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="master-mfa-enroll-code">
-                        Código de confirmação (6 dígitos)
-                      </Label>
-                      <Input
-                        id="master-mfa-enroll-code"
-                        inputMode="numeric"
-                        autoComplete="one-time-code"
-                        maxLength={6}
-                        placeholder="000000"
-                        value={code}
-                        onChange={(event) =>
-                          setCode(event.target.value.replace(/\D/g, "").slice(0, 6))
-                        }
-                        required
-                      />
-                    </div>
-                    {error && (
-                      <p
-                        role="alert"
-                        className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive"
-                      >
-                        {error}
-                      </p>
-                    )}
-                    <div className="flex flex-wrap gap-2">
-                      <Button type="submit" disabled={submitting}>
-                        {submitting && (
-                          <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />
-                        )}
-                        <ShieldCheck className="mr-2 h-4 w-4" aria-hidden />
-                        Ativar MFA agora
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        disabled={submitting}
-                        onClick={() => {
-                          setShowSetup(false);
-                          setEnrollment(null);
-                          setError(null);
-                        }}
-                      >
-                        Cancelar
-                      </Button>
-                    </div>
-                  </form>
-                </CardContent>
-              </Card>
+                  <div className="space-y-2">
+                    <Label htmlFor="master-mfa-enroll-code">
+                      Código de confirmação (6 dígitos)
+                    </Label>
+                    <Input
+                      id="master-mfa-enroll-code"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      maxLength={6}
+                      placeholder="000000"
+                      value={code}
+                      onChange={(event) =>
+                        setCode(event.target.value.replace(/\D/g, "").slice(0, 6))
+                      }
+                      required
+                    />
+                  </div>
+                  {error && (
+                    <p
+                      role="alert"
+                      className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive"
+                    >
+                      {error}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="submit" disabled={submitting}>
+                      {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}
+                      <ShieldCheck className="mr-2 h-4 w-4" aria-hidden />
+                      Ativar MFA e liberar acesso
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={submitting}
+                      onClick={() => {
+                        setShowSetup(false);
+                        setEnrollment(null);
+                        setError(null);
+                      }}
+                    >
+                      Cancelar
+                    </Button>
+                  </div>
+                </form>
+              </div>
             )}
-          </div>
-        </div>
-      )}
-      {children}
-    </>
-  );
+          </CardContent>
+        </Card>
+      </main>
+    );
+  }
+
+  return <>{children}</>;
 }

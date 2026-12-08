@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
+import { getAllowedOrigins } from "../_shared/origins.ts";
 import { smtpSender } from "../_shared/tenant-smtp.ts";
 import { sendResendEmail, type ResendEmailInput } from "../_shared/expiry-notification-provider.ts";
 import { renderInstitutionalEmail } from "../_shared/institutional-email.ts";
@@ -19,15 +20,40 @@ type TenantEmailSettings = {
   email_smtp_secret_ciphertext: string | null;
 };
 
-function json(payload: Record<string, unknown>, status = 200) {
+function json(payload: Record<string, unknown>, status = 200, origin = "") {
   return new Response(JSON.stringify(payload), {
     status,
     headers: {
+      ...(origin
+        ? {
+            "Access-Control-Allow-Origin": origin,
+            "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+            "Access-Control-Allow-Methods": "POST, OPTIONS",
+            Vary: "Origin",
+          }
+        : {}),
       "Content-Type": "application/json",
       "Cache-Control": "no-store, max-age=0",
       "X-Content-Type-Options": "nosniff",
     },
   });
+}
+
+function normalizeAppOrigin(rawUrl: string): string {
+  if (!rawUrl.trim()) return "";
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.username || parsed.password) return "";
+    if (
+      parsed.protocol !== "https:" &&
+      !(parsed.protocol === "http:" && (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1"))
+    ) {
+      return "";
+    }
+    return parsed.origin;
+  } catch {
+    return "";
+  }
 }
 
 function decodeBase64(value: string): Uint8Array {
@@ -75,22 +101,48 @@ async function resolveSender(settings: TenantEmailSettings): Promise<Sender> {
 }
 
 Deno.serve(async (request: Request) => {
+  let origin = "";
+  try {
+    origin = new URL(request.headers.get("Origin") ?? "").origin;
+  } catch {
+    origin = "";
+  }
+  if (!origin || !getAllowedOrigins((name) => Deno.env.get(name)).has(origin)) {
+    return new Response("Origem não autorizada.", {
+      status: 403,
+      headers: { "X-Content-Type-Options": "nosniff" },
+    });
+  }
+
+  if (request.method === "OPTIONS") {
+    return new Response("ok", {
+      headers: {
+        "Access-Control-Allow-Origin": origin,
+        "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+        "Access-Control-Allow-Methods": "POST, OPTIONS",
+        Vary: "Origin",
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
+  }
+
   if (request.method !== "POST") {
-    return json({ error: "method_not_allowed" }, 405);
+    return json({ error: "method_not_allowed" }, 405, origin);
   }
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
   const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-  const appUrl = Deno.env.get("APP_URL") ?? "";
+  const appUrl = normalizeAppOrigin(Deno.env.get("APP_URL") ?? "");
   if (!supabaseUrl || !anonKey || !serviceKey) {
-    return json({ error: "server_not_configured" }, 500);
+    return json({ error: "server_not_configured" }, 500, origin);
   }
 
   const authorization = request.headers.get("Authorization") ?? "";
   if (!authorization.toLowerCase().startsWith("bearer ")) {
-    return json({ error: "unauthorized" }, 401);
+    return json({ error: "unauthorized" }, 401, origin);
   }
+  const token = authorization.slice("bearer ".length).trim();
 
   let body: { tenant_id?: string; instance_id?: string } = {};
   try {
@@ -101,14 +153,24 @@ Deno.serve(async (request: Request) => {
   const tenantId = body.tenant_id ?? "";
   const instanceId = body.instance_id ?? "";
   if (!tenantId || !instanceId) {
-    return json({ error: "invalid_request" }, 400);
+    return json({ error: "invalid_request" }, 400, origin);
   }
 
-  // Leitura sob a sessão do usuário: a RLS garante o isolamento da Secretaria.
+  // Leitura sob a sessão do usuário: valida conta confirmada e deixa a RLS garantir o isolamento.
   const userClient = createClient(supabaseUrl, anonKey, {
     auth: { persistSession: false },
     global: { headers: { Authorization: authorization } },
   });
+  const { data: authData, error: authError } = await userClient.auth.getUser(token);
+  if (
+    authError ||
+    !authData.user ||
+    authData.user.is_anonymous ||
+    !authData.user.email_confirmed_at
+  ) {
+    return json({ error: "unauthorized" }, 401, origin);
+  }
+
   const { data: instance, error: instanceError } = await userClient
     .from("workflow_instances")
     .select("id,title,template_name,entity_label,escalated_to,escalated_at")
@@ -116,13 +178,13 @@ Deno.serve(async (request: Request) => {
     .eq("id", instanceId)
     .maybeSingle();
   if (instanceError) {
-    return json({ error: "instance_query_failed" }, 500);
+    return json({ error: "instance_query_failed" }, 500, origin);
   }
   if (!instance) {
-    return json({ error: "forbidden" }, 403);
+    return json({ error: "forbidden" }, 403, origin);
   }
   if (!instance.escalated_to) {
-    return json({ error: "not_escalated" }, 400);
+    return json({ error: "not_escalated" }, 400, origin);
   }
 
   const admin = createClient(supabaseUrl, serviceKey, {
@@ -133,13 +195,16 @@ Deno.serve(async (request: Request) => {
     tipo: "notificado" | "notificacao_falhou",
     nota: string,
   ): Promise<void> {
-    await admin.from("workflow_instance_events").insert({
+    const { error: eventError } = await admin.from("workflow_instance_events").insert({
       tenant_id: tenantId,
       instance_id: instanceId,
       event_type: tipo,
       note: nota,
       actor_id: null,
     });
+    if (eventError) {
+      console.error("Falha ao registrar evento de notificação de fluxo:", eventError.message);
+    }
   }
 
   const { data: settings, error: settingsError } = await admin
@@ -150,14 +215,14 @@ Deno.serve(async (request: Request) => {
     .eq("tenant_id", tenantId)
     .maybeSingle();
   if (settingsError) {
-    return json({ error: "settings_query_failed" }, 500);
+    return json({ error: "settings_query_failed" }, 500, origin);
   }
   if (!settings?.email_from_address) {
     await registrarEvento(
       "notificacao_falhou",
       "E-mail institucional não configurado; gestor não notificado.",
     );
-    return json({ status: "skipped", reason: "email_not_configured" });
+    return json({ status: "skipped", reason: "email_not_configured" }, 200, origin);
   }
 
   let sender: Sender;
@@ -168,14 +233,14 @@ Deno.serve(async (request: Request) => {
       "notificacao_falhou",
       "Credencial de e-mail indisponível; gestor não notificado.",
     );
-    return json({ status: "skipped", reason: "email_not_configured" });
+    return json({ status: "skipped", reason: "email_not_configured" }, 200, origin);
   }
 
   const { data: managerResult } = await admin.auth.admin.getUserById(instance.escalated_to);
   const email = managerResult?.user?.email ?? "";
   if (!email) {
     await registrarEvento("notificacao_falhou", "Gestor sem e-mail cadastrado.");
-    return json({ status: "skipped", reason: "manager_without_email" });
+    return json({ status: "skipped", reason: "manager_without_email" }, 200, origin);
   }
 
   const html = renderInstitutionalEmail({
@@ -208,9 +273,9 @@ Deno.serve(async (request: Request) => {
 
   if (result.status !== "accepted" && result.status !== "sent") {
     await registrarEvento("notificacao_falhou", "Falha no envio do e-mail ao gestor.");
-    return json({ status: "failed" }, 502);
+    return json({ status: "failed" }, 502, origin);
   }
 
   await registrarEvento("notificado", "Notificação por e-mail enviada ao gestor.");
-  return json({ status: "sent" });
+  return json({ status: "sent" }, 200, origin);
 });

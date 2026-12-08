@@ -18,6 +18,7 @@ import { toast } from "sonner";
 import { PublicFiscalTransfersTab } from "@/components/shared/public-fiscal-transfers-tab";
 import { PublicHealthTab } from "@/components/shared/public-health-tab";
 import { PublicUtilitiesTab } from "@/components/shared/public-utilities-tab";
+import { normalizeExternalDocumentUrl } from "@/lib/external-document-url";
 import { useTenant } from "@/hooks/use-tenant";
 import { formatarMoeda } from "@/lib/contratacao";
 import {
@@ -390,17 +391,22 @@ export function PublicIntelligenceDialog({
                         </span>
                       </div>
                       {a.sumario && <p className="mt-1 text-muted-foreground">{a.sumario}</p>}
-                      {a.urlAcordao && (
-                        <a
-                          href={a.urlAcordao}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
-                        >
-                          Abrir inteiro teor no TCU
-                          <ExternalLink className="h-3 w-3" />
-                        </a>
-                      )}
+                      {(() => {
+                        const hrefSeguro = a.urlAcordao
+                          ? normalizeExternalDocumentUrl(a.urlAcordao)
+                          : null;
+                        return hrefSeguro ? (
+                          <a
+                            href={hrefSeguro}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
+                          >
+                            Abrir inteiro teor no TCU
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        ) : null;
+                      })()}
                     </div>
                   ))}
                 </div>
@@ -548,16 +554,21 @@ export function PublicIntelligenceDialog({
                               {m.trecho && (
                                 <p className="mt-1 text-[11px] text-muted-foreground">{m.trecho}</p>
                               )}
-                              {m.url && (
-                                <a
-                                  href={m.url}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="mt-1 inline-flex items-center gap-1 text-[11px] text-primary hover:underline"
-                                >
-                                  Abrir edição <ExternalLink className="h-3 w-3" />
-                                </a>
-                              )}
+                              {(() => {
+                                const hrefSeguro = m.url
+                                  ? normalizeExternalDocumentUrl(m.url)
+                                  : null;
+                                return hrefSeguro ? (
+                                  <a
+                                    href={hrefSeguro}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="mt-1 inline-flex items-center gap-1 text-[11px] text-primary hover:underline"
+                                  >
+                                    Abrir edição <ExternalLink className="h-3 w-3" />
+                                  </a>
+                                ) : null;
+                              })()}
                             </div>
                           ))
                         )}

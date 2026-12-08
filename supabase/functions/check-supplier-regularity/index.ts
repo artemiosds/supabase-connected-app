@@ -1,5 +1,10 @@
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { getAllowedOrigins } from "../_shared/origins.ts";
+import {
+  hasAnyEnabledModule,
+  isTenantInGoodStanding,
+  type TenantAccessRecord,
+} from "../_shared/tenant-access.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CNPJ_DIGITS = /^\d{14}$/;
@@ -1030,12 +1035,39 @@ Deno.serve(async (request: Request) => {
 
   const { data: tenantRow, error: tenantError } = await userClient
     .from("tenants")
-    .select("id")
+    .select("id,status,commercial_status,trial_starts_at,trial_ends_at,enabled_modules")
     .eq("id", tenantId)
     .maybeSingle();
   if (tenantError || !tenantRow) {
     return response(
       { error: "Sem permissão para consultar regularidade nesta Secretaria." },
+      403,
+      origin,
+    );
+  }
+
+  const typedTenant = tenantRow as TenantAccessRecord;
+  if (
+    !isTenantInGoodStanding(typedTenant) ||
+    !hasAnyEnabledModule(typedTenant.enabled_modules, ["fornecedores"])
+  ) {
+    return response(
+      { error: "O módulo de Fornecedores não está ativo ou a assinatura encontra-se suspensa." },
+      403,
+      origin,
+    );
+  }
+
+  const { data: supplierCaps, error: capsError } = await userClient.rpc(
+    "get_supplier_capabilities",
+    { p_tenant_id: tenantId },
+  );
+  const capRow = Array.isArray(supplierCaps) ? supplierCaps[0] : supplierCaps;
+  const requiresUpdate = mode === "fiscalapi_nfe_monitor";
+  const allowed = requiresUpdate ? Boolean(capRow?.can_update) : Boolean(capRow?.can_view);
+  if (capsError || !allowed) {
+    return response(
+      { error: "Sem permissão funcional no módulo de fornecedores desta Secretaria." },
       403,
       origin,
     );

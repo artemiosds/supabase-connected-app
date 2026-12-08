@@ -62,3 +62,9 @@ verify_jwt = true
 [functions.platform-commercial-alerts]
 # Aceita chamada agendada via x-expiry-alert-secret ou sessão Master verificada internamente.
 verify_jwt = false
+
+[functions.fetch-bcb-index]
+verify_jwt = true
+
+[functions.publish-pncp]
+verify_jwt = true

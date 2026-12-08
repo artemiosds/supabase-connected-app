@@ -1,5 +1,10 @@
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { getAllowedOrigins } from "../_shared/origins.ts";
+import {
+  hasAnyEnabledModule,
+  isTenantInGoodStanding,
+  type TenantAccessRecord,
+} from "../_shared/tenant-access.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NUMERIC_CODE = /^\d{1,12}$/;
@@ -208,12 +213,36 @@ Deno.serve(async (request: Request) => {
 
   const { data: tenantRow, error: tenantError } = await userClient
     .from("tenants")
-    .select("id")
+    .select("id,status,commercial_status,trial_starts_at,trial_ends_at,enabled_modules")
     .eq("id", tenantId)
     .maybeSingle();
   if (tenantError || !tenantRow) {
     return response(
       { error: "Sem permissão para consultar preços nesta Secretaria." },
+      403,
+      origin,
+    );
+  }
+
+  const typedTenant = tenantRow as TenantAccessRecord;
+  if (
+    !isTenantInGoodStanding(typedTenant) ||
+    !hasAnyEnabledModule(typedTenant.enabled_modules, ["processos", "contratos"])
+  ) {
+    return response(
+      { error: "Assinatura suspensa ou módulo de Compras/Contratos desabilitado." },
+      403,
+      origin,
+    );
+  }
+
+  const { data: docCaps, error: capsError } = await userClient.rpc("get_document_capabilities", {
+    p_tenant_id: tenantId,
+  });
+  const capRow = Array.isArray(docCaps) ? docCaps[0] : docCaps;
+  if (capsError || !capRow?.can_view) {
+    return response(
+      { error: "Sem permissão de leitura documental/compras nesta Secretaria." },
       403,
       origin,
     );

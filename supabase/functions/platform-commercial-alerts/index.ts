@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { getAllowedOrigins } from "../_shared/origins.ts";
+import { hasJwtAal2 } from "../_shared/tenant-access.ts";
 import { sendResendEmail } from "../_shared/expiry-notification-provider.ts";
 import {
   buildCommercialAlertEmail,
@@ -120,6 +121,13 @@ Deno.serve(async (request: Request) => {
     if (adminError || !adminRow) {
       return json(
         { error: "Acesso restrito ao Administrador Master ativo." },
+        403,
+        origin || undefined,
+      );
+    }
+    if (!hasJwtAal2(bearer)) {
+      return json(
+        { error: "Autenticação em duas etapas (MFA/AAL2) obrigatória para o Administrador Master." },
         403,
         origin || undefined,
       );

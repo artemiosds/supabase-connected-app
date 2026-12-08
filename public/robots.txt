@@ -1,8 +1,16 @@
 User-agent: Googlebot
 Allow: /
+Disallow: /admin-master
+Disallow: /portal-fornecedor
+Disallow: /painel
+Disallow: /redefinir-senha
 
 User-agent: Bingbot
 Allow: /
+Disallow: /admin-master
+Disallow: /portal-fornecedor
+Disallow: /painel
+Disallow: /redefinir-senha
 
 User-agent: Twitterbot
 Allow: /
@@ -12,3 +20,21 @@ Allow: /
 
 User-agent: *
 Allow: /
+Disallow: /admin-master
+Disallow: /portal-fornecedor
+Disallow: /painel
+Disallow: /fornecedores
+Disallow: /documentos
+Disallow: /processos
+Disallow: /contratos
+Disallow: /pca
+Disallow: /fluxos
+Disallow: /relatorios
+Disallow: /configuracoes
+Disallow: /usuarios
+Disallow: /organizacoes
+Disallow: /historico
+Disallow: /entrar
+Disallow: /cadastro
+Disallow: /recuperar-senha
+Disallow: /redefinir-senha

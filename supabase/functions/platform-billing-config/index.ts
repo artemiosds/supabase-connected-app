@@ -1,4 +1,5 @@
 import { getAllowedOrigins } from "../_shared/origins.ts";
+import { hasJwtAal2 } from "../_shared/tenant-access.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.4?target=deno";
 
 function jsonResponse(payload: Record<string, unknown>, status: number, origin: string) {
@@ -120,6 +121,13 @@ Deno.serve(async (request: Request) => {
 
   if (masterError || !master) {
     return jsonResponse({ error: "Acesso restrito ao Administrador Master ativo." }, 403, origin);
+  }
+  if (!hasJwtAal2(accessToken)) {
+    return jsonResponse(
+      { error: "Autenticação em duas etapas (MFA/AAL2) obrigatória para o Administrador Master." },
+      403,
+      origin,
+    );
   }
 
   const contentLength = Number(request.headers.get("Content-Length") ?? "0");

@@ -244,7 +244,7 @@ Deno.serve(async (request: Request) => {
     : `Prezada equipe da empresa ${supplierName},`;
 
   const portalUrl = new URL("/portal-fornecedor", origin);
-  portalUrl.searchParams.set("token", quoteRequest.token);
+  portalUrl.searchParams.set("cotacao", quoteRequest.token);
 
   const attachments = await resolveTenantLogoAttachment(admin, tenantId);
   const rawHtml = renderInstitutionalEmail({

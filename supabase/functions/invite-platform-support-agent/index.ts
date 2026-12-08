@@ -1,4 +1,5 @@
 import { getAllowedOrigins } from "../_shared/origins.ts";
+import { hasJwtAal2 } from "../_shared/tenant-access.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.4?target=deno";
 
 function jsonResponse(payload: Record<string, unknown>, status: number, origin: string) {
@@ -121,6 +122,13 @@ Deno.serve(async (request: Request) => {
   if (accessError || canManageSupport !== true) {
     return jsonResponse(
       { error: "Você não possui permissão para administrar a equipe técnica de suporte." },
+      403,
+      origin,
+    );
+  }
+  if (!hasJwtAal2(token)) {
+    return jsonResponse(
+      { error: "Autenticação em duas etapas (MFA/AAL2) obrigatória para o Administrador Master." },
       403,
       origin,
     );

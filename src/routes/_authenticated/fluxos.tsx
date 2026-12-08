@@ -324,7 +324,75 @@ function FluxosPage() {
 
     setSalvando(true);
     try {
-      if (editando) {
+      const stepsPayload = etapasNormalizadas.map((etapa) => ({
+        name: etapa.name,
+        description: etapa.description,
+        sort_order: etapa.sort_order,
+        checklist: checklistsPorOrdem[etapa.sort_order] ?? [],
+      }));
+
+      const { error: rpcError } = await db.rpc("save_workflow_template_atomic", {
+        p_tenant_id: selecionado.id,
+        p_template_id: editando?.id ?? null,
+        p_name: nome.trim(),
+        p_description: descricao.trim() || null,
+        p_entity_type: tipoEntidade,
+        p_steps: stepsPayload,
+      });
+
+      if (!rpcError) {
+        toast.success(editando ? "Fluxo atualizado." : "Fluxo criado.");
+      } else if (rpcError.code !== "PGRST202") {
+        throw rpcError;
+      } else if (editando) {
+        // Fallback seguro enquanto a RPC atômica ainda não foi publicada: insere novas etapas antes de remover as antigas.
+        const { data: existentes } = await db
+          .from("workflow_template_steps")
+          .select("id")
+          .eq("tenant_id", selecionado.id)
+          .eq("template_id", editando.id);
+        const idsAntigos = (existentes ?? []).map((s) => s.id);
+        const offset = 10_000;
+
+        const { data: passosCriados, error: insertError } = await db
+          .from("workflow_template_steps")
+          .insert(
+            etapasNormalizadas.map((etapa) => ({
+              tenant_id: selecionado.id,
+              template_id: editando.id,
+              name: etapa.name,
+              description: etapa.description,
+              sort_order: etapa.sort_order + offset,
+            })),
+          )
+          .select("id,sort_order");
+        if (insertError) throw insertError;
+
+        const itensCriados = (passosCriados ?? []).flatMap((passo) => {
+          const ordemOriginal = passo.sort_order - offset;
+          return (checklistsPorOrdem[ordemOriginal] ?? []).map((itemNome, indice) => ({
+            tenant_id: selecionado.id!,
+            step_id: passo.id,
+            name: itemNome,
+            sort_order: indice,
+          }));
+        });
+        if (itensCriados.length > 0) {
+          const { error: itemsError } = await db
+            .from("workflow_template_step_items")
+            .insert(itensCriados);
+          if (itemsError) {
+            await db
+              .from("workflow_template_steps")
+              .delete()
+              .in(
+                "id",
+                (passosCriados ?? []).map((p) => p.id),
+              );
+            throw itemsError;
+          }
+        }
+
         const { error: updateError } = await db
           .from("workflow_templates")
           .update({
@@ -336,40 +404,21 @@ function FluxosPage() {
           .eq("id", editando.id);
         if (updateError) throw updateError;
 
-        const { error: deleteError } = await db
-          .from("workflow_template_steps")
-          .delete()
-          .eq("tenant_id", selecionado.id)
-          .eq("template_id", editando.id);
-        if (deleteError) throw deleteError;
+        if (idsAntigos.length > 0) {
+          const { error: deleteError } = await db
+            .from("workflow_template_steps")
+            .delete()
+            .eq("tenant_id", selecionado.id)
+            .in("id", idsAntigos);
+          if (deleteError) throw deleteError;
+        }
 
-        const { data: passosCriados, error: insertError } = await db
-          .from("workflow_template_steps")
-          .insert(
-            etapasNormalizadas.map((etapa) => ({
-              tenant_id: selecionado.id,
-              template_id: editando.id,
-              name: etapa.name,
-              description: etapa.description,
-              sort_order: etapa.sort_order,
-            })),
-          )
-          .select("id,sort_order");
-        if (insertError) throw insertError;
-
-        const itensCriados = (passosCriados ?? []).flatMap((passo) =>
-          (checklistsPorOrdem[passo.sort_order] ?? []).map((nome, indice) => ({
-            tenant_id: selecionado.id!,
-            step_id: passo.id,
-            name: nome,
-            sort_order: indice,
-          })),
-        );
-        if (itensCriados.length > 0) {
-          const { error: itemsError } = await db
-            .from("workflow_template_step_items")
-            .insert(itensCriados);
-          if (itemsError) throw itemsError;
+        for (const passo of passosCriados ?? []) {
+          await db
+            .from("workflow_template_steps")
+            .update({ sort_order: passo.sort_order - offset })
+            .eq("tenant_id", selecionado.id)
+            .eq("id", passo.id);
         }
 
         toast.success("Fluxo atualizado.");
@@ -402,10 +451,10 @@ function FluxosPage() {
         if (stepsError) throw stepsError;
 
         const itensCriados = (passosCriados ?? []).flatMap((passo) =>
-          (checklistsPorOrdem[passo.sort_order] ?? []).map((nome, indice) => ({
+          (checklistsPorOrdem[passo.sort_order] ?? []).map((itemNome, indice) => ({
             tenant_id: selecionado.id!,
             step_id: passo.id,
-            name: nome,
+            name: itemNome,
             sort_order: indice,
           })),
         );
