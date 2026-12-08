@@ -174,7 +174,7 @@ export function GlobalCommandPalette({
   const acoesVisiveis = acoesPermitidas ? acoes.filter(permitido) : [];
 
   return (
-    <CommandDialog open={aberto} onOpenChange={onOpenChange}>
+    <CommandDialog open={aberto} onOpenChange={onOpenChange} label="Buscar telas ou ações">
       <DialogTitle className="sr-only">Paleta de comandos</DialogTitle>
       <DialogDescription className="sr-only">
         Busque uma tela ou ação rápida disponível na organização selecionada.

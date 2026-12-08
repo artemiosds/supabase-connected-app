@@ -109,6 +109,17 @@ describe("GlobalCommandPalette", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
+  it("permite selecionar uma tela por teclado", async () => {
+    render(<Harness />);
+    fireEvent.keyDown(window, { ctrlKey: true, key: "k" });
+    const busca = screen.getByRole("combobox", { name: "Buscar telas ou ações" });
+    fireEvent.change(busca, { target: { value: "pca" } });
+    const opcao = await screen.findByRole("option", { name: "Plano de Contratações Anual (PCA)" });
+    await waitFor(() => expect(opcao).toHaveAttribute("aria-selected", "true"));
+    fireEvent.keyDown(busca, { key: "Enter" });
+    expect(navigate).toHaveBeenCalledWith({ to: "/pca" });
+  });
+
   it("abre o módulo correspondente ao selecionar uma ação rápida", () => {
     render(<Harness />);
     fireEvent.click(screen.getByRole("button", { name: "Abrir busca" }));
