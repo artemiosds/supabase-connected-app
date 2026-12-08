@@ -9,6 +9,7 @@ import {
   ChevronUp,
   AlertTriangle,
   ClipboardCheck,
+  Download,
   Eye,
   FileText,
   LayoutList,
@@ -50,6 +51,7 @@ import {
   reconstruirValorOriginalContrato,
 } from "@/lib/contract-dossier-pdf-helper";
 import { filtrarItensCriticosParaReposicao } from "@/lib/stock-replenishment-helper";
+import { baixarCsvItensCriticos } from "@/lib/critical-items-csv-export";
 import { buildSupplyOrderDocumentText } from "@/lib/supply-order-pdf-helper";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
@@ -124,7 +126,8 @@ const DENSIDADE_KEY = "primus:contract-items-density";
 
 function lerDensidade(): Densidade {
   try {
-    return typeof window !== "undefined" && window.localStorage.getItem(DENSIDADE_KEY) === "compacto"
+    return typeof window !== "undefined" &&
+      window.localStorage.getItem(DENSIDADE_KEY) === "compacto"
       ? "compacto"
       : "confortavel";
   } catch {
@@ -151,6 +154,9 @@ export function ContractItemsBalance(props: {
     scope.current.tenant === props.tenantId &&
     scope.current.user === props.userId;
   const actionLockRef = useRef(false);
+  const carregamentoRef = useRef(0);
+  const escopoAtual = JSON.stringify([props.tenantId, props.contract.id, props.userId]);
+  const [escopoCarregado, setEscopoCarregado] = useState<string | null>(null);
   const [aberto, setAberto] = useState(false);
   const [densidade, setDensidade] = useState<Densidade>("confortavel");
   const [historicoCompactoId, setHistoricoCompactoId] = useState<string | null>(null);
@@ -195,6 +201,8 @@ export function ContractItemsBalance(props: {
   } | null>(null);
 
   const carregar = useCallback(async () => {
+    const requisicao = ++carregamentoRef.current;
+    setEscopoCarregado(null);
     setLoading(true);
     setErro(null);
     try {
@@ -221,6 +229,7 @@ export function ContractItemsBalance(props: {
               .maybeSingle()
           : Promise.resolve({ data: null, error: null }),
       ]);
+      if (requisicao !== carregamentoRef.current) return;
       if (supplierResult?.data) {
         setSupplierInfo({
           name:
@@ -238,7 +247,7 @@ export function ContractItemsBalance(props: {
       setItems(nextItems);
       if (nextItems.length === 0) {
         setMovements([]);
-        setLoading(false);
+        setEscopoCarregado(escopoAtual);
         return;
       }
       const movementRows = await carregarTodasAsPaginas((inicio, fim) =>
@@ -256,15 +265,18 @@ export function ContractItemsBalance(props: {
           .order("id", { ascending: false })
           .range(inicio, fim),
       );
+      if (requisicao !== carregamentoRef.current) return;
       setMovements(movementRows);
+      setEscopoCarregado(escopoAtual);
     } catch (error) {
+      if (requisicao !== carregamentoRef.current) return;
       setErro(error instanceof Error ? error.message : "Não foi possível carregar o saldo.");
       setItems([]);
       setMovements([]);
     } finally {
-      setLoading(false);
+      if (requisicao === carregamentoRef.current) setLoading(false);
     }
-  }, [props.contract.id, props.contract.supplier_id, props.tenantId]);
+  }, [escopoAtual, props.contract.id, props.contract.supplier_id, props.tenantId]);
 
   useEffect(() => {
     if (props.autoOpen) setAberto(true);
@@ -311,6 +323,24 @@ export function ContractItemsBalance(props: {
     () => filtrarItensCriticosParaReposicao(items, movementsByItem),
     [items, movementsByItem],
   );
+  const podeExportarCriticos =
+    inScope() &&
+    escopoCarregado === escopoAtual &&
+    !loading &&
+    !salvando &&
+    !erro &&
+    itensCriticos.length > 0;
+
+  function exportarItensCriticos() {
+    if (!podeExportarCriticos || !inScope()) return;
+    try {
+      baixarCsvItensCriticos({ numeroContrato: props.contract.number, itensCriticos });
+      toast.success("Relatório de itens críticos exportado com sucesso!");
+    } catch {
+      toast.error("Não foi possível exportar os itens críticos. Tente novamente.");
+    }
+  }
+
   const podeIniciarReposicao =
     props.contract.status === "vigente" &&
     (props.contract.manager_user_id === props.userId ||
@@ -960,11 +990,7 @@ export function ContractItemsBalance(props: {
           >
             <ShoppingCart className="h-4 w-4" /> Registrar consumo
           </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => setConsumptionItemId(null)}
-          >
+          <Button type="button" variant="outline" onClick={() => setConsumptionItemId(null)}>
             Cancelar
           </Button>
         </div>
@@ -1479,27 +1505,39 @@ export function ContractItemsBalance(props: {
               <TabsTrigger value="orders">Ordens Emitidas (OFs)</TabsTrigger>
             </TabsList>
             <TabsContent value="items" className="space-y-3">
-              <div className="flex flex-wrap items-center justify-end gap-2">
-                <span className="text-xs text-muted-foreground">Visualização</span>
-                <div role="group" aria-label="Densidade de visualização" className="flex gap-1">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={densidade === "confortavel" ? "secondary" : "ghost"}
-                    aria-pressed={densidade === "confortavel"}
-                    onClick={() => alterarDensidade("confortavel")}
-                  >
-                    <LayoutList aria-hidden /> Confortável
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={densidade === "compacto" ? "secondary" : "ghost"}
-                    aria-pressed={densidade === "compacto"}
-                    onClick={() => alterarDensidade("compacto")}
-                  >
-                    <Table2 aria-hidden /> Compacto
-                  </Button>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={!podeExportarCriticos}
+                  onClick={exportarItensCriticos}
+                >
+                  <Download className="h-4 w-4" aria-hidden />
+                  Exportar itens críticos (CSV)
+                </Button>
+                <div className="ml-auto flex flex-wrap items-center gap-2">
+                  <span className="text-xs text-muted-foreground">Visualização</span>
+                  <div role="group" aria-label="Densidade de visualização" className="flex gap-1">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={densidade === "confortavel" ? "secondary" : "ghost"}
+                      aria-pressed={densidade === "confortavel"}
+                      onClick={() => alterarDensidade("confortavel")}
+                    >
+                      <LayoutList aria-hidden /> Confortável
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={densidade === "compacto" ? "secondary" : "ghost"}
+                      aria-pressed={densidade === "compacto"}
+                      onClick={() => alterarDensidade("compacto")}
+                    >
+                      <Table2 aria-hidden /> Compacto
+                    </Button>
+                  </div>
                 </div>
               </div>
               {!loading && !erro && alertasSaldo.temRiscoDesabastecimento && (
