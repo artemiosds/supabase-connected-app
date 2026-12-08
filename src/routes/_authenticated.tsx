@@ -20,9 +20,12 @@ import {
   Clock3,
   BarChart3,
   CalendarClock,
+  Search,
 } from "lucide-react";
 import { SinoAlertas } from "@/components/sino-alertas";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { GlobalCommandPalette } from "@/components/global-command-palette";
+import { useGlobalCommandShortcut } from "@/hooks/use-global-command-shortcut";
 import { PrimusAiAssistant } from "@/components/ai/primus-ai-assistant";
 import { useAuth } from "@/hooks/use-auth";
 import { TenantProvider, useTenant } from "@/hooks/use-tenant";
@@ -178,6 +181,8 @@ function LayoutAutenticado() {
   const { session, loading, signOut } = useAuth();
   const navigate = useNavigate();
   const [menuMobileAberto, setMenuMobileAberto] = useState(false);
+  const [paletaAberta, setPaletaAberta] = useState(false);
+  useGlobalCommandShortcut(setPaletaAberta, !loading && !!session);
 
   useEffect(() => {
     if (!loading && !session) navigate({ to: "/entrar", replace: true });
@@ -241,6 +246,23 @@ function LayoutAutenticado() {
                 <SeletorOrganizacao />
               </div>
               <div className="ml-auto flex shrink-0 items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-label="Buscar telas ou ações"
+                  aria-keyshortcuts="Control+K Meta+K"
+                  aria-haspopup="dialog"
+                  aria-expanded={paletaAberta}
+                  onClick={() => setPaletaAberta(true)}
+                  className="h-9 w-9 gap-2 rounded-lg border-border/60 bg-muted/30 p-0 text-xs text-muted-foreground hover:text-foreground xl:w-auto xl:px-3"
+                >
+                  <Search className="h-4 w-4" aria-hidden />
+                  <span className="hidden xl:inline">Buscar telas ou ações...</span>
+                  <kbd className="pointer-events-none hidden h-5 select-none items-center rounded border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground xl:inline-flex">
+                    Ctrl/⌘ K
+                  </kbd>
+                </Button>
                 <PrimusAiAssistant />
                 <SinoAlertas />
                 <ThemeToggle />
@@ -285,8 +307,45 @@ function LayoutAutenticado() {
             <ConteudoPortal />
           </main>
         </div>
+        <PaletaPortal aberto={paletaAberta} onOpenChange={setPaletaAberta} />
       </div>
     </TenantProvider>
+  );
+}
+
+function filtrarItensMenu(
+  selecionado: ReturnType<typeof useTenant>["selecionado"],
+  supportAccess: ReturnType<typeof useTenant>["supportAccess"],
+) {
+  const supportOnly = !!supportAccess?.is_agent || !!supportAccess?.session_id;
+  return itensMenu.filter((item) => {
+    if (supportOnly) return !!supportAccess?.session_id && item.para === "/fornecedores";
+    if (!item.module || !selecionado) return true;
+    return isTenantRouteModuleEnabled(selecionado.enabled_modules, item.module);
+  });
+}
+
+function PaletaPortal({
+  aberto,
+  onOpenChange,
+}: {
+  aberto: boolean;
+  onOpenChange: (aberto: boolean) => void;
+}) {
+  const { selecionado, loading, supportAccess } = useTenant();
+  const acessoPermitido =
+    !loading && (!selecionado || getTenantAccessState(selecionado) === "allowed");
+  const rotasPermitidas = acessoPermitido
+    ? filtrarItensMenu(selecionado, supportAccess).map((item) => item.para)
+    : [];
+
+  return (
+    <GlobalCommandPalette
+      aberto={aberto}
+      onOpenChange={onOpenChange}
+      rotasPermitidas={rotasPermitidas}
+      acoesPermitidas={!!selecionado && !supportAccess?.is_agent && !supportAccess?.session_id}
+    />
   );
 }
 
@@ -356,12 +415,7 @@ function MenuLateral({ onNavigate }: { onNavigate?: () => void } = {}) {
     };
   }, [session?.user.id, pathname, navigate]);
 
-  const supportOnly = !!supportAccess?.is_agent || !!supportAccess?.session_id;
-  const allowedItems = itensMenu.filter((item) => {
-    if (supportOnly) return !!supportAccess?.session_id && item.para === "/fornecedores";
-    if (!item.module || !selecionado) return true;
-    return isTenantRouteModuleEnabled(selecionado.enabled_modules, item.module);
-  });
+  const allowedItems = filtrarItensMenu(selecionado, supportAccess);
 
   return (
     <nav className="flex-1 space-y-1 overflow-y-auto p-3">
