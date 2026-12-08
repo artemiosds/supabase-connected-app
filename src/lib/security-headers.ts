@@ -12,8 +12,6 @@ function normalizeHostname(rawHost: string | null): string {
 }
 
 export function extractRequestHostname(request: Request): string {
-  const forwardedHost = normalizeHostname(request.headers.get("x-forwarded-host"));
-  if (forwardedHost) return forwardedHost;
   const host = normalizeHostname(request.headers.get("host"));
   if (host) return host;
   try {
@@ -52,8 +50,8 @@ export function buildContentSecurityPolicy(hostname: string): string {
     "script-src 'self' 'unsafe-inline'",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com data:",
-    "img-src 'self' data: blob: https://*.supabase.co",
-    "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://brasilapi.com.br https://minhareceita.org",
+    "img-src 'self' data: blob: https://*.supabase.co https://*.r2.cloudflarestorage.com",
+    "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.r2.cloudflarestorage.com https://brasilapi.com.br https://minhareceita.org https://viacep.com.br https://servicodados.ibge.gov.br",
     "frame-src 'self' blob:",
     "worker-src 'self' blob:",
     "object-src 'none'",
@@ -63,12 +61,23 @@ export function buildContentSecurityPolicy(hostname: string): string {
   ].join("; ");
 }
 
+function shouldSuppressReferrer(request: Request): boolean {
+  try {
+    const { pathname } = new URL(request.url);
+    return pathname.startsWith("/portal-fornecedor") || pathname.startsWith("/redefinir-senha");
+  } catch {
+    return false;
+  }
+}
+
 export function buildSecurityHeaders(request: Request): Record<string, string> {
   const hostname = extractRequestHostname(request);
   const headers: Record<string, string> = {
     "Content-Security-Policy": buildContentSecurityPolicy(hostname),
     "X-Content-Type-Options": "nosniff",
-    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Referrer-Policy": shouldSuppressReferrer(request)
+      ? "no-referrer"
+      : "strict-origin-when-cross-origin",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
   };
 

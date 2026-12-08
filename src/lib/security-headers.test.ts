@@ -34,14 +34,31 @@ describe("security-headers", () => {
     );
   });
 
-  it("não envia HSTS em HTTP local de desenvolvimento", () => {
+  it("não envia HSTS em HTTP local de desenvolvimento e libera APIs públicas de CEP/IBGE", () => {
     const request = new Request("http://localhost:3000/entrar");
     const headers = buildSecurityHeaders(request);
 
     expect(headers["Strict-Transport-Security"]).toBeUndefined();
-    expect(buildContentSecurityPolicy("localhost")).toContain(
-      "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://brasilapi.com.br https://minhareceita.org",
+    const csp = buildContentSecurityPolicy("localhost");
+    expect(csp).toContain(
+      "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.r2.cloudflarestorage.com https://brasilapi.com.br https://minhareceita.org https://viacep.com.br https://servicodados.ibge.gov.br",
     );
+  });
+
+  it("ignora X-Forwarded-Host forjado e protege rotas com token com Referrer-Policy: no-referrer", () => {
+    const spoofed = new Request("https://primusgestao.pages.dev/painel", {
+      headers: {
+        host: "primusgestao.pages.dev",
+        "x-forwarded-host": "evil.lovable.app",
+      },
+    });
+    const spoofedHeaders = buildSecurityHeaders(spoofed);
+    expect(spoofedHeaders["X-Frame-Options"]).toBe("DENY");
+    expect(spoofedHeaders["Content-Security-Policy"]).toContain("frame-ancestors 'none'");
+
+    const portalReq = new Request("https://primusgestao.pages.dev/portal-fornecedor?cotacao=abc");
+    const portalHeaders = buildSecurityHeaders(portalReq);
+    expect(portalHeaders["Referrer-Policy"]).toBe("no-referrer");
   });
 
   it("preserva body, status e content-type da resposta original", async () => {
