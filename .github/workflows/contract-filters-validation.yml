@@ -1,0 +1,39 @@
+name: Contract filters validation
+on:
+  push:
+    branches: [chore/contract-filters-validation]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - name: Format files
+        run: |
+          bunx prettier --write src/routes/_authenticated/contratos.tsx src/test/contract-filters.test.tsx
+          git diff -- src/routes/_authenticated/contratos.tsx src/test/contract-filters.test.tsx
+          git hash-object src/routes/_authenticated/contratos.tsx src/test/contract-filters.test.tsx
+      - name: ESLint
+        if: always()
+        run: bunx eslint --max-warnings 0 src/routes/_authenticated/contratos.tsx src/test/contract-filters.test.tsx
+      - name: Specific Vitest tests
+        if: always()
+        run: bunx vitest run src/test/contract-filters.test.tsx
+      - name: TypeScript
+        if: always()
+        run: bunx tsc --noEmit
+      - name: Full Vitest suite
+        if: always()
+        run: bunx vitest run
+      - name: Verify no migrations
+        if: always()
+        run: |
+          git status --short
+          git diff --name-only dc290b0e255ac3ca3287fe058dcfc1baee06ee62 HEAD
+          test -z "$(git diff --name-only dc290b0e255ac3ca3287fe058dcfc1baee06ee62 HEAD -- supabase/)"

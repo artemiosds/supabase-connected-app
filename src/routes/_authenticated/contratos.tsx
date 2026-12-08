@@ -232,6 +232,17 @@ function Contratos() {
   );
   const [busca, setBusca] = useState("");
   const [tipoAditivo, setTipoAditivo] = useState("todos");
+  const temFiltroAtivoContratos = busca.trim() !== "" || filtro !== "todos" || somenteMeus;
+  const temFiltroAtivoAditivos = busca.trim() !== "" || tipoAditivo !== "todos";
+  const limparFiltrosContratos = () => {
+    setBusca("");
+    setFiltro("todos");
+    setSomenteMeus(false);
+  };
+  const limparFiltrosAditivos = () => {
+    setBusca("");
+    setTipoAditivo("todos");
+  };
   const [seletorAberto, setSeletorAberto] = useState(false);
   const [buscaContrato, setBuscaContrato] = useState("");
 
@@ -242,6 +253,7 @@ function Contratos() {
     setBusca("");
     setBuscaContrato("");
     setFiltro("todos");
+    setSomenteMeus(false);
     setTipoAditivo("todos");
   }, [selecionado?.id]);
 
@@ -645,19 +657,33 @@ function Contratos() {
         </Button>
       </div>
 
-      <div className="relative max-w-lg">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          className="pl-9"
-          aria-label={aba === "aditivos" ? "Pesquisar aditivos" : "Pesquisar contratos"}
-          placeholder={
-            aba !== "aditivos"
-              ? "Número, fornecedor, objeto, processo ou responsável"
-              : "Número do aditivo, contrato, fornecedor ou justificativa"
-          }
-          value={busca}
-          onChange={(e) => setBusca(e.target.value)}
-        />
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative min-w-0 w-full max-w-lg">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            className="pl-9"
+            aria-label={aba === "aditivos" ? "Pesquisar aditivos" : "Pesquisar contratos"}
+            placeholder={
+              aba !== "aditivos"
+                ? "Número, fornecedor, objeto, processo ou responsável"
+                : "Número do aditivo, contrato, fornecedor ou justificativa"
+            }
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+          />
+        </div>
+        {((aba === "contratos" && temFiltroAtivoContratos) ||
+          (aba === "aditivos" && temFiltroAtivoAditivos)) && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={aba === "contratos" ? limparFiltrosContratos : limparFiltrosAditivos}
+          >
+            <RefreshCw className="h-4 w-4" aria-hidden="true" />
+            Limpar filtros
+          </Button>
+        )}
       </div>
 
       {pendenteAtual && (
@@ -801,6 +827,7 @@ function Contratos() {
             <Button
               size="sm"
               variant={filtro === "todos" ? "default" : "outline"}
+              aria-pressed={filtro === "todos"}
               onClick={() => setFiltro("todos")}
             >
               Todos
@@ -808,6 +835,7 @@ function Contratos() {
             <Button
               size="sm"
               variant={filtro === "alerta" ? "default" : "outline"}
+              aria-pressed={filtro === "alerta"}
               onClick={() => setFiltro("alerta")}
             >
               Somente com alerta
@@ -816,6 +844,7 @@ function Contratos() {
               <Button
                 size="sm"
                 variant={filtro === "irregular" ? "default" : "outline"}
+                aria-pressed={filtro === "irregular"}
                 onClick={() => setFiltro(filtro === "irregular" ? "todos" : "irregular")}
               >
                 <ShieldAlert className="mr-1.5 h-3.5 w-3.5" />
@@ -826,6 +855,7 @@ function Contratos() {
               <Button
                 size="sm"
                 variant={somenteMeus ? "secondary" : "outline"}
+                aria-pressed={somenteMeus}
                 onClick={() => setSomenteMeus((v) => !v)}
               >
                 <UserCheck className="mr-1.5 h-3.5 w-3.5" />
@@ -833,6 +863,12 @@ function Contratos() {
               </Button>
             )}
           </div>
+
+          {!loadingAtual && !pendenteAtual && !erroAtual && (
+            <p className="text-xs text-muted-foreground" aria-live="polite">
+              Exibindo {exibidos.length} de {listaAtual.length} contrato(s).
+            </p>
+          )}
 
           {loadingAtual ? (
             <div
@@ -856,18 +892,26 @@ function Contratos() {
                   ? "Cadastre o primeiro contrato ou ata para acompanhar vencimentos, aditivos e fiscalização."
                   : "Nenhum contrato corresponde aos filtros. Limpe a pesquisa ou selecione Todos."
               }
-              {...(listaAtual.length === 0 &&
-                !pendenteAtual &&
-                !erroAtual && {
-                  action: {
-                    label: "Novo contrato",
-                    icon: Plus,
-                    onClick: () => {
-                      setContratoEditando(null);
-                      setNovoAberto(true);
+              {...(listaAtual.length > 0
+                ? {
+                    action: {
+                      label: "Limpar filtros",
+                      icon: RefreshCw,
+                      onClick: limparFiltrosContratos,
                     },
-                  },
-                })}
+                  }
+                : !pendenteAtual && !erroAtual
+                  ? {
+                      action: {
+                        label: "Novo contrato",
+                        icon: Plus,
+                        onClick: () => {
+                          setContratoEditando(null);
+                          setNovoAberto(true);
+                        },
+                      },
+                    }
+                  : {})}
             />
           ) : (
             <div className="grid gap-3">
@@ -1202,6 +1246,15 @@ function Contratos() {
                   ? "Registre prorrogações, reajustes ou apostilamentos vinculados aos contratos da Secretaria."
                   : "Nenhum aditivo corresponde aos filtros aplicados."
               }
+              {...(aditivosAtuais.length > 0 && temFiltroAtivoAditivos
+                ? {
+                    action: {
+                      label: "Limpar filtros",
+                      icon: RefreshCw,
+                      onClick: limparFiltrosAditivos,
+                    },
+                  }
+                : {})}
             />
           ) : (
             <div className="space-y-3">
