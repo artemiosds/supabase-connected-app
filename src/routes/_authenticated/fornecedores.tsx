@@ -56,6 +56,7 @@ import {
 } from "../../../supabase/functions/_shared/cnpj-mapping.ts";
 import type { Tables, TablesInsert } from "@/integrations/supabase/types";
 import { getSanctionDisplayStatus, isSanctionCurrentlyEffective } from "@/lib/supplier-sanctions";
+import { baixarCsvHistoricoSancoes } from "@/lib/supplier-sanctions-csv-export";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -222,6 +223,15 @@ function Fornecedores() {
   const [sancoes, setSancoes] = useState<SancaoFornecedor[]>([]);
   const [carregandoSancoes, setCarregandoSancoes] = useState(false);
   const [salvandoSancao, setSalvandoSancao] = useState(false);
+  const contextoSancoesRef = useRef({ tenantId: selecionado?.id, userId: session?.user.id });
+  contextoSancoesRef.current = { tenantId: selecionado?.id, userId: session?.user.id };
+  const requisicaoSancoesRef = useRef(0);
+  const [escopoSancoesCarregado, setEscopoSancoesCarregado] = useState<string | null>(null);
+  const escopoSancoes = JSON.stringify([
+    selecionado?.id,
+    session?.user.id,
+    fornecedorSancoes?.id,
+  ]);
   const [formSancao, setFormSancao] = useState({
     measure: "",
     reason: "",
@@ -850,7 +860,11 @@ function Fornecedores() {
   ];
 
   async function abrirHistoricoSancoes(fornecedor: Fornecedor) {
-    if (!selecionado || !capacidades.can_view) return;
+    if (!selecionado || !capacidades.can_view || fornecedor.tenant_id !== selecionado.id) return;
+    const requisicao = ++requisicaoSancoesRef.current;
+    const tenantId = selecionado.id;
+    const userId = session?.user.id;
+    setEscopoSancoesCarregado(null);
     setFornecedorSancoes(fornecedor);
     setSancoes([]);
     setFormSancao({
@@ -872,6 +886,13 @@ function Fornecedores() {
       .eq("supplier_id", fornecedor.id)
       .order("start_date", { ascending: false })
       .order("id");
+    if (
+      requisicao !== requisicaoSancoesRef.current ||
+      contextoSancoesRef.current.tenantId !== tenantId ||
+      contextoSancoesRef.current.userId !== userId
+    ) {
+      return;
+    }
     if (erroConsulta) {
       toast.error(
         "O histórico de sanções não está disponível. Verifique se a migration foi aplicada.",
@@ -879,8 +900,35 @@ function Fornecedores() {
       setSancoes([]);
     } else {
       setSancoes(data ?? []);
+      setEscopoSancoesCarregado(JSON.stringify([tenantId, userId, fornecedor.id]));
     }
     setCarregandoSancoes(false);
+  }
+
+  const podeExportarSancoes =
+    sancoesAberto &&
+    !carregandoSancoes &&
+    !salvandoSancao &&
+    !!session?.user.id &&
+    !!selecionado?.id &&
+    tenantCarregadoId === selecionado.id &&
+    capacidades.can_view &&
+    fornecedorSancoes?.tenant_id === selecionado.id &&
+    escopoSancoesCarregado === escopoSancoes &&
+    sancoes.length > 0 &&
+    sancoes.every(
+      (sancao) =>
+        sancao.tenant_id === selecionado.id && sancao.supplier_id === fornecedorSancoes.id,
+    );
+
+  function exportarHistoricoSancoes() {
+    if (!podeExportarSancoes || !fornecedorSancoes) return;
+    try {
+      baixarCsvHistoricoSancoes({ fornecedor: fornecedorSancoes, sancoes, hojeIso });
+      toast.success("Histórico de sanções exportado com sucesso!");
+    } catch {
+      toast.error("Não foi possível exportar o histórico de sanções. Tente novamente.");
+    }
   }
 
   async function registrarSancao(evento: FormEvent<HTMLFormElement>) {
@@ -1989,11 +2037,21 @@ function Fornecedores() {
       />
 
       <Dialog
-        open={sancoesAberto}
+        open={
+          sancoesAberto &&
+          !!selecionado?.id &&
+          fornecedorSancoes?.tenant_id === selecionado.id &&
+          capacidades.can_view
+        }
         onOpenChange={(valor) => {
           if (!salvandoSancao) {
             setSancoesAberto(valor);
-            if (!valor) setDosimetriaAberta(false);
+            if (!valor) {
+              requisicaoSancoesRef.current++;
+              setEscopoSancoesCarregado(null);
+              setCarregandoSancoes(false);
+              setDosimetriaAberta(false);
+            }
           }
         }}
       >
@@ -2124,9 +2182,21 @@ function Fornecedores() {
           )}
 
           <section aria-labelledby="historico-sancoes-titulo" className="space-y-3">
-            <h3 id="historico-sancoes-titulo" className="font-medium">
-              Histórico registrado
-            </h3>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 id="historico-sancoes-titulo" className="font-medium">
+                Histórico registrado
+              </h3>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={!podeExportarSancoes}
+                onClick={exportarHistoricoSancoes}
+              >
+                <Download className="h-4 w-4" aria-hidden />
+                Exportar histórico (CSV)
+              </Button>
+            </div>
             {carregandoSancoes ? (
               <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Carregando histórico...

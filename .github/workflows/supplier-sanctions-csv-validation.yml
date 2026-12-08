@@ -1,0 +1,33 @@
+name: Supplier sanctions CSV validation
+on:
+  push:
+    branches: [chore/supplier-sanctions-csv-validation]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - name: Format files
+        run: |
+          bunx prettier --write src/lib/supplier-sanctions-csv-export.ts src/test/supplier-sanctions-csv-export.test.ts src/routes/_authenticated/fornecedores.tsx
+          git diff -- src/lib/supplier-sanctions-csv-export.ts src/test/supplier-sanctions-csv-export.test.ts src/routes/_authenticated/fornecedores.tsx
+          git hash-object src/lib/supplier-sanctions-csv-export.ts src/test/supplier-sanctions-csv-export.test.ts src/routes/_authenticated/fornecedores.tsx
+      - name: ESLint
+        if: always()
+        run: bunx eslint --max-warnings 0 src/lib/supplier-sanctions-csv-export.ts src/test/supplier-sanctions-csv-export.test.ts src/routes/_authenticated/fornecedores.tsx
+      - name: Specific Vitest tests
+        if: always()
+        run: bunx vitest run src/test/supplier-sanctions-csv-export.test.ts
+      - name: TypeScript
+        if: always()
+        run: bunx tsc --noEmit
+      - name: Full Vitest suite
+        if: always()
+        run: bunx vitest run
