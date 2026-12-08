@@ -126,7 +126,8 @@ const DENSIDADE_KEY = "primus:contract-items-density";
 
 function lerDensidade(): Densidade {
   try {
-    return typeof window !== "undefined" && window.localStorage.getItem(DENSIDADE_KEY) === "compacto"
+    return typeof window !== "undefined" &&
+      window.localStorage.getItem(DENSIDADE_KEY) === "compacto"
       ? "compacto"
       : "confortavel";
   } catch {
@@ -989,11 +990,7 @@ export function ContractItemsBalance(props: {
           >
             <ShoppingCart className="h-4 w-4" /> Registrar consumo
           </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => setConsumptionItemId(null)}
-          >
+          <Button type="button" variant="outline" onClick={() => setConsumptionItemId(null)}>
             Cancelar
           </Button>
         </div>
@@ -1520,27 +1517,27 @@ export function ContractItemsBalance(props: {
                   Exportar itens críticos (CSV)
                 </Button>
                 <div className="ml-auto flex flex-wrap items-center gap-2">
-                <span className="text-xs text-muted-foreground">Visualização</span>
-                <div role="group" aria-label="Densidade de visualização" className="flex gap-1">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={densidade === "confortavel" ? "secondary" : "ghost"}
-                    aria-pressed={densidade === "confortavel"}
-                    onClick={() => alterarDensidade("confortavel")}
-                  >
-                    <LayoutList aria-hidden /> Confortável
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={densidade === "compacto" ? "secondary" : "ghost"}
-                    aria-pressed={densidade === "compacto"}
-                    onClick={() => alterarDensidade("compacto")}
-                  >
-                    <Table2 aria-hidden /> Compacto
-                  </Button>
-                </div>
+                  <span className="text-xs text-muted-foreground">Visualização</span>
+                  <div role="group" aria-label="Densidade de visualização" className="flex gap-1">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={densidade === "confortavel" ? "secondary" : "ghost"}
+                      aria-pressed={densidade === "confortavel"}
+                      onClick={() => alterarDensidade("confortavel")}
+                    >
+                      <LayoutList aria-hidden /> Confortável
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={densidade === "compacto" ? "secondary" : "ghost"}
+                      aria-pressed={densidade === "compacto"}
+                      onClick={() => alterarDensidade("compacto")}
+                    >
+                      <Table2 aria-hidden /> Compacto
+                    </Button>
+                  </div>
                 </div>
               </div>
               {!loading && !erro && alertasSaldo.temRiscoDesabastecimento && (

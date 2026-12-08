@@ -63,8 +63,8 @@ describe("CSV de itens críticos", () => {
     vi.stubGlobal(
       "URL",
       class extends OriginalURL {
-        static createObjectURL = createObjectURL;
-        static revokeObjectURL = revokeObjectURL;
+        static override createObjectURL = createObjectURL;
+        static override revokeObjectURL = revokeObjectURL;
       },
     );
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
