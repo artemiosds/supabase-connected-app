@@ -1,0 +1,231 @@
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Route } from "@/routes/_authenticated/contratos";
+
+vi.mock("@/hooks/use-tenant", () => ({
+  useTenant: () => ({ selecionado: { id: "tenant-1", nome: "Secretaria" } }),
+}));
+vi.mock("@/hooks/use-auth", () => ({
+  useAuth: () => ({ session: { user: { id: "user-1" } } }),
+}));
+vi.mock("@/hooks/use-form-draft", () => ({
+  useFormDraft: () => ({
+    isOnline: true,
+    draftAvailable: null,
+    lastSavedAt: null,
+    restoreDraft: () => {},
+    discardDraft: () => {},
+    clearDraft: () => {},
+  }),
+}));
+vi.mock("@/components/assignee-select", () => ({
+  AssigneeSelect: () => null,
+  useAssignees: () => [],
+}));
+vi.mock("@/components/supplier-select", () => ({ SupplierSelect: () => null }));
+vi.mock("@/components/reports/report-export-actions", () => ({ ReportExportActions: () => null }));
+vi.mock("@/components/contracts/contract-items-balance", () => ({
+  ContractItemsBalance: () => null,
+}));
+vi.mock("@/components/contracts/contract-inspections-panel", () => ({
+  ContractInspectionsPanel: () => null,
+}));
+vi.mock("@/components/contracts/contract-readjustment-calculator", () => ({
+  ContractReadjustmentCalculator: () => null,
+}));
+vi.mock("@/components/contracts/renewal-workspace", () => ({ RenewalWorkspace: () => null }));
+vi.mock("@/components/contracts/contract-extension-dialog", () => ({
+  ContractExtensionDialog: () => null,
+}));
+vi.mock("@/components/procurement/pncp-compliance-mirror-dialog", () => ({
+  PncpComplianceMirrorDialog: () => null,
+}));
+vi.mock("@/components/procurement/pncp-export-dialog", () => ({ PncpExportDialog: () => null }));
+vi.mock("@/components/procurement/pncp-portfolio-compliance-banner", () => ({
+  PncpPortfolioComplianceBanner: () => null,
+}));
+
+const contratoBase = {
+  supplier_id: null,
+  process_id: null,
+  modality: "pregao",
+  instrument_type: "contrato",
+  total_value: 1000,
+  start_date: "2000-01-01",
+  end_date: "2000-12-31",
+  manager_name: null,
+  manager_user_id: "user-1",
+  inspector_name: null,
+  inspector_user_id: null,
+  ordinance: null,
+  status: "vigente",
+  notes: null,
+};
+const contratos = [
+  { ...contratoBase, id: "c1", number: "CT-001", object: "Material hospitalar" },
+  {
+    ...contratoBase,
+    id: "c2",
+    number: "CT-002",
+    object: "Material hospitalar",
+    manager_user_id: "user-2",
+  },
+  {
+    ...contratoBase,
+    id: "c3",
+    number: "CT-003",
+    object: "Material escolar",
+    end_date: "2099-12-31",
+  },
+];
+const aditivos = [
+  {
+    id: "a1",
+    contract_id: "c1",
+    number: "AD-001",
+    kind: "prorrogacao",
+    new_end_date: "2001-12-31",
+    value_change: 0,
+    notes: "Prorrogação",
+    signed_at: "2000-12-01",
+    created_at: "2000-12-01",
+  },
+  {
+    id: "a2",
+    contract_id: "c2",
+    number: "AD-002",
+    kind: "reajuste",
+    new_end_date: null,
+    value_change: 100,
+    notes: "Reajuste",
+    signed_at: "2000-12-01",
+    created_at: "2000-12-01",
+  },
+];
+let semContratos = false;
+
+vi.mock("@/lib/db", () => ({
+  bancoNaoConfigurado: () => false,
+  db: {
+    from: (table: string) => {
+      const query = {
+        select: () => query,
+        eq: () => query,
+        neq: () => query,
+        order: () => query,
+        range: () =>
+          Promise.resolve({
+            data:
+              table === "contracts" && !semContratos
+                ? contratos
+                : table === "contract_amendments" && !semContratos
+                  ? aditivos
+                  : [],
+            error: null,
+          }),
+      };
+      return query;
+    },
+  },
+  carregarTodasAsPaginas: async (
+    consultar: (inicio: number, fim: number) => Promise<{ data: unknown[] }>,
+  ) => (await consultar(0, 499)).data,
+}));
+
+function montar() {
+  const Page = Route.options.component;
+  if (!Page) throw new Error("Rota de contratos sem componente.");
+  return render(<Page />);
+}
+
+beforeEach(() => {
+  semContratos = false;
+  vi.spyOn(Route, "useSearch").mockReturnValue({});
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+describe("Filtros de contratos e aditivos", () => {
+  it("limpa busca, alerta e filtro de gestão com o botão da barra", async () => {
+    montar();
+    await screen.findByText("Exibindo 3 de 3 contrato(s).");
+    const busca = screen.getByRole("textbox", { name: "Pesquisar contratos" });
+    const alerta = screen.getByRole("button", { name: "Somente com alerta" });
+    const meus = screen.getByRole("button", { name: "Sob minha gestão/fiscalização" });
+    expect(screen.queryByRole("button", { name: "Limpar filtros" })).not.toBeInTheDocument();
+
+    fireEvent.click(alerta);
+    fireEvent.click(meus);
+    fireEvent.change(busca, { target: { value: "CT-001" } });
+    expect(screen.getByText("Exibindo 1 de 3 contrato(s).")).toBeInTheDocument();
+    expect(alerta).toHaveAttribute("aria-pressed", "true");
+    expect(meus).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(screen.getByRole("button", { name: "Limpar filtros" }));
+    expect(busca).toHaveValue("");
+    expect(alerta).toHaveAttribute("aria-pressed", "false");
+    expect(meus).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "Todos" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("Exibindo 3 de 3 contrato(s).")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Limpar filtros" })).not.toBeInTheDocument();
+  });
+
+  it("oferece limpeza no EmptyState e recupera os contratos", async () => {
+    montar();
+    await screen.findByText("Exibindo 3 de 3 contrato(s).");
+    fireEvent.change(screen.getByRole("textbox", { name: "Pesquisar contratos" }), {
+      target: { value: "sem correspondência" },
+    });
+    expect(screen.getByText("Exibindo 0 de 3 contrato(s).")).toBeInTheDocument();
+    const estadoVazio = screen.getByRole("heading", {
+      name: "Nenhum contrato encontrado",
+    }).parentElement;
+    if (!estadoVazio) throw new Error("EmptyState não encontrado.");
+    fireEvent.click(within(estadoVazio).getByRole("button", { name: "Limpar filtros" }));
+    expect(screen.getByText("Exibindo 3 de 3 contrato(s).")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Nenhum contrato encontrado" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("atualiza o contador acessível a cada pesquisa", async () => {
+    montar();
+    const contador = await screen.findByText("Exibindo 3 de 3 contrato(s).");
+    expect(contador).toHaveAttribute("aria-live", "polite");
+    fireEvent.change(screen.getByRole("textbox", { name: "Pesquisar contratos" }), {
+      target: { value: "hospitalar" },
+    });
+    expect(contador).toHaveTextContent("Exibindo 2 de 3 contrato(s).");
+  });
+
+  it("preserva o cadastro de novo contrato no estado realmente vazio", async () => {
+    semContratos = true;
+    montar();
+    const titulo = await screen.findByRole("heading", { name: "Nenhum contrato cadastrado" });
+    if (!titulo.parentElement) throw new Error("EmptyState não encontrado.");
+    expect(
+      within(titulo.parentElement).getByRole("button", { name: "Novo contrato" }),
+    ).toBeEnabled();
+    expect(screen.getByText("Exibindo 0 de 0 contrato(s).")).toBeInTheDocument();
+  });
+
+  it("limpa a pesquisa de aditivos pelo EmptyState sem afetar o contador de contratos", async () => {
+    montar();
+    await screen.findByText("Exibindo 3 de 3 contrato(s).");
+    fireEvent.click(screen.getByRole("button", { name: /Central de aditivos/ }));
+    expect(screen.getByText("AD-001")).toBeInTheDocument();
+    const busca = screen.getByRole("textbox", { name: "Pesquisar aditivos" });
+    fireEvent.change(busca, { target: { value: "sem correspondência" } });
+    const titulo = screen.getByRole("heading", { name: "Nenhum aditivo encontrado" });
+    if (!titulo.parentElement) throw new Error("EmptyState não encontrado.");
+    expect(screen.getAllByRole("button", { name: "Limpar filtros" })).toHaveLength(2);
+    fireEvent.click(within(titulo.parentElement).getByRole("button", { name: "Limpar filtros" }));
+    expect(busca).toHaveValue("");
+    expect(screen.getByText("AD-001")).toBeInTheDocument();
+    expect(screen.getByText("AD-002")).toBeInTheDocument();
+    expect(screen.queryByText(/Exibindo .* contrato\(s\)/)).not.toBeInTheDocument();
+  });
+});
