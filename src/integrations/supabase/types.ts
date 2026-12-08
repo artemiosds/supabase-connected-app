@@ -5735,17 +5735,6 @@ export type Database = {
         }
         Returns: string
       }
-      save_workflow_template_atomic: {
-        Args: {
-          p_description: string | null
-          p_entity_type: string
-          p_name: string
-          p_steps: Json
-          p_tenant_id: string
-          p_template_id: string | null
-        }
-        Returns: string
-      }
       save_platform_plan: {
         Args: {
           p_default_ai_monthly_budget_usd: number
@@ -5796,6 +5785,17 @@ export type Database = {
           p_permission_ids: string[]
           p_role_id: string
           p_slug: string
+          p_tenant_id: string
+        }
+        Returns: string
+      }
+      save_workflow_template_atomic: {
+        Args: {
+          p_description: string
+          p_entity_type: string
+          p_name: string
+          p_steps: Json
+          p_template_id: string
           p_tenant_id: string
         }
         Returns: string
