@@ -62,7 +62,7 @@ export function baixarCsvHistoricoSancoes({
   sancoes,
   hojeIso = dataHojeLocalISO(),
 }: HistoricoSancoesCsvParams): void {
-  const cnpjNormalizado = fornecedor.cnpj.replace(/[.\/\s-]/gu, "");
+  const cnpjNormalizado = fornecedor.cnpj.replace(/[./\s-]/gu, "");
   // Para CNPJ alfanumérico ou ausente, usa o nome em vez de um identificador truncado.
   const identificador =
     (/^\d{14}$/u.test(cnpjNormalizado) ? cnpjNormalizado : "") ||
@@ -74,7 +74,9 @@ export function baixarCsvHistoricoSancoes({
       .slice(0, 80) ||
     "fornecedor";
 
-  if (!exportarCsv(`sancoes-${identificador}.csv`, colunasHistorico(fornecedor, hojeIso), sancoes)) {
+  if (
+    !exportarCsv(`sancoes-${identificador}.csv`, colunasHistorico(fornecedor, hojeIso), sancoes)
+  ) {
     throw new Error("Download indisponível neste ambiente.");
   }
 }

@@ -227,11 +227,7 @@ function Fornecedores() {
   contextoSancoesRef.current = { tenantId: selecionado?.id, userId: session?.user.id };
   const requisicaoSancoesRef = useRef(0);
   const [escopoSancoesCarregado, setEscopoSancoesCarregado] = useState<string | null>(null);
-  const escopoSancoes = JSON.stringify([
-    selecionado?.id,
-    session?.user.id,
-    fornecedorSancoes?.id,
-  ]);
+  const escopoSancoes = JSON.stringify([selecionado?.id, session?.user.id, fornecedorSancoes?.id]);
   const [formSancao, setFormSancao] = useState({
     measure: "",
     reason: "",

@@ -83,7 +83,12 @@ describe("CSV do histórico de sanções", () => {
       fornecedor,
       hojeIso,
       sancoes: [
-        { ...sancao, reason: 'Motivo "A"; revisão\nregistrada', legal_basis: null, reference_number: null },
+        {
+          ...sancao,
+          reason: 'Motivo "A"; revisão\nregistrada',
+          legal_basis: null,
+          reference_number: null,
+        },
       ],
     });
     expect(csv).toContain('"Advertência";"";"";');
