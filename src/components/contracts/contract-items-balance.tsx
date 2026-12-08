@@ -1000,9 +1000,7 @@ export function ContractItemsBalance(props: {
         {itemMovements.map((movement) => (
           <li key={movement.id} className="border-l-2 border-primary/30 pl-3">
             <div className="flex flex-wrap items-center gap-2">
-              <Badge
-                variant={movement.movement_type === "reversal" ? "outline" : "secondary"}
-              >
+              <Badge variant={movement.movement_type === "reversal" ? "outline" : "secondary"}>
                 {movement.movement_type === "reversal" ? "Estorno" : "Consumo"}
               </Badge>
               <span>
@@ -1038,9 +1036,7 @@ export function ContractItemsBalance(props: {
                     type="button"
                     size="sm"
                     variant="outline"
-                    disabled={
-                      salvando || (reversalReasons[movement.id]?.trim().length ?? 0) < 10
-                    }
+                    disabled={salvando || (reversalReasons[movement.id]?.trim().length ?? 0) < 10}
                     onClick={() => void estornar(movement)}
                   >
                     <RotateCcw className="h-4 w-4" /> Estornar
@@ -1078,9 +1074,7 @@ export function ContractItemsBalance(props: {
             </td>
             <td className="whitespace-nowrap p-2 text-right tabular-nums">
               {quantity.format(used)} {item.unit}
-              <p className="text-muted-foreground">
-                {currency.format(used * Number(item.unit_value))}
-              </p>
+              <p className="text-muted-foreground">{currency.format(used * Number(item.unit_value))}</p>
             </td>
             <td
               className={
