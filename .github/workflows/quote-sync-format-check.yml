@@ -1,0 +1,25 @@
+name: Quote sync format and validation
+on:
+  push:
+    branches: [chore/quote-sync-format-check]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - name: Format requested files
+        run: |
+          bunx prettier --write src/lib/contract-quote-sync.ts src/test/contract-quote-sync.test.ts
+          git diff -- src/lib/contract-quote-sync.ts src/test/contract-quote-sync.test.ts
+      - name: Verify zero lint warnings
+        run: bunx eslint --max-warnings 0 src/lib/contract-quote-sync.ts src/routes/_authenticated/contratos.tsx src/test/contract-quote-sync.test.ts
+      - name: Verify seven tests
+        if: always()
+        run: bunx vitest run src/test/contract-quote-sync.test.ts
