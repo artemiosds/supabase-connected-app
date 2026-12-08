@@ -47,7 +47,9 @@ export async function syncContractQuotes(
 
     if (contractError) return failure(contractError.message);
     if (!contract) {
-      return failure("Contrato ou vínculos não encontrados nesta Secretaria. Salve e reabra a edição.");
+      return failure(
+        "Contrato ou vínculos não encontrados nesta Secretaria. Salve e reabra a edição.",
+      );
     }
 
     // A paginação evita perder itens por causa do limite padrão da API.
@@ -69,7 +71,11 @@ export async function syncContractQuotes(
 
     // Lotes pequenos evitam URLs excessivas; somente cotações sem contrato são alteradas.
     for (let start = 0; start < itemIds.length; start += BATCH_SIZE) {
-      const { data: linked, error: linkError, count } = await supabase
+      const {
+        data: linked,
+        error: linkError,
+        count,
+      } = await supabase
         .from("procurement_price_quotes")
         .update({ contract_id: contractId, updated_by: userId }, { count: "exact" })
         .eq("tenant_id", tenantId)

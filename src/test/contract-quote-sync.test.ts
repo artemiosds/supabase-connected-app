@@ -18,14 +18,16 @@ function json(data: unknown, status = 200, headers: Record<string, string> = {})
   });
 }
 
-function setup(options: {
-  items?: { id: string }[];
-  itemError?: string;
-  linkError?: string;
-  contractExists?: boolean;
-  linked?: { id: string }[];
-  failBatch?: number;
-} = {}) {
+function setup(
+  options: {
+    items?: { id: string }[];
+    itemError?: string;
+    linkError?: string;
+    contractExists?: boolean;
+    linked?: { id: string }[];
+    failBatch?: number;
+  } = {},
+) {
   let batches = 0;
   const requests: { url: URL; method: string; body: unknown }[] = [];
   const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
