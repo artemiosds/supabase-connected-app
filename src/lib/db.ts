@@ -1,7 +1,24 @@
 import { supabase } from "@/integrations/supabase/client";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/integrations/supabase/types";
 
-// O cliente usa os tipos gerados diretamente do schema atual do Supabase SMS2.
-export const db = supabase;
+// The generator cannot infer nullable PostgreSQL function arguments. Keep the
+// generated schema intact and refine only the two SQL-supported null values.
+type WorkflowTemplateRpc = Database["public"]["Functions"]["save_workflow_template_atomic"];
+type AppDatabase = Omit<Database, "public"> & {
+  public: Omit<Database["public"], "Functions"> & {
+    Functions: Omit<Database["public"]["Functions"], "save_workflow_template_atomic"> & {
+      save_workflow_template_atomic: Omit<WorkflowTemplateRpc, "Args"> & {
+        Args: Omit<WorkflowTemplateRpc["Args"], "p_template_id" | "p_description"> & {
+          p_template_id: string | null;
+          p_description: string | null;
+        };
+      };
+    };
+  };
+};
+
+export const db = supabase as SupabaseClient<AppDatabase>;
 
 /**
  * Fetches every row in deterministic pages instead of silently truncating at

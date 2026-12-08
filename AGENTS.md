@@ -21,6 +21,7 @@
 - `platform_admins`, `platform_staff`, `platform_support_agents` and municipal `tenant_memberships` are distinct identity classes. Never merge these roles or automatically grant Master access to internal staff.
 - Audit events are written by database triggers or protected RPCs. Do not add direct client insert/update/delete permissions for `audit_events`. Record changed-field names, not document contents, secrets or signed URLs.
 - Use generated database types from `src/integrations/supabase/types.ts`; `src/lib/db.ts` exports the typed Supabase client and deterministic pagination helper. Do not reintroduce the legacy untyped `dbFase3` alias or `any` query clients.
+- Refine SQL-supported nullable workflow RPC arguments in the typed client in `src/lib/db.ts`, not generated files; PostgreSQL function argument nullability is not inferred by the generator.
 - Prefer archive/status semantics over physical deletion. Preserve audit history and signed-document immutability.
 - Tests against SMS2 that create fixtures must use transactions and end with ROLLBACK. Never leave fictitious users, tenants, suppliers, processes, contracts, documents or invitations in the shared project.
 - During code-only preparation, do not send actual invitation e-mails, create employee accounts, populate operational records or apply pending migrations to SMS2. Use local/disposable CI for database regression tests. Production migrations, secrets, SMTP, DNS and external accounts are separate rollout gates.
