@@ -1074,7 +1074,9 @@ export function ContractItemsBalance(props: {
             </td>
             <td className="whitespace-nowrap p-2 text-right tabular-nums">
               {quantity.format(used)} {item.unit}
-              <p className="text-muted-foreground">{currency.format(used * Number(item.unit_value))}</p>
+              <p className="text-muted-foreground">
+                {currency.format(used * Number(item.unit_value))}
+              </p>
             </td>
             <td
               className={
