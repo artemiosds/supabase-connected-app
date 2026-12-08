@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import {
   BarChart3,
@@ -6,6 +7,7 @@ import {
   FileText,
   LayoutDashboard,
   ListTree,
+  Loader2,
   Plus,
   ScrollText,
   Settings,
@@ -23,6 +25,10 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Badge } from "@/components/ui/badge";
+import { useTenant } from "@/hooks/use-tenant";
+import { useCommandRecords } from "@/hooks/use-command-records";
+import { formatarCnpj } from "@/lib/cnpj";
 
 type RotaComando =
   | "/painel"
@@ -129,6 +135,18 @@ const acoes: Comando[] = [
   },
 ];
 
+const statusLabels: Record<string, string> = {
+  em_andamento: "Em andamento",
+  concluido: "Concluído",
+  arquivado: "Arquivado",
+  vigente: "Vigente",
+  encerrado: "Encerrado",
+  rescindido: "Rescindido",
+  suspenso: "Suspenso",
+  active: "Ativo",
+  inactive: "Inativo",
+};
+
 interface GlobalCommandPaletteProps {
   aberto: boolean;
   onOpenChange: (aberto: boolean) => void;
@@ -143,8 +161,35 @@ export function GlobalCommandPalette({
   acoesPermitidas = true,
 }: GlobalCommandPaletteProps) {
   const navigate = useNavigate();
-  const permitido = (comando: Comando) =>
-    rotasPermitidas === undefined || rotasPermitidas.includes(comando.rota);
+  const { selecionado, loading } = useTenant();
+  const [busca, setBusca] = useState("");
+  const rotaPermitida = (rota: RotaComando) =>
+    rotasPermitidas === undefined || rotasPermitidas.includes(rota);
+  const permitido = (comando: Comando) => rotaPermitida(comando.rota);
+
+  useEffect(() => {
+    if (!aberto) setBusca("");
+  }, [aberto]);
+
+  const { registros, carregando, erro } = useCommandRecords({
+    aberto,
+    tenantId: loading ? undefined : selecionado?.id,
+    busca,
+    processos: rotaPermitida("/processos"),
+    contratos: rotaPermitida("/contratos"),
+    fornecedores: rotaPermitida("/fornecedores"),
+  });
+
+  function selecionarRegistro(tipo: "processo" | "contrato" | "fornecedor", id: string) {
+    onOpenChange(false);
+    if (tipo === "processo") {
+      void navigate({ to: "/processos", search: { processo: id } });
+    } else if (tipo === "contrato") {
+      void navigate({ to: "/contratos", search: { contrato: id } });
+    } else {
+      void navigate({ to: "/fornecedores", search: { fornecedor: id } });
+    }
+  }
 
   function selecionar(rota: RotaComando) {
     onOpenChange(false);
@@ -183,9 +228,11 @@ export function GlobalCommandPalette({
         aria-label="Buscar telas ou ações"
         placeholder="Digite um comando ou busque uma tela... (ex: Contratos, Processos, PCA)"
         className="pr-8"
+        value={busca}
+        onValueChange={setBusca}
       />
       <CommandList className="max-h-[min(50vh,360px)]">
-        <CommandEmpty>Nenhum resultado encontrado.</CommandEmpty>
+        {!carregando && <CommandEmpty>Nenhum resultado encontrado.</CommandEmpty>}
         {telasVisiveis.length > 0 && (
           <CommandGroup heading="Navegação rápida">
             {telasVisiveis.map((comando) => renderizarComando(comando))}
@@ -196,7 +243,94 @@ export function GlobalCommandPalette({
             {acoesVisiveis.map((comando) => renderizarComando(comando, true))}
           </CommandGroup>
         )}
+        {registros.processos.length > 0 && (
+          <CommandGroup heading="Processos">
+            {registros.processos.map((processo) => (
+              <CommandItem
+                key={processo.id}
+                value={"processo-" + processo.id}
+                keywords={[processo.number, processo.title, busca.trim()]}
+                onSelect={() => selecionarRegistro("processo", processo.id)}
+              >
+                <Workflow aria-hidden />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium">{processo.number}</span>
+                    <Badge variant="secondary">
+                      {statusLabels[processo.status] ?? processo.status}
+                    </Badge>
+                  </div>
+                  <p className="truncate text-xs text-muted-foreground">{processo.title}</p>
+                </div>
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        )}
+        {registros.contratos.length > 0 && (
+          <CommandGroup heading="Contratos e Atas">
+            {registros.contratos.map((contrato) => (
+              <CommandItem
+                key={contrato.id}
+                value={"contrato-" + contrato.id}
+                keywords={[contrato.number, contrato.object, busca.trim()]}
+                onSelect={() => selecionarRegistro("contrato", contrato.id)}
+              >
+                <ScrollText aria-hidden />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium">{contrato.number}</span>
+                    <Badge variant="secondary">
+                      {statusLabels[contrato.status] ?? contrato.status}
+                    </Badge>
+                  </div>
+                  <p className="truncate text-xs text-muted-foreground">{contrato.object}</p>
+                </div>
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        )}
+        {registros.fornecedores.length > 0 && (
+          <CommandGroup heading="Fornecedores">
+            {registros.fornecedores.map((fornecedor) => (
+              <CommandItem
+                key={fornecedor.id}
+                value={"fornecedor-" + fornecedor.id}
+                keywords={[
+                  fornecedor.legal_name,
+                  fornecedor.trade_name ?? "",
+                  fornecedor.cnpj,
+                  formatarCnpj(fornecedor.cnpj),
+                  busca.trim(),
+                ]}
+                onSelect={() => selecionarRegistro("fornecedor", fornecedor.id)}
+              >
+                <Truck aria-hidden />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-medium">{fornecedor.legal_name}</p>
+                  <p className="truncate text-xs text-muted-foreground">
+                    {formatarCnpj(fornecedor.cnpj)}
+                    {fornecedor.trade_name ? " · " + fornecedor.trade_name : ""}
+                  </p>
+                </div>
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        )}
       </CommandList>
+      {carregando && (
+        <div
+          role="status"
+          className="flex items-center gap-2 px-3 py-2 text-xs text-muted-foreground"
+        >
+          <Loader2 className="size-4 animate-spin" aria-hidden />
+          Buscando registros da Secretaria...
+        </div>
+      )}
+      {erro && (
+        <p role="status" className="px-3 py-2 text-xs text-muted-foreground">
+          Não foi possível consultar todos os registros. A navegação continua disponível.
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-2 border-t px-3 py-2 text-xs text-muted-foreground">
         {["↑↓ para navegar", "Enter para selecionar", "Esc para fechar"].map((atalho) => (
           <kbd key={atalho} className="rounded border bg-muted/40 px-1.5 py-1 font-sans">

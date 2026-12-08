@@ -196,6 +196,7 @@ const corAlerta: Record<NivelAlerta, string> = {
 };
 
 function Contratos() {
+  const { contrato: contratoParam } = Route.useSearch();
   const { selecionado } = useTenant();
   const { session } = useAuth();
   const [lista, setLista] = useState<Contrato[]>([]);
@@ -366,6 +367,10 @@ function Contratos() {
       } else if (novoAditivo) {
         setAditivoDe(contrato);
       } else {
+        setAba("contratos");
+        setFiltro("todos");
+        setSomenteMeus(false);
+        setBusca(contrato.number);
         if (url.searchParams.get("saldo") === "1") setSaldoContratoId(contrato.id);
         document.getElementById(`contrato-${contractId}`)?.scrollIntoView({
           behavior: "smooth",
@@ -379,7 +384,7 @@ function Contratos() {
     url.searchParams.delete("renovacao");
     url.searchParams.delete("saldo");
     window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
-  }, [loading, selecionado?.id, tenantCarregadoId, lista]);
+  }, [loading, selecionado?.id, tenantCarregadoId, lista, contratoParam]);
 
   const dadosTenantAtual = !!selecionado?.id && tenantCarregadoId === selecionado.id;
   const listaAtual = useMemo(() => (dadosTenantAtual ? lista : []), [dadosTenantAtual, lista]);

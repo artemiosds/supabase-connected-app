@@ -1,10 +1,96 @@
 import { useState } from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { GlobalCommandPalette } from "@/components/global-command-palette";
 import { useGlobalCommandShortcut } from "@/hooks/use-global-command-shortcut";
 
-const { navigate } = vi.hoisted(() => ({ navigate: vi.fn() }));
+const navigate = vi.fn();
+const from = vi.fn();
+let tenantId: string | undefined;
+
+vi.mock("@/hooks/use-tenant", () => ({
+  useTenant: () => ({ selecionado: tenantId ? { id: tenantId } : null, loading: false }),
+}));
+
+vi.mock("@/lib/db", () => ({
+  db: { from: (table: string) => from(table) },
+}));
+
+type Tabela = "procurement_processes" | "contracts" | "suppliers";
+const atualizado = "2026-12-01T12:00:00Z";
+const fixtures = {
+  procurement_processes: [
+    {
+      id: "p1",
+      number: "PROC-001",
+      title: "Aquisição de insumos",
+      status: "em_andamento",
+      updated_at: atualizado,
+    },
+  ],
+  contracts: [
+    {
+      id: "c1",
+      number: "CT-002",
+      object: "Material hospitalar",
+      status: "vigente",
+      updated_at: atualizado,
+    },
+  ],
+  suppliers: [
+    {
+      id: "f1",
+      legal_name: "Empresa Exemplo",
+      trade_name: "Exemplo",
+      cnpj: "12345678000190",
+      status: "active",
+      updated_at: atualizado,
+    },
+  ],
+};
+
+function mockBanco() {
+  const eq = vi.fn();
+  const order = vi.fn();
+  const limit = vi.fn();
+  const or = vi.fn();
+  from.mockImplementation((table: Tabela) => {
+    const query: {
+      select: () => typeof query;
+      eq: (field: string, value: string) => typeof query;
+      order: (field: string, options?: { ascending: boolean }) => typeof query;
+      limit: (value: number) => typeof query;
+      or: (value: string) => typeof query;
+      abortSignal: () => Promise<{ data: (typeof fixtures)[Tabela]; error: null }>;
+    } = {
+      select: vi.fn(() => query),
+      eq: (field: string, value: string) => {
+        eq(table, field, value);
+        return query;
+      },
+      order: (field: string, options?: { ascending: boolean }) => {
+        order(table, field, options);
+        return query;
+      },
+      limit: (value: number) => {
+        limit(table, value);
+        return query;
+      },
+      or: (value: string) => {
+        or(table, value);
+        return query;
+      },
+      abortSignal: () => Promise.resolve({ data: fixtures[table], error: null }),
+    };
+    return query;
+  });
+  return { eq, order, limit, or };
+}
+
+beforeEach(() => {
+  tenantId = undefined;
+  from.mockReset();
+});
 
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => navigate,
@@ -33,6 +119,7 @@ beforeAll(() => {
 afterEach(() => {
   cleanup();
   navigate.mockReset();
+  from.mockReset();
 });
 
 afterAll(() => {
@@ -140,6 +227,71 @@ describe("GlobalCommandPalette", () => {
     expect(screen.getByRole("option", { name: "Fornecedores" })).toBeInTheDocument();
     expect(screen.queryByText("Contratos e Atas")).not.toBeInTheDocument();
     expect(screen.queryByText("Ações Rápidas")).not.toBeInTheDocument();
+  });
+
+  it("renderiza as três categorias de registros recentes", async () => {
+    tenantId = "tenant-a";
+    mockBanco();
+    render(<GlobalCommandPalette aberto onOpenChange={vi.fn()} />);
+
+    expect(await screen.findByText("PROC-001")).toBeInTheDocument();
+    expect(screen.getByText("CT-002")).toBeInTheDocument();
+    expect(screen.getByText("Empresa Exemplo")).toBeInTheDocument();
+    expect(screen.getByText(/12\.345\.678\/0001-90/)).toBeInTheDocument();
+    expect(screen.getByText("Em andamento")).toBeInTheDocument();
+    expect(screen.getByText("Vigente")).toBeInTheDocument();
+  });
+
+  it("filtra cada consulta pela Secretaria ativa e limita os resultados", async () => {
+    tenantId = "tenant-a";
+    const { eq, order, limit, or } = mockBanco();
+    const { rerender } = render(<GlobalCommandPalette aberto onOpenChange={vi.fn()} />);
+
+    await screen.findByText("PROC-001");
+    for (const table of ["procurement_processes", "contracts", "suppliers"]) {
+      expect(eq).toHaveBeenCalledWith(table, "tenant_id", "tenant-a");
+      expect(order).toHaveBeenCalledWith(table, "updated_at", { ascending: false });
+      expect(limit).toHaveBeenCalledWith(table, 5);
+    }
+
+    tenantId = "tenant-b";
+    rerender(<GlobalCommandPalette aberto onOpenChange={vi.fn()} />);
+    expect(screen.queryByText("PROC-001")).not.toBeInTheDocument();
+    await waitFor(() => expect(eq).toHaveBeenCalledWith("suppliers", "tenant_id", "tenant-b"));
+
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "12345678" } });
+    await waitFor(() =>
+      expect(or).toHaveBeenCalledWith("suppliers", expect.stringContaining("cnpj.ilike.")),
+    );
+    expect(eq).toHaveBeenCalledWith("procurement_processes", "tenant_id", "tenant-b");
+    expect(eq).toHaveBeenCalledWith("contracts", "tenant_id", "tenant-b");
+  });
+
+  it("navega diretamente para o processo, contrato e fornecedor selecionados", async () => {
+    tenantId = "tenant-a";
+    mockBanco();
+    const fechar = vi.fn();
+    render(<GlobalCommandPalette aberto onOpenChange={fechar} />);
+
+    fireEvent.click(await screen.findByText("PROC-001"));
+    expect(navigate).toHaveBeenCalledWith({ to: "/processos", search: { processo: "p1" } });
+    fireEvent.click(screen.getByText("CT-002"));
+    expect(navigate).toHaveBeenCalledWith({ to: "/contratos", search: { contrato: "c1" } });
+    fireEvent.click(screen.getByText("Empresa Exemplo"));
+    expect(navigate).toHaveBeenCalledWith({ to: "/fornecedores", search: { fornecedor: "f1" } });
+    expect(fechar).toHaveBeenCalledWith(false);
+  });
+
+  it("não consulta categorias bloqueadas e não consulta sem Secretaria", async () => {
+    mockBanco();
+    const props = { aberto: true, onOpenChange: vi.fn(), rotasPermitidas: ["/fornecedores"] };
+    const { rerender } = render(<GlobalCommandPalette {...props} />);
+    expect(from).not.toHaveBeenCalled();
+    tenantId = "tenant-a";
+    rerender(<GlobalCommandPalette {...props} />);
+    await screen.findByText("Empresa Exemplo");
+    expect(from).toHaveBeenCalledTimes(1);
+    expect(from).toHaveBeenCalledWith("suppliers");
   });
 
   it("informa quando a pesquisa não possui resultados", async () => {
