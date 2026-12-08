@@ -1,0 +1,33 @@
+name: Critical items CSV validation
+on:
+  push:
+    branches: [chore/critical-items-csv-validation]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - name: Format files
+        run: |
+          bunx prettier --write src/lib/critical-items-csv-export.ts src/test/critical-items-csv-export.test.ts src/components/contracts/contract-items-balance.tsx
+          git diff -- src/lib/critical-items-csv-export.ts src/test/critical-items-csv-export.test.ts src/components/contracts/contract-items-balance.tsx
+          git hash-object src/lib/critical-items-csv-export.ts src/test/critical-items-csv-export.test.ts src/components/contracts/contract-items-balance.tsx
+      - name: ESLint
+        if: always()
+        run: bunx eslint --max-warnings 0 src/lib/critical-items-csv-export.ts src/test/critical-items-csv-export.test.ts src/components/contracts/contract-items-balance.tsx
+      - name: Specific Vitest tests
+        if: always()
+        run: bunx vitest run src/test/critical-items-csv-export.test.ts
+      - name: TypeScript
+        if: always()
+        run: bunx tsc --noEmit
+      - name: Full Vitest suite
+        if: always()
+        run: bunx vitest run
