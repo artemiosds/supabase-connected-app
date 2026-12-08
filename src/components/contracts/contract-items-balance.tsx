@@ -3,7 +3,7 @@ import { NfeConferenceDialog } from "@/components/contracts/nfe-conference-dialo
 import { StockReplenishmentDialog } from "@/components/contracts/stock-replenishment-dialog";
 import { HealthReceiptDialog } from "@/components/contracts/health-receipt-dialog";
 import { ContractItemsImport } from "@/components/contracts/contract-items-import";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronDown,
   ChevronUp,
@@ -11,11 +11,13 @@ import {
   ClipboardCheck,
   Eye,
   FileText,
+  LayoutList,
   Loader2,
   Plus,
   Printer,
   RotateCcw,
   ShoppingCart,
+  Table2,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -117,6 +119,19 @@ const currency = new Intl.NumberFormat("pt-BR", {
 });
 const quantity = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 4 });
 
+type Densidade = "confortavel" | "compacto";
+const DENSIDADE_KEY = "primus:contract-items-density";
+
+function lerDensidade(): Densidade {
+  try {
+    return typeof window !== "undefined" && window.localStorage.getItem(DENSIDADE_KEY) === "compacto"
+      ? "compacto"
+      : "confortavel";
+  } catch {
+    return "confortavel";
+  }
+}
+
 function numero(input: string): number {
   return numeroDecimal(input);
 }
@@ -137,6 +152,21 @@ export function ContractItemsBalance(props: {
     scope.current.user === props.userId;
   const actionLockRef = useRef(false);
   const [aberto, setAberto] = useState(false);
+  const [densidade, setDensidade] = useState<Densidade>("confortavel");
+  const [historicoCompactoId, setHistoricoCompactoId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (aberto) setDensidade(lerDensidade());
+  }, [aberto]);
+
+  function alterarDensidade(valor: Densidade) {
+    setDensidade(valor);
+    try {
+      window.localStorage.setItem(DENSIDADE_KEY, valor);
+    } catch {
+      // A escolha continua disponível enquanto o painel estiver aberto.
+    }
+  }
   const [dialogReposicaoAberto, setDialogReposicaoAberto] = useState(false);
   const [loading, setLoading] = useState(false);
   const [salvando, setSalvando] = useState(false);
@@ -832,8 +862,368 @@ export function ContractItemsBalance(props: {
     }
   }
 
+  function renderizarItem(item: Item) {
+    const itemMovements = movementsByItem[item.id] ?? [];
+    const used = calcularQuantidadeConsumida(itemMovements);
+    const available = calcularSaldoDisponivel(Number(item.quantity_total), itemMovements);
+    const percentualDisp = calcularPercentualDisponivel(Number(item.quantity_total), itemMovements);
+    const percentualConsumido = 100 - percentualDisp;
+    const nivelSaldo = classificarNivelSaldo(percentualDisp);
+    const reversedIds = new Set(
+      itemMovements
+        .filter((movement) => movement.movement_type === "reversal")
+        .map((movement) => movement.reverses_movement_id),
+    );
+    const editar = (
+      <Button
+        type="button"
+        size="sm"
+        variant="ghost"
+        disabled={!canUpdate || props.contract.status !== "vigente" || salvando}
+        onClick={() => {
+          setItemEditandoId(item.id);
+          setItemForm({
+            description: item.description,
+            specification: item.specification ?? "",
+            unit: item.unit,
+            quantity_total: String(Number(item.quantity_total)),
+            unit_value: String(Number(item.unit_value)),
+          });
+          setFormAberto(true);
+        }}
+      >
+        Editar item
+      </Button>
+    );
+    const formularioConsumo = (
+      <form
+        onSubmit={(event) => void registrarConsumo(event, item)}
+        className="grid gap-2 sm:grid-cols-2"
+      >
+        <div>
+          <Label htmlFor={`consume-qty-${item.id}`}>Quantidade a consumir *</Label>
+          <Input
+            id={`consume-qty-${item.id}`}
+            type="number"
+            min="0.0001"
+            max={available}
+            step="0.0001"
+            required
+            value={consumptionForm.quantity}
+            onChange={(event) =>
+              setConsumptionForm((current) => ({
+                ...current,
+                quantity: event.target.value,
+              }))
+            }
+          />
+        </div>
+        <div>
+          <Label htmlFor={`consume-ref-${item.id}`}>Referência (opcional)</Label>
+          <Input
+            id={`consume-ref-${item.id}`}
+            maxLength={120}
+            value={consumptionForm.reference_number}
+            onChange={(event) =>
+              setConsumptionForm((current) => ({
+                ...current,
+                reference_number: event.target.value,
+              }))
+            }
+          />
+        </div>
+        <div className="sm:col-span-2">
+          <Label htmlFor={`consume-reason-${item.id}`}>Motivo do consumo *</Label>
+          <Input
+            id={`consume-reason-${item.id}`}
+            required
+            minLength={10}
+            maxLength={1000}
+            value={consumptionForm.reason}
+            onChange={(event) =>
+              setConsumptionForm((current) => ({
+                ...current,
+                reason: event.target.value,
+              }))
+            }
+          />
+        </div>
+        <div className="flex gap-2 sm:col-span-2">
+          <Button
+            type="submit"
+            disabled={
+              !canUpdate ||
+              salvando ||
+              props.contract.status !== "vigente" ||
+              props.contract.end_date < dataHojeLocalISO()
+            }
+          >
+            <ShoppingCart className="h-4 w-4" /> Registrar consumo
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setConsumptionItemId(null)}
+          >
+            Cancelar
+          </Button>
+        </div>
+      </form>
+    );
+    const lancar = (
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        disabled={
+          !canUpdate ||
+          salvando ||
+          available <= 0 ||
+          props.contract.status !== "vigente" ||
+          props.contract.end_date < dataHojeLocalISO()
+        }
+        onClick={() => setConsumptionItemId(item.id)}
+      >
+        {densidade === "compacto" ? (
+          <>
+            <Plus className="h-4 w-4" aria-hidden /> Lançar
+          </>
+        ) : (
+          <>
+            <ShoppingCart className="h-4 w-4" /> Registrar consumo
+          </>
+        )}
+      </Button>
+    );
+    const historico = (
+      <ol className="mt-2 space-y-3">
+        {itemMovements.map((movement) => (
+          <li key={movement.id} className="border-l-2 border-primary/30 pl-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge
+                variant={movement.movement_type === "reversal" ? "outline" : "secondary"}
+              >
+                {movement.movement_type === "reversal" ? "Estorno" : "Consumo"}
+              </Badge>
+              <span>
+                {quantity.format(Number(movement.quantity))} {item.unit}
+              </span>
+              <span className="text-muted-foreground">
+                {new Date(movement.created_at).toLocaleString("pt-BR")}
+              </span>
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {movement.reason}
+              {movement.reference_number ? ` · Referência: ${movement.reference_number}` : ""}
+            </p>
+            {canUpdate &&
+              props.contract.status !== "arquivado" &&
+              movement.movement_type === "consumption" &&
+              !reversedIds.has(movement.id) && (
+                <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+                  <Input
+                    aria-label={`Justificativa para estornar consumo de ${quantity.format(Number(movement.quantity))} ${item.unit}`}
+                    minLength={10}
+                    maxLength={1000}
+                    placeholder="Justificativa do estorno (mínimo 10 caracteres)"
+                    value={reversalReasons[movement.id] ?? ""}
+                    onChange={(event) =>
+                      setReversalReasons((current) => ({
+                        ...current,
+                        [movement.id]: event.target.value,
+                      }))
+                    }
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={
+                      salvando || (reversalReasons[movement.id]?.trim().length ?? 0) < 10
+                    }
+                    onClick={() => void estornar(movement)}
+                  >
+                    <RotateCcw className="h-4 w-4" /> Estornar
+                  </Button>
+                </div>
+              )}
+          </li>
+        ))}
+      </ol>
+    );
+
+    if (densidade === "compacto") {
+      const consumoAberto = consumptionItemId === item.id;
+      const historicoAberto = historicoCompactoId === item.id;
+      const saldoCritico = nivelSaldo === "critico" || nivelSaldo === "esgotado";
+
+      return (
+        <Fragment key={item.id}>
+          <tr className="border-t align-top hover:bg-muted/20">
+            <td className="p-2 tabular-nums">{item.line_number}</td>
+            <td className="min-w-44 p-2">
+              <p className="break-words font-medium">{item.description}</p>
+              {item.specification && (
+                <p className="break-words text-muted-foreground">{item.specification}</p>
+              )}
+            </td>
+            <td className="whitespace-nowrap p-2 text-right tabular-nums">
+              {quantity.format(Number(item.quantity_total))} {item.unit}
+            </td>
+            <td className="whitespace-nowrap p-2 text-right tabular-nums">
+              {currency.format(Number(item.unit_value))}
+            </td>
+            <td className="whitespace-nowrap p-2 text-right tabular-nums">
+              {currency.format(Number(item.total_value))}
+            </td>
+            <td className="whitespace-nowrap p-2 text-right tabular-nums">
+              {quantity.format(used)} {item.unit}
+              <p className="text-muted-foreground">
+                {currency.format(used * Number(item.unit_value))}
+              </p>
+            </td>
+            <td
+              className={
+                "whitespace-nowrap p-2 text-right font-semibold tabular-nums " +
+                (saldoCritico ? "text-red-700 dark:text-red-400" : "")
+              }
+            >
+              {quantity.format(available)} {item.unit}
+              <p>{percentualDisp}%</p>
+            </td>
+            <td className="p-2">
+              <Badge
+                variant={nivelSaldo === "esgotado" ? "destructive" : "secondary"}
+                className={
+                  nivelSaldo === "critico"
+                    ? "bg-red-600 text-white"
+                    : nivelSaldo === "atencao"
+                      ? "bg-amber-600 text-white"
+                      : undefined
+                }
+              >
+                {nivelSaldo === "esgotado"
+                  ? "Esgotado"
+                  : nivelSaldo === "critico"
+                    ? "Crítico"
+                    : nivelSaldo === "atencao"
+                      ? "Atenção"
+                      : "Disponível"}
+              </Badge>
+            </td>
+            <td className="p-2">
+              <div className="flex flex-wrap items-center gap-1">
+                {consumoAberto ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setConsumptionItemId(null)}
+                  >
+                    Fechar lançamento
+                  </Button>
+                ) : (
+                  lancar
+                )}
+                {editar}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  aria-expanded={historicoAberto}
+                  onClick={() => setHistoricoCompactoId(historicoAberto ? null : item.id)}
+                >
+                  Histórico ({itemMovements.length})
+                </Button>
+              </div>
+            </td>
+          </tr>
+          {(consumoAberto || historicoAberto) && (
+            <tr className="border-t bg-muted/20">
+              <td colSpan={9} className="space-y-3 p-3 text-sm">
+                {consumoAberto && formularioConsumo}
+                {historicoAberto &&
+                  (itemMovements.length ? (
+                    historico
+                  ) : (
+                    <p className="text-muted-foreground">Nenhuma movimentação registrada.</p>
+                  ))}
+              </td>
+            </tr>
+          )}
+        </Fragment>
+      );
+    }
+
+    return (
+      <article key={item.id} className="space-y-3 rounded-md border p-3">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="font-medium">
+              {item.line_number}. <span>{item.description}</span>
+            </p>
+            {item.specification && (
+              <p className="text-xs text-muted-foreground">{item.specification}</p>
+            )}
+            <p className="text-xs text-muted-foreground">
+              {quantity.format(Number(item.quantity_total))} {item.unit} ×{" "}
+              {currency.format(Number(item.unit_value))} · Total{" "}
+              {currency.format(Number(item.total_value))}
+            </p>
+          </div>
+          <div className="flex flex-col items-end gap-1">
+            <Badge
+              variant={nivelSaldo === "esgotado" ? "destructive" : "secondary"}
+              className={
+                nivelSaldo === "critico"
+                  ? "bg-red-600 text-white hover:bg-red-700"
+                  : nivelSaldo === "atencao"
+                    ? "bg-amber-600 text-white hover:bg-amber-700"
+                    : undefined
+              }
+            >
+              {nivelSaldo === "esgotado"
+                ? "Esgotado (0%)"
+                : nivelSaldo === "critico"
+                  ? `Crítico: ${percentualDisp}% restante`
+                  : nivelSaldo === "atencao"
+                    ? `Atenção: ${percentualDisp}% restante`
+                    : `Disponível: ${percentualDisp}%`}
+            </Badge>
+            <span className="text-xs text-muted-foreground">
+              Saldo: {quantity.format(available)} {item.unit}
+            </span>
+          </div>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Consumido: {quantity.format(used)} {item.unit} · Valor consumido:{" "}
+          {currency.format(used * Number(item.unit_value))}
+        </p>
+        <div className="space-y-1 pt-1">
+          <div className="flex justify-between gap-3 text-[11px] text-muted-foreground">
+            <span>Consumo acumulado: {percentualConsumido.toFixed(1)}%</span>
+            <span>
+              Saldo restante: {quantity.format(available)} {item.unit}
+            </span>
+          </div>
+          <Progress value={percentualConsumido} className="h-1.5" />
+        </div>
+        {editar}
+        {consumptionItemId === item.id ? formularioConsumo : lancar}
+        {itemMovements.length > 0 && (
+          <details className="text-sm">
+            <summary className="cursor-pointer font-medium">
+              Histórico de movimentações ({itemMovements.length})
+            </summary>
+            {historico}
+          </details>
+        )}
+      </article>
+    );
+  }
+
   return (
-    <section className="rounded-lg border p-3">
+    <section className="min-w-0 rounded-lg border p-3">
       <Button
         type="button"
         size="sm"
@@ -1093,6 +1483,29 @@ export function ContractItemsBalance(props: {
               <TabsTrigger value="orders">Ordens Emitidas (OFs)</TabsTrigger>
             </TabsList>
             <TabsContent value="items" className="space-y-3">
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <span className="text-xs text-muted-foreground">Visualização</span>
+                <div role="group" aria-label="Densidade de visualização" className="flex gap-1">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={densidade === "confortavel" ? "secondary" : "ghost"}
+                    aria-pressed={densidade === "confortavel"}
+                    onClick={() => alterarDensidade("confortavel")}
+                  >
+                    <LayoutList aria-hidden /> Confortável
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={densidade === "compacto" ? "secondary" : "ghost"}
+                    aria-pressed={densidade === "compacto"}
+                    onClick={() => alterarDensidade("compacto")}
+                  >
+                    <Table2 aria-hidden /> Compacto
+                  </Button>
+                </div>
+              </div>
               {!loading && !erro && alertasSaldo.temRiscoDesabastecimento && (
                 <div className="flex items-start gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-amber-900 dark:text-amber-200">
                   <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
@@ -1131,267 +1544,42 @@ export function ContractItemsBalance(props: {
                   Nenhum item cadastrado neste instrumento.
                 </p>
               ) : (
-                <div className="space-y-3">
-                  {items.map((item) => {
-                    const itemMovements = movementsByItem[item.id] ?? [];
-                    const used = calcularQuantidadeConsumida(itemMovements);
-                    const available = calcularSaldoDisponivel(
-                      Number(item.quantity_total),
-                      itemMovements,
-                    );
-                    const percentualDisp = calcularPercentualDisponivel(
-                      Number(item.quantity_total),
-                      itemMovements,
-                    );
-                    const percentualConsumido = 100 - percentualDisp;
-                    const nivelSaldo = classificarNivelSaldo(percentualDisp);
-                    const reversedIds = new Set(
-                      itemMovements
-                        .filter((movement) => movement.movement_type === "reversal")
-                        .map((movement) => movement.reverses_movement_id),
-                    );
-                    return (
-                      <article key={item.id} className="space-y-3 rounded-md border p-3">
-                        <div className="flex flex-wrap items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <p className="font-medium">
-                              {item.line_number}. <span>{item.description}</span>
-                            </p>
-                            {item.specification && (
-                              <p className="text-xs text-muted-foreground">{item.specification}</p>
-                            )}
-                            <p className="text-xs text-muted-foreground">
-                              {quantity.format(Number(item.quantity_total))} {item.unit} ×{" "}
-                              {currency.format(Number(item.unit_value))} · Total{" "}
-                              {currency.format(Number(item.total_value))}
-                            </p>
-                          </div>
-                          <div className="flex flex-col items-end gap-1">
-                            <Badge
-                              variant={nivelSaldo === "esgotado" ? "destructive" : "secondary"}
-                              className={
-                                nivelSaldo === "critico"
-                                  ? "bg-red-600 text-white hover:bg-red-700"
-                                  : nivelSaldo === "atencao"
-                                    ? "bg-amber-600 text-white hover:bg-amber-700"
-                                    : undefined
-                              }
-                            >
-                              {nivelSaldo === "esgotado"
-                                ? "Esgotado (0%)"
-                                : nivelSaldo === "critico"
-                                  ? `Crítico: ${percentualDisp}% restante`
-                                  : nivelSaldo === "atencao"
-                                    ? `Atenção: ${percentualDisp}% restante`
-                                    : `Disponível: ${percentualDisp}%`}
-                            </Badge>
-                            <span className="text-xs text-muted-foreground">
-                              Saldo: {quantity.format(available)} {item.unit}
-                            </span>
-                          </div>
-                        </div>
-                        <p className="text-xs text-muted-foreground">
-                          Consumido: {quantity.format(used)} {item.unit} · Valor consumido:{" "}
-                          {currency.format(used * Number(item.unit_value))}
-                        </p>
-                        <div className="space-y-1 pt-1">
-                          <div className="flex justify-between gap-3 text-[11px] text-muted-foreground">
-                            <span>Consumo acumulado: {percentualConsumido.toFixed(1)}%</span>
-                            <span>
-                              Saldo restante: {quantity.format(available)} {item.unit}
-                            </span>
-                          </div>
-                          <Progress value={percentualConsumido} className="h-1.5" />
-                        </div>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          disabled={!canUpdate || props.contract.status !== "vigente" || salvando}
-                          onClick={() => {
-                            setItemEditandoId(item.id);
-                            setItemForm({
-                              description: item.description,
-                              specification: item.specification ?? "",
-                              unit: item.unit,
-                              quantity_total: String(Number(item.quantity_total)),
-                              unit_value: String(Number(item.unit_value)),
-                            });
-                            setFormAberto(true);
-                          }}
-                        >
-                          Editar item
-                        </Button>
-                        {consumptionItemId === item.id ? (
-                          <form
-                            onSubmit={(event) => void registrarConsumo(event, item)}
-                            className="grid gap-2 sm:grid-cols-2"
-                          >
-                            <div>
-                              <Label htmlFor={`consume-qty-${item.id}`}>
-                                Quantidade a consumir *
-                              </Label>
-                              <Input
-                                id={`consume-qty-${item.id}`}
-                                type="number"
-                                min="0.0001"
-                                max={available}
-                                step="0.0001"
-                                required
-                                value={consumptionForm.quantity}
-                                onChange={(event) =>
-                                  setConsumptionForm((current) => ({
-                                    ...current,
-                                    quantity: event.target.value,
-                                  }))
-                                }
-                              />
-                            </div>
-                            <div>
-                              <Label htmlFor={`consume-ref-${item.id}`}>
-                                Referência (opcional)
-                              </Label>
-                              <Input
-                                id={`consume-ref-${item.id}`}
-                                maxLength={120}
-                                value={consumptionForm.reference_number}
-                                onChange={(event) =>
-                                  setConsumptionForm((current) => ({
-                                    ...current,
-                                    reference_number: event.target.value,
-                                  }))
-                                }
-                              />
-                            </div>
-                            <div className="sm:col-span-2">
-                              <Label htmlFor={`consume-reason-${item.id}`}>
-                                Motivo do consumo *
-                              </Label>
-                              <Input
-                                id={`consume-reason-${item.id}`}
-                                required
-                                minLength={10}
-                                maxLength={1000}
-                                value={consumptionForm.reason}
-                                onChange={(event) =>
-                                  setConsumptionForm((current) => ({
-                                    ...current,
-                                    reason: event.target.value,
-                                  }))
-                                }
-                              />
-                            </div>
-                            <div className="flex gap-2 sm:col-span-2">
-                              <Button
-                                type="submit"
-                                disabled={
-                                  !canUpdate ||
-                                  salvando ||
-                                  props.contract.status !== "vigente" ||
-                                  props.contract.end_date < dataHojeLocalISO()
-                                }
+                <div className="min-w-0">
+                  {densidade === "compacto" ? (
+                    <div className="max-w-full overflow-x-auto rounded-md border">
+                      <table
+                        className="w-full min-w-[760px] text-xs"
+                        aria-label="Itens e saldos compactos"
+                      >
+                        <thead className="bg-muted/50 text-left">
+                          <tr>
+                            {[
+                              "#",
+                              "Descrição & Especificação",
+                              "Qtd. Contratada",
+                              "Valor Unit.",
+                              "Total Contratado",
+                              "Consumido",
+                              "Saldo Restante",
+                              "Situação",
+                              "Ações",
+                            ].map((titulo, indice) => (
+                              <th
+                                key={titulo}
+                                scope="col"
+                                className={indice >= 2 && indice <= 6 ? "p-2 text-right" : "p-2"}
                               >
-                                <ShoppingCart className="h-4 w-4" /> Registrar consumo
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="outline"
-                                onClick={() => setConsumptionItemId(null)}
-                              >
-                                Cancelar
-                              </Button>
-                            </div>
-                          </form>
-                        ) : (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            disabled={
-                              !canUpdate ||
-                              salvando ||
-                              available <= 0 ||
-                              props.contract.status !== "vigente" ||
-                              props.contract.end_date < dataHojeLocalISO()
-                            }
-                            onClick={() => setConsumptionItemId(item.id)}
-                          >
-                            <ShoppingCart className="h-4 w-4" /> Registrar consumo
-                          </Button>
-                        )}
-                        {itemMovements.length > 0 && (
-                          <details className="text-sm">
-                            <summary className="cursor-pointer font-medium">
-                              Histórico de movimentações ({itemMovements.length})
-                            </summary>
-                            <ol className="mt-2 space-y-3">
-                              {itemMovements.map((movement) => (
-                                <li key={movement.id} className="border-l-2 border-primary/30 pl-3">
-                                  <div className="flex flex-wrap items-center gap-2">
-                                    <Badge
-                                      variant={
-                                        movement.movement_type === "reversal"
-                                          ? "outline"
-                                          : "secondary"
-                                      }
-                                    >
-                                      {movement.movement_type === "reversal"
-                                        ? "Estorno"
-                                        : "Consumo"}
-                                    </Badge>
-                                    <span>
-                                      {quantity.format(Number(movement.quantity))} {item.unit}
-                                    </span>
-                                    <span className="text-muted-foreground">
-                                      {new Date(movement.created_at).toLocaleString("pt-BR")}
-                                    </span>
-                                  </div>
-                                  <p className="mt-1 text-xs text-muted-foreground">
-                                    {movement.reason}
-                                    {movement.reference_number
-                                      ? ` · Referência: ${movement.reference_number}`
-                                      : ""}
-                                  </p>
-                                  {canUpdate &&
-                                    props.contract.status !== "arquivado" &&
-                                    movement.movement_type === "consumption" &&
-                                    !reversedIds.has(movement.id) && (
-                                      <div className="mt-2 flex flex-col gap-2 sm:flex-row">
-                                        <Input
-                                          aria-label={`Justificativa para estornar consumo de ${quantity.format(Number(movement.quantity))} ${item.unit}`}
-                                          minLength={10}
-                                          maxLength={1000}
-                                          placeholder="Justificativa do estorno (mínimo 10 caracteres)"
-                                          value={reversalReasons[movement.id] ?? ""}
-                                          onChange={(event) =>
-                                            setReversalReasons((current) => ({
-                                              ...current,
-                                              [movement.id]: event.target.value,
-                                            }))
-                                          }
-                                        />
-                                        <Button
-                                          type="button"
-                                          size="sm"
-                                          variant="outline"
-                                          disabled={
-                                            salvando ||
-                                            (reversalReasons[movement.id]?.trim().length ?? 0) < 10
-                                          }
-                                          onClick={() => void estornar(movement)}
-                                        >
-                                          <RotateCcw className="h-4 w-4" /> Estornar
-                                        </Button>
-                                      </div>
-                                    )}
-                                </li>
-                              ))}
-                            </ol>
-                          </details>
-                        )}
-                      </article>
-                    );
-                  })}
+                                {titulo}
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>{items.map(renderizarItem)}</tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">{items.map(renderizarItem)}</div>
+                  )}
                 </div>
               )}
             </TabsContent>
