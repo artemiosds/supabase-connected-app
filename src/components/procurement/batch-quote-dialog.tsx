@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { Receipt } from "lucide-react";
 import { toast } from "sonner";
 import { db } from "@/lib/db";
+import { deleteFileFromR2, uploadFileToR2 } from "@/lib/r2-storage-client";
 import { useTenant } from "@/hooks/use-tenant";
 import { useAuth } from "@/hooks/use-auth";
 import { formatarMoeda } from "@/lib/contratacao";
@@ -278,11 +279,20 @@ export function BatchQuoteDialog({
           crypto.randomUUID() +
           "." +
           extension;
-        const upload = await db.storage
-          .from("gfs-private-documents")
-          .upload(path, file, { contentType: file.type, upsert: false });
-        if (upload.error)
-          throw new Error("Cotações gravadas. Falta vincular comprovante: " + upload.error.message);
+        try {
+          await uploadFileToR2({
+            file,
+            fileName: file.name,
+            category: "procurement-quotes",
+            tenantId,
+            objectPath: path,
+          });
+        } catch (uploadErr) {
+          throw new Error(
+            "Cotações gravadas. Falta vincular comprovante: " +
+              (uploadErr instanceof Error ? uploadErr.message : String(uploadErr)),
+          );
+        }
         const linked = await db
           .from("procurement_price_quotes")
           .update({
@@ -296,8 +306,14 @@ export function BatchQuoteDialog({
           .eq("id", row.id!)
           .select("id")
           .single();
-        if (linked.error)
+        if (linked.error) {
+          await deleteFileFromR2({
+            storagePath: path,
+            tenantId,
+            storageProvider: "r2",
+          }).catch(() => undefined);
           throw new Error("Cotações gravadas. Confira os comprovantes e tente concluir novamente.");
+        }
       }
       setPending(null);
       setOpen(false);

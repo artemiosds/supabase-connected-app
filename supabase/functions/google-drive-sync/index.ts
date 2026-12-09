@@ -228,6 +228,7 @@ Deno.serve(async (request: Request) => {
         .select("id,title,file_name,storage_path,mime_type")
         .eq("tenant_id", tenantId)
         .eq("status", "active")
+        .eq("storage_provider", "supabase_storage")
         .not("storage_path", "is", null)
         .order("created_at", { ascending: true })
         .limit(1000),

@@ -57,6 +57,7 @@ import {
 import { cn } from "@/lib/utils";
 import { detectLogoMime, imageSize, MAX_LOGO_BYTES } from "@/lib/docx-engine";
 import { isMissingDocumentBrandingTable } from "@/lib/document-branding";
+import { deleteFileFromR2, getSignedDownloadUrl, uploadFileToR2 } from "@/lib/r2-storage-client";
 import { TenantIntegrationsSettings } from "@/components/settings/tenant-integrations-settings";
 
 export const Route = createFileRoute("/_authenticated/configuracoes")({
@@ -386,15 +387,18 @@ function Configuracoes() {
         : timbradoVazio(selecionado.nome),
     );
     if (data?.logo_storage_path) {
-      const { data: signed, error: signedError } = await db.storage
-        .from("gfs-private-documents")
-        .createSignedUrl(data.logo_storage_path, 3600);
-      if (!aindaAtual()) return;
-      if (signedError || !signed?.signedUrl) {
+      try {
+        const signedUrl = await getSignedDownloadUrl({
+          storagePath: data.logo_storage_path,
+          tenantId: selecionado.id,
+          fallbackToLegacyOnMissing: true,
+        });
+        if (!aindaAtual()) return;
+        setLogoPreviewUrl(signedUrl);
+      } catch {
+        if (!aindaAtual()) return;
         setLogoPreviewUrl(null);
         toast.error("Não foi possível abrir a prévia privada do brasão.");
-      } else {
-        setLogoPreviewUrl(signed.signedUrl);
       }
     } else {
       setLogoPreviewUrl(null);
@@ -472,17 +476,29 @@ function Configuracoes() {
       }
       const extension = detectedMime === "image/png" ? "png" : "jpg";
       uploadedPath = `${selecionado.id}/document-branding/${crypto.randomUUID()}.${extension}`;
-      const { error: uploadError } = await db.storage
-        .from("gfs-private-documents")
-        .upload(uploadedPath, arquivoBrasao, {
-          contentType: detectedMime,
-          upsert: false,
+      const logoFile = new File([arquivoBrasao], arquivoBrasao.name || `brasao.${extension}`, {
+        type: detectedMime,
+      });
+      try {
+        await uploadFileToR2({
+          file: logoFile,
+          fileName: logoFile.name,
+          category: "document-branding",
+          tenantId: selecionado.id,
+          objectPath: uploadedPath,
         });
-      if (uploadError) {
+      } catch (uploadError) {
         setSalvandoTimbrado(false);
-        toast.error(uploadError.message);
+        toast.error(
+          uploadError instanceof Error ? uploadError.message : "Falha ao enviar o brasão ao R2.",
+        );
         return;
       }
+      // Espelho opcional (<= 300 KB) para manter anexos de timbrado em Edge Functions de e-mail.
+      void db.storage
+        .from("gfs-private-documents")
+        .upload(uploadedPath, logoFile, { contentType: detectedMime, upsert: false })
+        .catch(() => undefined);
       logoPath = uploadedPath;
       logoMime = detectedMime;
       logoFileName =
@@ -521,12 +537,21 @@ function Configuracoes() {
     if (saveError) {
       let cleanupWarning = "";
       if (uploadedPath) {
-        const { error: cleanupError } = await db.storage
-          .from("gfs-private-documents")
-          .remove([uploadedPath]);
-        if (cleanupError) {
-          cleanupWarning = ` O arquivo temporário também não pôde ser removido: ${cleanupError.message}`;
+        try {
+          await deleteFileFromR2({
+            storagePath: uploadedPath,
+            tenantId: selecionado.id,
+            storageProvider: "r2",
+          });
+        } catch (cleanupError) {
+          cleanupWarning = ` O arquivo temporário também não pôde ser removido: ${
+            cleanupError instanceof Error ? cleanupError.message : String(cleanupError)
+          }`;
         }
+        await db.storage
+          .from("gfs-private-documents")
+          .remove([uploadedPath])
+          .catch(() => undefined);
       }
       setSalvandoTimbrado(false);
       toast.error(`${saveError.message}${cleanupWarning}`);
@@ -534,10 +559,20 @@ function Configuracoes() {
     }
 
     if (oldPath && oldPath !== logoPath) {
-      const { error: removeError } = await db.storage
+      let removeFailed = false;
+      try {
+        await deleteFileFromR2({
+          storagePath: oldPath,
+          tenantId: selecionado.id,
+          storageProvider: "r2",
+        });
+      } catch {
+        removeFailed = true;
+      }
+      const { error: legacyRemoveError } = await db.storage
         .from("gfs-private-documents")
         .remove([oldPath]);
-      if (removeError) {
+      if (removeFailed && legacyRemoveError) {
         toast.warning("O timbrado foi salvo, mas o arquivo antigo ficou pendente de limpeza.");
       }
     }

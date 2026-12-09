@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { carregarTodasAsPaginas, db } from "@/lib/db";
+import { downloadBlob } from "@/lib/r2-storage-client";
 import { formatarCnpj } from "@/lib/cnpj";
 import { formatarData, formatarMoeda } from "@/lib/contratacao";
 import {
@@ -306,10 +307,11 @@ export function FichaFornecedor({
     const request = { tenantId, supplierId };
     setOpening(true);
     try {
-      const { data, error } = await db.storage
-        .from("gfs-private-documents")
-        .download(doc.storage_path);
-      if (error || !data) throw new Error();
+      const data = await downloadBlob({
+        storagePath: doc.storage_path,
+        tenantId: request.tenantId,
+        storageProvider: doc.storage_provider,
+      });
       if (
         active.current.tenantId !== request.tenantId ||
         active.current.supplierId !== request.supplierId

@@ -261,4 +261,104 @@ describe("Cloudflare R2 presigned URLs (r2-client.server)", () => {
     });
     expect(res.status).toBe(400);
   });
+
+  it("aceita objectPath canônico do próprio tenant no upload e rejeita objectPath cross-tenant", async () => {
+    const presignUrl = vi.fn().mockResolvedValue("https://signed.r2.example/put");
+    const verifyTenantAccess = vi.fn().mockResolvedValue({ ok: true, userId: "user-1" });
+    const canonicalPath = `${TENANT_A}/document-branding/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.png`;
+
+    const okReq = new Request("https://primusgestao.pages.dev/api/public/r2-storage", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer valid-jwt",
+      },
+      body: JSON.stringify({
+        action: "get_upload_url",
+        tenantId: TENANT_A,
+        category: "document-branding",
+        fileName: "brasao.png",
+        mimeType: "image/png",
+        objectPath: canonicalPath,
+      }),
+    });
+    const okRes = await handleR2StorageRequest(okReq, {
+      readEnv: readTestEnv,
+      verifyTenantAccess,
+      presignUrl,
+    });
+    expect(okRes.status).toBe(200);
+    const okBody = (await okRes.json()) as { storagePath: string };
+    expect(okBody.storagePath).toBe(canonicalPath);
+
+    const crossReq = new Request("https://primusgestao.pages.dev/api/public/r2-storage", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer valid-jwt",
+      },
+      body: JSON.stringify({
+        action: "get_upload_url",
+        tenantId: TENANT_A,
+        category: "document-branding",
+        fileName: "brasao.png",
+        mimeType: "image/png",
+        objectPath: `${TENANT_B}/document-branding/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.png`,
+      }),
+    });
+    const crossRes = await handleR2StorageRequest(crossReq, {
+      readEnv: readTestEnv,
+      verifyTenantAccess,
+      presignUrl,
+    });
+    expect(crossRes.status).toBe(403);
+  });
+
+  it("retorna 404 quando checkExists=true e objeto ainda não está no R2, e executa delete_object", async () => {
+    const verifyTenantAccess = vi.fn().mockResolvedValue({ ok: true, userId: "user-1" });
+    const headObject = vi.fn().mockResolvedValue(false);
+    const deleteObject = vi.fn().mockResolvedValue(undefined);
+    const targetPath = `${TENANT_A}/document-branding/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb.png`;
+
+    const downloadReq = new Request("https://primusgestao.pages.dev/api/public/r2-storage", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer valid-jwt",
+      },
+      body: JSON.stringify({
+        action: "get_download_url",
+        tenantId: TENANT_A,
+        storagePath: targetPath,
+        checkExists: true,
+      }),
+    });
+    const downloadRes = await handleR2StorageRequest(downloadReq, {
+      readEnv: readTestEnv,
+      verifyTenantAccess,
+      headObject,
+    });
+    expect(downloadRes.status).toBe(404);
+    expect(headObject).toHaveBeenCalledWith(expect.anything(), "primus-docs", targetPath);
+
+    const deleteReq = new Request("https://primusgestao.pages.dev/api/public/r2-storage", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer valid-jwt",
+      },
+      body: JSON.stringify({
+        action: "delete_object",
+        tenantId: TENANT_A,
+        storagePath: targetPath,
+      }),
+    });
+    const deleteRes = await handleR2StorageRequest(deleteReq, {
+      readEnv: readTestEnv,
+      verifyTenantAccess,
+      deleteObject,
+    });
+    expect(deleteRes.status).toBe(200);
+    expect(deleteObject).toHaveBeenCalledWith(expect.anything(), "primus-docs", targetPath);
+  });
 });

@@ -10,6 +10,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import { db } from "@/lib/db";
+import { downloadBlob } from "@/lib/r2-storage-client";
 import { formatarCnpj } from "@/lib/cnpj";
 import { formatarData, formatarMoeda } from "@/lib/contratacao";
 import { getSanctionDisplayStatus } from "@/lib/supplier-sanctions";
@@ -40,6 +41,7 @@ type RecordRow = {
   href?: string;
   selected?: boolean;
   storage?: string | null;
+  storageProvider?: string | null;
   external?: string | null;
 };
 async function loadRecords(
@@ -55,7 +57,7 @@ async function loadRecords(
     case "documents": {
       const { data, error } = await db
         .from("supplier_documents")
-        .select("id,title,expires_at,storage_path,external_url,status")
+        .select("id,title,expires_at,storage_path,storage_provider,external_url,status")
         .eq("tenant_id", tenant)
         .eq("supplier_id", supplier)
         .order("expires_at", { nullsFirst: false })
@@ -66,6 +68,7 @@ async function loadRecords(
         id: d.id,
         title: d.title,
         storage: d.status === "active" ? d.storage_path : null,
+        storageProvider: d.status === "active" ? d.storage_provider : null,
         external: d.status === "active" ? d.external_url : null,
         detail: d.expires_at
           ? (d.expires_at < today
@@ -185,8 +188,11 @@ function Records({
     if (!row.storage || !row.storage.startsWith(tenant + "/")) return;
     setOpening(true);
     try {
-      const { data, error } = await db.storage.from("gfs-private-documents").download(row.storage);
-      if (error || !data) throw new Error();
+      const data = await downloadBlob({
+        storagePath: row.storage,
+        tenantId: tenant,
+        storageProvider: row.storageProvider ?? undefined,
+      });
       if (activeTenant.current !== tenant) return;
       const url = URL.createObjectURL(data);
       const link = document.createElement("a");

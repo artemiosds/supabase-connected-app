@@ -29,6 +29,7 @@ import { useTenant } from "@/hooks/use-tenant";
 import { formatarCnpj } from "@/lib/cnpj";
 import { formatarData, formatarMoeda } from "@/lib/contratacao";
 import { db } from "@/lib/db";
+import { deleteFileFromR2, uploadFileToR2 } from "@/lib/r2-storage-client";
 import {
   buildFormalQuotePdfText,
   buildQuotePortalUrl,
@@ -345,13 +346,19 @@ export function SupplierQuotePortalDialog({
         }
 
         const storagePath = `${tenantId}/procurement-quotes/${item.item_id}/${savedQuote.id}/${crypto.randomUUID()}.pdf`;
-        const { error: uploadError } = await db.storage
-          .from("gfs-private-documents")
-          .upload(storagePath, pdfBlob, { contentType: "application/pdf", upsert: false });
-
-        if (uploadError) {
+        try {
+          await uploadFileToR2({
+            file: pdfBlob,
+            fileName: evidenceFileName,
+            category: "procurement-quotes",
+            tenantId,
+            objectPath: storagePath,
+          });
+        } catch (uploadErr) {
           throw new Error(
-            `Cotação gravada, mas falhou anexo do comprovante PDF: ${uploadError.message}`,
+            `Cotação gravada, mas falhou anexo do comprovante PDF: ${
+              uploadErr instanceof Error ? uploadErr.message : String(uploadErr)
+            }`,
           );
         }
 
@@ -368,7 +375,11 @@ export function SupplierQuotePortalDialog({
           .eq("id", savedQuote.id);
 
         if (linkError) {
-          await db.storage.from("gfs-private-documents").remove([storagePath]);
+          await deleteFileFromR2({
+            storagePath,
+            tenantId,
+            storageProvider: "r2",
+          }).catch(() => undefined);
           throw new Error(`Falha ao vincular PDF da cotação: ${linkError.message}`);
         }
       }

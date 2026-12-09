@@ -70,6 +70,12 @@ import {
   type TemplateAvailabilityScope,
 } from "@/lib/document-templates";
 import { carregarTodasAsPaginas, db } from "@/lib/db";
+import {
+  deleteFileFromR2,
+  downloadBlob,
+  getSignedDownloadUrl,
+  uploadFileToR2,
+} from "@/lib/r2-storage-client";
 import { useTenant } from "@/hooks/use-tenant";
 import { useAuth } from "@/hooks/use-auth";
 import { DocumentViewerSheet } from "@/components/documents/document-viewer-sheet";
@@ -161,6 +167,10 @@ type DocumentoFornecedor = Tables<"supplier_documents">;
 type Modelo = Tables<"document_templates">;
 type ModeloCatalogo = Tables<"document_template_catalog">;
 type VersaoModelo = Tables<"document_template_versions">;
+
+function isPrivateStoredProvider(provider: string | null | undefined): boolean {
+  return provider === "supabase_storage" || provider === "r2";
+}
 type ProcessoContratacao = Pick<
   Tables<"procurement_processes">,
   | "id"
@@ -1538,7 +1548,7 @@ function Documentos() {
     const tenantId = selecionado?.id;
     if (!tenantId || documento.tenant_id !== tenantId) return;
     if (
-      documento.storage_provider !== "supabase_storage" ||
+      !isPrivateStoredProvider(documento.storage_provider) ||
       !documento.storage_path ||
       documento.status !== "active"
     ) {
@@ -1546,19 +1556,20 @@ function Documentos() {
       return;
     }
 
-    const { data, error: signedUrlError } = await db.storage
-      .from("gfs-private-documents")
-      .createSignedUrl(documento.storage_path, 60, {
-        download: documento.file_name || true,
+    try {
+      const signedUrl = await getSignedDownloadUrl({
+        storagePath: documento.storage_path,
+        tenantId,
+        storageProvider: documento.storage_provider,
+        ...(documento.file_name ? { downloadFileName: documento.file_name } : {}),
       });
-    if (tenantIdRef.current !== tenantId) return;
-    if (signedUrlError || !data?.signedUrl) {
-      toast.error(signedUrlError?.message ?? "Não foi possível gerar o link temporário.");
-      return;
+      if (tenantIdRef.current !== tenantId) return;
+      const opened = window.open(signedUrl, "_blank", "noopener,noreferrer");
+      if (!opened) window.location.assign(signedUrl);
+    } catch (err) {
+      if (tenantIdRef.current !== tenantId) return;
+      toast.error(err instanceof Error ? err.message : "Não foi possível gerar o link temporário.");
     }
-
-    const opened = window.open(data.signedUrl, "_blank", "noopener,noreferrer");
-    if (!opened) window.location.assign(data.signedUrl);
   }
 
   async function importarModelo(file?: File) {
@@ -1623,17 +1634,16 @@ function Documentos() {
     };
 
     if (documentoEditando) {
-      const payload =
-        documentoEditando.storage_provider === "supabase_storage"
-          ? metadata
-          : {
-              ...metadata,
-              external_url: externalUrl,
-              storage_provider: extractGoogleDriveFileId(externalUrl ?? "")
-                ? "google_drive"
-                : "external_link",
-              drive_file_id: extractGoogleDriveFileId(externalUrl ?? ""),
-            };
+      const payload = isPrivateStoredProvider(documentoEditando.storage_provider)
+        ? metadata
+        : {
+            ...metadata,
+            external_url: externalUrl,
+            storage_provider: extractGoogleDriveFileId(externalUrl ?? "")
+              ? "google_drive"
+              : "external_link",
+            drive_file_id: extractGoogleDriveFileId(externalUrl ?? ""),
+          };
       const { error: updateError } = await db
         .from("supplier_documents")
         .update(payload)
@@ -1659,6 +1669,8 @@ function Documentos() {
 
       const documentId = crypto.randomUUID();
       const objectId = crypto.randomUUID();
+      const safeFileName =
+        nomeSeguroArquivo(arquivoDocumento.name) || `documento.${validated.extension}`;
       const storagePath = [
         tenantId,
         "supplier-documents",
@@ -1666,21 +1678,41 @@ function Documentos() {
         documentId,
         `${objectId}.${validated.extension}`,
       ].join("/");
-      const { error: uploadError } = await db.storage
-        .from("gfs-private-documents")
-        .upload(storagePath, arquivoDocumento, {
-          contentType: validated.mimeType,
-          cacheControl: "3600",
-          upsert: false,
+      const validatedFile = new File([arquivoDocumento], safeFileName, {
+        type: validated.mimeType,
+      });
+      try {
+        await uploadFileToR2({
+          file: validatedFile,
+          fileName: safeFileName,
+          category: "supplier-documents",
+          tenantId,
+          objectPath: storagePath,
         });
-
-      if (tenantIdRef.current !== tenantId) {
-        await db.storage.from("gfs-private-documents").remove([storagePath]);
+      } catch (uploadError) {
+        if (tenantIdRef.current !== tenantId) {
+          await deleteFileFromR2({
+            storagePath,
+            tenantId,
+            storageProvider: "r2",
+          }).catch(() => undefined);
+          return;
+        }
+        setSalvandoDocumento(false);
+        toast.error(
+          `Não foi possível enviar o arquivo: ${
+            uploadError instanceof Error ? uploadError.message : String(uploadError)
+          }`,
+        );
         return;
       }
-      if (uploadError) {
-        setSalvandoDocumento(false);
-        toast.error(`Não foi possível enviar o arquivo: ${uploadError.message}`);
+
+      if (tenantIdRef.current !== tenantId) {
+        await deleteFileFromR2({
+          storagePath,
+          tenantId,
+          storageProvider: "r2",
+        }).catch(() => undefined);
         return;
       }
 
@@ -1689,9 +1721,9 @@ function Documentos() {
         tenant_id: tenantId,
         supplier_id: fornecedorId,
         ...metadata,
-        storage_provider: "supabase_storage",
+        storage_provider: "r2",
         storage_path: storagePath,
-        file_name: nomeSeguroArquivo(arquivoDocumento.name),
+        file_name: safeFileName,
         mime_type: validated.mimeType,
         file_size: arquivoDocumento.size,
         external_url: null,
@@ -1700,13 +1732,20 @@ function Documentos() {
       });
 
       if (insertError) {
-        const { error: cleanupError } = await db.storage
-          .from("gfs-private-documents")
-          .remove([storagePath]);
+        let cleanupErrorMsg: string | null = null;
+        try {
+          await deleteFileFromR2({
+            storagePath,
+            tenantId,
+            storageProvider: "r2",
+          });
+        } catch (cleanupErr) {
+          cleanupErrorMsg = cleanupErr instanceof Error ? cleanupErr.message : String(cleanupErr);
+        }
         setSalvandoDocumento(false);
         if (tenantIdRef.current !== tenantId) return;
         toast.error(
-          cleanupError
+          cleanupErrorMsg
             ? `O registro não foi salvo (${insertError.message}). O arquivo permanece privado e sem vínculo; solicite a limpeza ao suporte.`
             : `O cadastro não foi salvo e o arquivo enviado foi removido: ${insertError.message}`,
         );
@@ -1842,7 +1881,16 @@ function Documentos() {
       return;
     }
     if (Array.isArray(storagePaths) && storagePaths.length > 0) {
-      await db.storage.from("gfs-private-documents").remove(storagePaths);
+      await Promise.allSettled([
+        ...storagePaths.map((storagePath) =>
+          deleteFileFromR2({
+            storagePath,
+            tenantId,
+            storageProvider: "r2",
+          }),
+        ),
+        db.storage.from("gfs-private-documents").remove(storagePaths),
+      ]);
     }
     if (tenantIdRef.current !== tenantId) return;
     setProcessandoExclusaoModelo(false);
@@ -1926,13 +1974,12 @@ function Documentos() {
         throw sourceError;
       }
       if (source) {
-        const { data: original, error: downloadError } = await db.storage
-          .from("gfs-private-documents")
-          .download(source.storage_path);
+        const original = await downloadBlob({
+          storagePath: source.storage_path,
+          tenantId,
+          fallbackToLegacyOnMissing: true,
+        });
         if (tenantIdRef.current !== tenantId) return;
-        if (downloadError || !original) {
-          throw downloadError ?? new Error("O Word original desta versão não está disponível.");
-        }
         const file = new File([original], source.file_name, {
           type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         });
@@ -2022,15 +2069,12 @@ function Documentos() {
         throw sourceError;
       }
       if (source) {
-        const { data: original, error: downloadError } = await db.storage
-          .from("gfs-private-documents")
-          .download(source.storage_path);
+        const original = await downloadBlob({
+          storagePath: source.storage_path,
+          tenantId,
+          fallbackToLegacyOnMissing: true,
+        });
         if (tenantIdRef.current !== tenantId) return;
-        if (downloadError || !original) {
-          throw (
-            downloadError ?? new Error("O Word original da versão histórica não está disponível.")
-          );
-        }
         arquivoOriginal = new File([original], source.file_name, {
           type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         });
@@ -2061,23 +2105,46 @@ function Documentos() {
       let avisoOrigem: string | null = null;
       if (arquivoOriginal) {
         const path = `${tenantId}/template-sources/${modeloHistorico.id}/v${restored.version}/${crypto.randomUUID()}.docx`;
+        const docxName = nomeSeguroArquivo(arquivoOriginal.name) || "modelo.docx";
+        const docxFile = new File([arquivoOriginal], docxName, {
+          type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        });
         const sourceResult = await uploadAndLinkDocumentSource({
-          upload: async () =>
-            await db.storage.from("gfs-private-documents").upload(path, arquivoOriginal, {
-              contentType:
-                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-              upsert: false,
-            }),
+          upload: async () => {
+            try {
+              await uploadFileToR2({
+                file: docxFile,
+                fileName: docxName,
+                category: "template-sources",
+                tenantId,
+                objectPath: path,
+              });
+              return { error: null };
+            } catch (err) {
+              return { error: { message: err instanceof Error ? err.message : String(err) } };
+            }
+          },
           insertMetadata: async () =>
             await db.from("document_template_sources").insert({
               tenant_id: tenantId,
               template_id: modeloHistorico.id,
               version: restored.version,
               storage_path: path,
-              file_name: nomeSeguroArquivo(arquivoOriginal.name) || "modelo.docx",
+              file_name: docxName,
               file_size: arquivoOriginal.size,
             }),
-          remove: async () => await db.storage.from("gfs-private-documents").remove([path]),
+          remove: async () => {
+            try {
+              await deleteFileFromR2({
+                storagePath: path,
+                tenantId,
+                storageProvider: "r2",
+              });
+              return { error: null };
+            } catch (err) {
+              return { error: { message: err instanceof Error ? err.message : String(err) } };
+            }
+          },
           isTenantCurrent: () => tenantIdRef.current === tenantId,
         });
         if (sourceResult.status === "tenant_changed") {
@@ -2209,22 +2276,46 @@ function Documentos() {
       }
       if (tenantIdRef.current !== tenantId) return;
       const path = `${tenantId}/template-sources/${result.data.id}/v${result.data.version}/${crypto.randomUUID()}.docx`;
+      const docxName = nomeSeguroArquivo(arquivoOriginal.name) || "modelo.docx";
+      const docxFile = new File([arquivoOriginal], docxName, {
+        type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      });
       const sourceResult = await uploadAndLinkDocumentSource({
-        upload: async () =>
-          await db.storage.from("gfs-private-documents").upload(path, arquivoOriginal, {
-            contentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            upsert: false,
-          }),
+        upload: async () => {
+          try {
+            await uploadFileToR2({
+              file: docxFile,
+              fileName: docxName,
+              category: "template-sources",
+              tenantId,
+              objectPath: path,
+            });
+            return { error: null };
+          } catch (err) {
+            return { error: { message: err instanceof Error ? err.message : String(err) } };
+          }
+        },
         insertMetadata: async () =>
           await db.from("document_template_sources").insert({
             tenant_id: tenantId,
             template_id: result.data.id,
             version: result.data.version,
             storage_path: path,
-            file_name: nomeSeguroArquivo(arquivoOriginal.name) || "modelo.docx",
+            file_name: docxName,
             file_size: arquivoOriginal.size,
           }),
-        remove: async () => await db.storage.from("gfs-private-documents").remove([path]),
+        remove: async () => {
+          try {
+            await deleteFileFromR2({
+              storagePath: path,
+              tenantId,
+              storageProvider: "r2",
+            });
+            return { error: null };
+          } catch (err) {
+            return { error: { message: err instanceof Error ? err.message : String(err) } };
+          }
+        },
         isTenantCurrent: () => tenantIdRef.current === tenantId,
       });
       if (sourceResult.status === "tenant_changed") {
@@ -2792,11 +2883,11 @@ function Documentos() {
           );
           return null;
         }
-        const { data: signedPdf, error: downloadError } = await db.storage
-          .from("gfs-private-documents")
-          .download(documento.signed_pdf_storage_path);
-        if (downloadError || !signedPdf)
-          throw downloadError ?? new Error("PDF assinado indisponível.");
+        const signedPdf = await downloadBlob({
+          storagePath: documento.signed_pdf_storage_path,
+          tenantId: selecionado.id,
+          fallbackToLegacyOnMissing: true,
+        });
         const bytes = new Uint8Array(await signedPdf.arrayBuffer());
         const digest = await crypto.subtle.digest("SHA-256", bytes);
         const actualHash = [...new Uint8Array(digest)]
@@ -2883,11 +2974,11 @@ function Documentos() {
             documento.variables_snapshot,
           );
           if (snapshotValues) {
-            const { data: original, error: downloadError } = await db.storage
-              .from("gfs-private-documents")
-              .download(source.storage_path);
-            if (downloadError || !original)
-              throw downloadError ?? new Error("Word original indisponível.");
+            const original = await downloadBlob({
+              storagePath: source.storage_path,
+              tenantId: selecionado.id,
+              fallbackToLegacyOnMissing: true,
+            });
             template = await original.arrayBuffer();
             values = snapshotValues;
             originalUsado = true;
@@ -3521,7 +3612,7 @@ function Documentos() {
                                 <p className="text-xs text-muted-foreground">
                                   {TIPOS.find(([v]) => v === d.document_type)?.[1] ??
                                     d.document_type}
-                                  {d.storage_provider === "supabase_storage" && d.file_name
+                                  {isPrivateStoredProvider(d.storage_provider) && d.file_name
                                     ? ` · Arquivo privado: ${d.file_name}`
                                     : ""}
                                 </p>
@@ -3536,16 +3627,17 @@ function Documentos() {
                               </td>
                               <td className="p-3">
                                 <div className="flex justify-end gap-1">
-                                  {d.storage_provider === "supabase_storage" && d.storage_path && (
-                                    <Button
-                                      size="icon"
-                                      variant="ghost"
-                                      onClick={() => void abrirArquivoPrivado(d)}
-                                      aria-label="Baixar arquivo privado"
-                                    >
-                                      <Download className="h-4 w-4" />
-                                    </Button>
-                                  )}
+                                  {isPrivateStoredProvider(d.storage_provider) &&
+                                    d.storage_path && (
+                                      <Button
+                                        size="icon"
+                                        variant="ghost"
+                                        onClick={() => void abrirArquivoPrivado(d)}
+                                        aria-label="Baixar arquivo privado"
+                                      >
+                                        <Download className="h-4 w-4" />
+                                      </Button>
+                                    )}
                                   {safeExternalUrl && (
                                     <Button size="icon" variant="ghost" asChild>
                                       <a
@@ -4331,15 +4423,16 @@ function Documentos() {
                   </p>
                 </div>
               )}
-              {documentoEditando?.storage_provider === "supabase_storage" && (
+              {isPrivateStoredProvider(documentoEditando?.storage_provider) && (
                 <Alert className="sm:col-span-2">
                   <AlertDescription>
-                    Arquivo privado: {documentoEditando.file_name ?? "anexo"}. O conteúdo é
+                    Arquivo privado: {documentoEditando?.file_name ?? "anexo"}. O conteúdo é
                     imutável. Para substituir, cadastre um novo documento e arquive este registro.
                   </AlertDescription>
                 </Alert>
               )}
-              {(!documentoEditando || documentoEditando.storage_provider !== "supabase_storage") &&
+              {(!documentoEditando ||
+                !isPrivateStoredProvider(documentoEditando.storage_provider)) &&
                 !arquivoDocumento && (
                   <div className="space-y-2">
                     <Label>Link do arquivo (Drive ou outro)</Label>

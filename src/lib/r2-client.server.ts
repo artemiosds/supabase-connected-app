@@ -1,4 +1,10 @@
-import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  HeadObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
@@ -23,6 +29,8 @@ export const ALLOWED_R2_MIME_TYPES = new Set<string>([
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CATEGORY_REGEX = /^[a-z0-9][a-z0-9_-]{0,47}$/;
 const ACCOUNT_ID_REGEX = /^[a-z0-9_-]{6,64}$/i;
+const CANONICAL_OBJECT_PATH_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[a-z0-9][a-z0-9_-]{0,47}(?:\/[a-zA-Z0-9._-]+)+$/i;
 
 export type R2EnvReader = (key: string) => string | undefined;
 
@@ -46,10 +54,16 @@ export type TenantAccessVerifier = (
   tenantId: string,
 ) => Promise<{ ok: true; userId: string } | { ok: false; status: 401 | 403; error: string }>;
 
+export type HeadObjectFn = (client: S3Client, bucket: string, key: string) => Promise<boolean>;
+
+export type DeleteObjectFn = (client: S3Client, bucket: string, key: string) => Promise<void>;
+
 export type R2HandlerDependencies = {
   readEnv?: R2EnvReader;
   createS3Client?: (config: R2ServerConfig) => S3Client;
   presignUrl?: PresignCommandFn;
+  headObject?: HeadObjectFn;
+  deleteObject?: DeleteObjectFn;
   verifyTenantAccess?: TenantAccessVerifier;
   generateId?: () => string;
 };
@@ -328,11 +342,36 @@ export function createSupabaseTenantVerifier(
   };
 }
 
+function isR2NotFoundError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const record = error as { name?: unknown; $metadata?: { httpStatusCode?: unknown } };
+  return (
+    record.$metadata?.httpStatusCode === 404 ||
+    record.name === "NotFound" ||
+    record.name === "NoSuchKey"
+  );
+}
+
+async function defaultHeadObject(client: S3Client, bucket: string, key: string): Promise<boolean> {
+  try {
+    await client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
+    return true;
+  } catch (error) {
+    if (isR2NotFoundError(error)) return false;
+    throw error;
+  }
+}
+
+async function defaultDeleteObject(client: S3Client, bucket: string, key: string): Promise<void> {
+  await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+}
+
 export async function generateR2UploadUrl(params: {
   tenantId: string;
   category: string;
   fileName: string;
   mimeType: string;
+  objectPath?: string | undefined;
   config: R2ServerConfig;
   s3Client: S3Client;
   presignUrl?: PresignCommandFn;
@@ -343,12 +382,24 @@ export async function generateR2UploadUrl(params: {
     throw new Error("Tipo de arquivo (MIME) não permitido.");
   }
 
-  const storagePath = buildTenantStoragePath({
-    tenantId: params.tenantId,
-    category: params.category,
-    fileName: params.fileName,
-    ...(params.generateId ? { randomId: params.generateId() } : {}),
-  });
+  let storagePath: string;
+  if (params.objectPath !== undefined) {
+    const requestedPath = params.objectPath.trim();
+    if (
+      !isTenantScopedStoragePath(requestedPath, params.tenantId) ||
+      !CANONICAL_OBJECT_PATH_REGEX.test(requestedPath)
+    ) {
+      throw new Error("Caminho de destino fora do padrão permitido para a Secretaria.");
+    }
+    storagePath = requestedPath;
+  } else {
+    storagePath = buildTenantStoragePath({
+      tenantId: params.tenantId,
+      category: params.category,
+      fileName: params.fileName,
+      ...(params.generateId ? { randomId: params.generateId() } : {}),
+    });
+  }
 
   const command = new PutObjectCommand({
     Bucket: params.config.bucketName,
@@ -371,6 +422,7 @@ export async function generateR2UploadUrl(params: {
 export async function generateR2DownloadUrl(params: {
   tenantId: string;
   storagePath: string;
+  downloadFileName?: string | undefined;
   config: R2ServerConfig;
   s3Client: S3Client;
   presignUrl?: PresignCommandFn;
@@ -379,9 +431,15 @@ export async function generateR2DownloadUrl(params: {
     throw new Error("Acesso negado: o caminho do arquivo não pertence à Secretaria informada.");
   }
 
+  const safeDownloadName = params.downloadFileName
+    ? sanitizeR2FileName(params.downloadFileName)
+    : undefined;
   const command = new GetObjectCommand({
     Bucket: params.config.bucketName,
     Key: params.storagePath,
+    ...(safeDownloadName
+      ? { ResponseContentDisposition: `attachment; filename="${safeDownloadName}"` }
+      : {}),
   });
 
   const sign = params.presignUrl ?? getSignedUrl;
@@ -444,6 +502,8 @@ export async function handleR2StorageRequest(
     const category = typeof body["category"] === "string" ? body["category"].trim() : "";
     const fileName = typeof body["fileName"] === "string" ? body["fileName"].trim() : "";
     const mimeType = typeof body["mimeType"] === "string" ? body["mimeType"].trim() : "";
+    const objectPath =
+      typeof body["objectPath"] === "string" ? body["objectPath"].trim() : undefined;
 
     if (!isUuid(tenantId)) {
       return jsonResponse({ error: "tenantId inválido." }, 400);
@@ -456,6 +516,17 @@ export async function handleR2StorageRequest(
     }
     if (!isValidR2MimeType(mimeType)) {
       return jsonResponse({ error: "mimeType não suportado." }, 400);
+    }
+    if (objectPath !== undefined) {
+      if (!isTenantScopedStoragePath(objectPath, tenantId)) {
+        return jsonResponse(
+          { error: "Acesso negado: objectPath fora do escopo da Secretaria." },
+          403,
+        );
+      }
+      if (!CANONICAL_OBJECT_PATH_REGEX.test(objectPath)) {
+        return jsonResponse({ error: "objectPath inválido." }, 400);
+      }
     }
 
     const auth = await verifyTenantAccess(bearerToken, tenantId);
@@ -471,6 +542,7 @@ export async function handleR2StorageRequest(
         category,
         fileName,
         mimeType,
+        ...(objectPath !== undefined ? { objectPath } : {}),
         config,
         s3Client,
         presignUrl,
@@ -484,6 +556,61 @@ export async function handleR2StorageRequest(
   }
 
   if (action === "get_download_url") {
+    const tenantId = typeof body["tenantId"] === "string" ? body["tenantId"].trim() : "";
+    const storagePath = typeof body["storagePath"] === "string" ? body["storagePath"] : "";
+    const checkExists = body["checkExists"] === true;
+    const downloadFileName =
+      typeof body["downloadFileName"] === "string" && body["downloadFileName"].trim()
+        ? body["downloadFileName"].trim()
+        : undefined;
+
+    if (!isUuid(tenantId)) {
+      return jsonResponse({ error: "tenantId inválido." }, 400);
+    }
+    if (!isTenantScopedStoragePath(storagePath, tenantId)) {
+      return jsonResponse(
+        { error: "Acesso negado: caminho fora do escopo da Secretaria informada." },
+        403,
+      );
+    }
+
+    const auth = await verifyTenantAccess(bearerToken, tenantId);
+    if (!auth.ok) {
+      return jsonResponse({ error: auth.error }, auth.status);
+    }
+
+    try {
+      const config = getR2Config(readEnv);
+      const s3Client = makeS3Client(config);
+      if (checkExists) {
+        const headFn = deps.headObject ?? defaultHeadObject;
+        const exists = await headFn(s3Client, config.bucketName, storagePath);
+        if (!exists) {
+          return jsonResponse(
+            { error: "Objeto não encontrado no R2.", code: "R2_OBJECT_NOT_FOUND" },
+            404,
+          );
+        }
+      }
+      const result = await generateR2DownloadUrl({
+        tenantId,
+        storagePath,
+        ...(downloadFileName ? { downloadFileName } : {}),
+        config,
+        s3Client,
+        presignUrl,
+      });
+      return jsonResponse(result, 200);
+    } catch (err) {
+      console.error(
+        "[R2] Erro ao gerar URL de download:",
+        err instanceof Error ? err.message : err,
+      );
+      return jsonResponse({ error: "Falha ao preparar URL segura de download." }, 500);
+    }
+  }
+
+  if (action === "delete_object") {
     const tenantId = typeof body["tenantId"] === "string" ? body["tenantId"].trim() : "";
     const storagePath = typeof body["storagePath"] === "string" ? body["storagePath"] : "";
 
@@ -505,22 +632,17 @@ export async function handleR2StorageRequest(
     try {
       const config = getR2Config(readEnv);
       const s3Client = makeS3Client(config);
-      const result = await generateR2DownloadUrl({
-        tenantId,
-        storagePath,
-        config,
-        s3Client,
-        presignUrl,
-      });
-      return jsonResponse(result, 200);
+      const deleteFn = deps.deleteObject ?? defaultDeleteObject;
+      await deleteFn(s3Client, config.bucketName, storagePath);
+      return jsonResponse({ deleted: true }, 200);
     } catch (err) {
-      console.error(
-        "[R2] Erro ao gerar URL de download:",
-        err instanceof Error ? err.message : err,
-      );
-      return jsonResponse({ error: "Falha ao preparar URL segura de download." }, 500);
+      console.error("[R2] Erro ao remover objeto:", err instanceof Error ? err.message : err);
+      return jsonResponse({ error: "Falha ao remover objeto do armazenamento." }, 500);
     }
   }
 
-  return jsonResponse({ error: "Ação inválida. Utilize get_upload_url ou get_download_url." }, 400);
+  return jsonResponse(
+    { error: "Ação inválida. Utilize get_upload_url, get_download_url ou delete_object." },
+    400,
+  );
 }

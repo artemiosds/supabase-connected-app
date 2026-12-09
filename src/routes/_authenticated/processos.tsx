@@ -44,6 +44,7 @@ import { toast } from "sonner";
 import { ReportExportActions } from "@/components/reports/report-export-actions";
 import type { CsvColumn } from "@/lib/csv-export";
 import { carregarTodasAsPaginas, db, bancoNaoConfigurado } from "@/lib/db";
+import { deleteFileFromR2, getSignedDownloadUrl, uploadFileToR2 } from "@/lib/r2-storage-client";
 import { isCommercialModuleEnabled } from "@/lib/commercial-access";
 import { useTenant } from "@/hooks/use-tenant";
 import { useAuth } from "@/hooks/use-auth";
@@ -2131,12 +2132,14 @@ function DadosEstruturados(props: {
       };
       const evidenceId = crypto.randomUUID();
       const storagePath = `${props.tenantId}/procurement-quotes/${quoteTarget}/${savedQuote.id}/${evidenceId}.${extensions[evidenceFile.type]}`;
-      const { error: uploadError } = await db.storage
-        .from("gfs-private-documents")
-        .upload(storagePath, evidenceFile, { contentType: evidenceFile.type, upsert: false });
-      if (uploadError) {
-        evidenceWarning = uploadError.message;
-      } else {
+      try {
+        await uploadFileToR2({
+          file: evidenceFile,
+          fileName: evidenceFile.name,
+          category: "procurement-quotes",
+          tenantId: props.tenantId,
+          objectPath: storagePath,
+        });
         const { error: linkError } = await db
           .from("procurement_price_quotes")
           .update({
@@ -2149,9 +2152,16 @@ function DadosEstruturados(props: {
           .eq("tenant_id", props.tenantId)
           .eq("id", savedQuote.id);
         if (linkError) {
-          await db.storage.from("gfs-private-documents").remove([storagePath]);
+          await deleteFileFromR2({
+            storagePath,
+            tenantId: props.tenantId,
+            storageProvider: "r2",
+          }).catch(() => undefined);
           evidenceWarning = linkError.message;
         }
+      } catch (uploadErr) {
+        evidenceWarning =
+          uploadErr instanceof Error ? uploadErr.message : "Falha ao enviar comprovante para o R2.";
       }
     }
     setSaving(false);
@@ -2901,14 +2911,16 @@ function DadosEstruturados(props: {
   }
   async function abrirComprovanteCotacao(quote: CotacaoCompra) {
     if (!quote.evidence_storage_path) return;
-    const { data, error } = await db.storage
-      .from("gfs-private-documents")
-      .createSignedUrl(quote.evidence_storage_path, 60);
-    if (error || !data?.signedUrl) {
-      toast.error(error?.message ?? "Comprovante indisponível para consulta.");
-      return;
+    try {
+      const signedUrl = await getSignedDownloadUrl({
+        storagePath: quote.evidence_storage_path,
+        tenantId: props.tenantId,
+        fallbackToLegacyOnMissing: true,
+      });
+      window.open(signedUrl, "_blank", "noopener,noreferrer");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Comprovante indisponível para consulta.");
     }
-    window.open(data.signedUrl, "_blank", "noopener,noreferrer");
   }
 
   async function anexarComprovanteCotacao(quote: CotacaoCompra, file: File) {
@@ -2934,10 +2946,13 @@ function DadosEstruturados(props: {
     try {
       const evidenceId = crypto.randomUUID();
       const storagePath = `${props.tenantId}/procurement-quotes/${quote.procurement_item_id}/${quote.id}/${evidenceId}.${ext}`;
-      const { error: uploadError } = await db.storage
-        .from("gfs-private-documents")
-        .upload(storagePath, file, { contentType: file.type, upsert: false });
-      if (uploadError) throw uploadError;
+      await uploadFileToR2({
+        file,
+        fileName: file.name,
+        category: "procurement-quotes",
+        tenantId: props.tenantId,
+        objectPath: storagePath,
+      });
       const { error: linkError } = await db
         .from("procurement_price_quotes")
         .update({
@@ -2950,7 +2965,11 @@ function DadosEstruturados(props: {
         .eq("tenant_id", props.tenantId)
         .eq("id", quote.id);
       if (linkError) {
-        await db.storage.from("gfs-private-documents").remove([storagePath]);
+        await deleteFileFromR2({
+          storagePath,
+          tenantId: props.tenantId,
+          storageProvider: "r2",
+        }).catch(() => undefined);
         throw linkError;
       }
       toast.success("Comprovante anexado à cotação.");

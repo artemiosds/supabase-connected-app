@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { downloadBlob } from "@/lib/r2-storage-client";
 import type { Tables } from "@/integrations/supabase/types";
 import {
   DEFAULT_BRANDING,
@@ -69,11 +70,17 @@ export async function carregarTimbradoSecretaria(
   let logoBase64: string | null = null;
   let logoMime: DocumentBranding["logoMime"] = null;
   if (data.logo_storage_path) {
-    const { data: file, error: downloadError } = await db.storage
-      .from("gfs-private-documents")
-      .download(data.logo_storage_path);
-    if (downloadError || !file) {
-      throw downloadError ?? new Error("O brasão privado da Secretaria não está disponível.");
+    let file: Blob;
+    try {
+      file = await downloadBlob({
+        storagePath: data.logo_storage_path,
+        tenantId,
+        fallbackToLegacyOnMissing: true,
+      });
+    } catch (downloadError) {
+      throw downloadError instanceof Error
+        ? downloadError
+        : new Error("O brasão privado da Secretaria não está disponível.");
     }
     if (file.size < 1 || file.size > MAX_LOGO_BYTES || file.size !== data.logo_file_size) {
       throw new Error("O brasão armazenado ultrapassa o limite de 300 KB.");

@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
-import { downloadBlob, getSignedDownloadUrl, uploadFileToR2 } from "@/lib/r2-storage-client";
+import {
+  deleteFileFromR2,
+  downloadBlob,
+  getSignedDownloadUrl,
+  uploadFileToR2,
+} from "@/lib/r2-storage-client";
 
 const TENANT_ID = "11111111-1111-4111-8111-111111111111";
 
@@ -217,5 +222,55 @@ describe("r2-storage-client", () => {
         storageProvider: "r2",
       }),
     ).rejects.toThrow("Acesso negado: caminho fora do escopo da Secretaria informada.");
+  });
+
+  it("faz fallback para Supabase Storage quando R2 retorna 404 com fallbackToLegacyOnMissing=true e remove via delete_object", async () => {
+    vi.spyOn(db.auth, "getSession").mockResolvedValue({
+      data: { session: { access_token: "jwt-sessao-ativa" } as never },
+      error: null,
+    });
+
+    const createSignedUrl = vi.fn().mockResolvedValue({
+      data: { signedUrl: "https://rwbbznqtocunzrpcvjvk.supabase.co/storage/v1/object/sign/brasao" },
+      error: null,
+    });
+    vi.spyOn(db.storage, "from").mockReturnValue({
+      createSignedUrl,
+    } as never);
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: "Objeto não encontrado no R2." }), { status: 404 }),
+      )
+      .mockResolvedValueOnce(new Response(JSON.stringify({ deleted: true }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const fallbackUrl = await getSignedDownloadUrl({
+      storagePath: `${TENANT_ID}/document-branding/brasao.png`,
+      tenantId: TENANT_ID,
+      fallbackToLegacyOnMissing: true,
+    });
+    expect(fallbackUrl).toBe(
+      "https://rwbbznqtocunzrpcvjvk.supabase.co/storage/v1/object/sign/brasao",
+    );
+
+    await deleteFileFromR2({
+      storagePath: `${TENANT_ID}/document-branding/brasao.png`,
+      tenantId: TENANT_ID,
+      storageProvider: "r2",
+    });
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "/api/public/r2-storage",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          action: "delete_object",
+          storagePath: `${TENANT_ID}/document-branding/brasao.png`,
+          tenantId: TENANT_ID,
+        }),
+      }),
+    );
   });
 });

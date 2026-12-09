@@ -10,6 +10,7 @@ export type UploadFileToR2Params = {
   fileName?: string | undefined;
   category: string;
   tenantId: string;
+  objectPath?: string | undefined;
 };
 
 export type UploadFileToR2Result = {
@@ -23,9 +24,17 @@ export type GetSignedDownloadUrlParams = {
   storagePath: string;
   tenantId: string;
   storageProvider?: string | undefined;
+  fallbackToLegacyOnMissing?: boolean | undefined;
+  downloadFileName?: string | undefined;
 };
 
 export type DownloadBlobParams = GetSignedDownloadUrlParams;
+
+export type DeleteFileFromR2Params = {
+  storagePath: string;
+  tenantId: string;
+  storageProvider?: string | undefined;
+};
 
 type PresignUploadResponse = {
   uploadUrl?: unknown;
@@ -84,6 +93,23 @@ function shouldUseLegacySupabaseStorage(
   return !storagePath.startsWith(`${cleanTenant}/`);
 }
 
+async function createLegacySignedUrl(
+  storagePath: string,
+  downloadFileName?: string,
+): Promise<string> {
+  const bucket = db.storage.from(LEGACY_SUPABASE_BUCKET);
+  const { data, error } = downloadFileName
+    ? await bucket.createSignedUrl(storagePath, 3600, { download: downloadFileName })
+    : await bucket.createSignedUrl(storagePath, 3600);
+
+  if (error || !data?.signedUrl) {
+    throw new Error(
+      error?.message || "Não foi possível gerar URL assinada no armazenamento legado.",
+    );
+  }
+  return data.signedUrl;
+}
+
 export async function uploadFileToR2(params: UploadFileToR2Params): Promise<UploadFileToR2Result> {
   const tenantId = params.tenantId.trim();
   if (!tenantId) {
@@ -115,6 +141,7 @@ export async function uploadFileToR2(params: UploadFileToR2Params): Promise<Uplo
       mimeType,
       category,
       tenantId,
+      ...(params.objectPath ? { objectPath: params.objectPath } : {}),
     }),
   });
 
@@ -163,16 +190,7 @@ export async function getSignedDownloadUrl(params: GetSignedDownloadUrlParams): 
   }
 
   if (shouldUseLegacySupabaseStorage(storagePath, tenantId, params.storageProvider)) {
-    const { data, error } = await db.storage
-      .from(LEGACY_SUPABASE_BUCKET)
-      .createSignedUrl(storagePath, 3600);
-
-    if (error || !data?.signedUrl) {
-      throw new Error(
-        error?.message || "Não foi possível gerar URL assinada no armazenamento legado.",
-      );
-    }
-    return data.signedUrl;
+    return createLegacySignedUrl(storagePath, params.downloadFileName);
   }
 
   const accessToken = await resolveAccessToken();
@@ -187,8 +205,14 @@ export async function getSignedDownloadUrl(params: GetSignedDownloadUrlParams): 
       action: "get_download_url",
       storagePath,
       tenantId,
+      ...(params.fallbackToLegacyOnMissing ? { checkExists: true } : {}),
+      ...(params.downloadFileName ? { downloadFileName: params.downloadFileName } : {}),
     }),
   });
+
+  if (presignResponse.status === 404 && params.fallbackToLegacyOnMissing) {
+    return createLegacySignedUrl(storagePath, params.downloadFileName);
+  }
 
   if (!presignResponse.ok) {
     const message = await readErrorMessage(presignResponse, "Falha ao autorizar download no R2");
@@ -200,10 +224,69 @@ export async function getSignedDownloadUrl(params: GetSignedDownloadUrlParams): 
 }
 
 export async function downloadBlob(params: DownloadBlobParams): Promise<Blob> {
-  const signedUrl = await getSignedDownloadUrl(params);
+  const storagePath = params.storagePath.trim();
+  const tenantId = params.tenantId.trim();
+  const allowLegacyFallback =
+    params.fallbackToLegacyOnMissing ??
+    (params.storageProvider !== "r2" && params.storageProvider !== "supabase_storage");
+
+  if (shouldUseLegacySupabaseStorage(storagePath, tenantId, params.storageProvider)) {
+    const { data, error } = await db.storage.from(LEGACY_SUPABASE_BUCKET).download(storagePath);
+    if (error || !data) {
+      throw new Error(error?.message || "Arquivo indisponível no armazenamento legado.");
+    }
+    return data;
+  }
+
+  const signedUrl = await getSignedDownloadUrl({
+    ...params,
+    ...(allowLegacyFallback ? { fallbackToLegacyOnMissing: true } : {}),
+  });
   const response = await fetch(signedUrl);
+  if (response.status === 404 && allowLegacyFallback) {
+    const { data, error } = await db.storage.from(LEGACY_SUPABASE_BUCKET).download(storagePath);
+    if (error || !data) {
+      throw new Error(error?.message || "Arquivo indisponível no armazenamento.");
+    }
+    return data;
+  }
   if (!response.ok) {
     throw new Error(`Falha ao baixar arquivo (HTTP ${response.status}).`);
   }
   return await response.blob();
+}
+
+export async function deleteFileFromR2(params: DeleteFileFromR2Params): Promise<void> {
+  const storagePath = params.storagePath.trim();
+  if (!storagePath) return;
+
+  const tenantId = params.tenantId.trim();
+  if (!tenantId) {
+    throw new Error("Identificador da Secretaria (tenantId) é obrigatório para remoção.");
+  }
+
+  if (shouldUseLegacySupabaseStorage(storagePath, tenantId, params.storageProvider)) {
+    const { error } = await db.storage.from(LEGACY_SUPABASE_BUCKET).remove([storagePath]);
+    if (error) throw new Error(error.message);
+    return;
+  }
+
+  const accessToken = await resolveAccessToken();
+  const response = await fetch(R2_API_ENDPOINT, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify({
+      action: "delete_object",
+      storagePath,
+      tenantId,
+    }),
+  });
+
+  if (!response.ok) {
+    const message = await readErrorMessage(response, "Falha ao remover arquivo do R2");
+    throw new Error(message);
+  }
 }
