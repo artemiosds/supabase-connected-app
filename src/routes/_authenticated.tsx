@@ -202,9 +202,13 @@ function LayoutAutenticado() {
   return (
     <TenantProvider>
       <div className="flex min-h-screen bg-background">
-        <aside className="hidden w-64 shrink-0 flex-col border-r bg-sidebar md:flex">
-          <div className="flex items-center gap-3 border-b px-5 py-4">
-            <div className="flex h-9 w-9 items-center justify-center rounded-md bg-primary text-primary-foreground">
+        <aside className="relative isolate hidden w-64 shrink-0 flex-col overflow-hidden border-r border-border/60 bg-sidebar md:flex">
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-52 bg-gradient-to-b from-primary/10 via-primary/5 to-transparent"
+          />
+          <div className="flex items-center gap-3 border-b border-border/60 bg-sidebar/80 px-5 py-4 backdrop-blur supports-[backdrop-filter]:bg-sidebar/70">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm ring-1 ring-primary/25">
               <HeartPulse className="h-5 w-5" aria-hidden />
             </div>
             <div className="leading-tight">
@@ -213,17 +217,28 @@ function LayoutAutenticado() {
             </div>
           </div>
           <MenuLateral />
-          <div className="border-t p-3">
-            <p
-              className="truncate px-2 text-sm font-medium text-foreground"
-              title={session.user.email ?? undefined}
-            >
-              {session.user.email}
-            </p>
+          <div className="border-t border-border/60 bg-sidebar/80 p-3">
+            <div className="flex items-center gap-2.5 px-2">
+              <span
+                aria-hidden
+                className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary ring-1 ring-primary/15"
+              >
+                {(session.user.email ?? "U").slice(0, 2).toUpperCase()}
+              </span>
+              <div className="min-w-0">
+                <p
+                  className="truncate text-sm font-medium text-foreground"
+                  title={session.user.email ?? undefined}
+                >
+                  {session.user.email}
+                </p>
+                <p className="text-[11px] text-muted-foreground">Sessão ativa</p>
+              </div>
+            </div>
             <Button
               variant="ghost"
               size="sm"
-              className="mt-1 w-full justify-start text-muted-foreground"
+              className="mt-2 w-full justify-start text-muted-foreground hover:text-foreground"
               onClick={() => void signOut()}
             >
               <LogOut className="h-4 w-4" aria-hidden />
@@ -272,7 +287,10 @@ function LayoutAutenticado() {
                 <AtalhoCentralSuporte />
               </div>
             </header>
-            <SheetContent side="left" className="flex w-[min(84vw,18rem)] flex-col gap-0 p-0">
+            <SheetContent
+              side="left"
+              className="flex w-[min(84vw,18rem)] flex-col gap-0 border-r border-border/60 bg-sidebar p-0"
+            >
               <SheetHeader className="border-b px-5 py-4 text-left">
                 <SheetTitle className="flex items-center gap-3">
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
@@ -462,7 +480,9 @@ function MenuLateral({ onNavigate }: { onNavigate?: () => void } = {}) {
 
         return (
           <section key={grupo.id} className="space-y-1">
-            <p className="px-3 pt-4 text-xs font-semibold">{grupo.rotulo}</p>
+            <p className="px-3 pt-4 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground/80">
+              {grupo.rotulo}
+            </p>
             {itensDoGrupo.map(({ para, rotulo, icone: Icone }) => {
               const ativo =
                 pathname === para || (para !== "/painel" && pathname.startsWith(`${para}/`));
@@ -478,7 +498,7 @@ function MenuLateral({ onNavigate }: { onNavigate?: () => void } = {}) {
                   className={cn(
                     "primus-specular-button flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
                     ativo
-                      ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                      ? "bg-sidebar-accent text-sidebar-accent-foreground shadow-2xs ring-1 ring-sidebar-border/70"
                       : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
                   )}
                 >
