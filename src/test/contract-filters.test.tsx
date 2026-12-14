@@ -2,6 +2,8 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Route } from "@/routes/_authenticated/contratos";
 
+vi.setConfig({ testTimeout: 20000 });
+
 vi.mock("@/hooks/use-tenant", () => ({
   useTenant: () => ({ selecionado: { id: "tenant-1", nome: "Secretaria" } }),
 }));

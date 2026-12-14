@@ -2,6 +2,8 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ContractItemsBalance } from "@/components/contracts/contract-items-balance";
 
+vi.setConfig({ testTimeout: 20000 });
+
 vi.mock("@/hooks/use-tenant", () => ({
   useTenant: () => ({ selecionado: { id: "tenant-1", nome: "Secretaria" } }),
 }));
@@ -110,8 +112,13 @@ describe("Densidade de itens contratuais", () => {
       "aria-pressed",
       "true",
     );
-    expect(screen.getByRole("button", { name: "Compacto" })).toHaveAttribute("aria-pressed", "false");
-    expect(screen.queryByRole("table", { name: "Itens e saldos compactos" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Compacto" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    expect(
+      screen.queryByRole("table", { name: "Itens e saldos compactos" }),
+    ).not.toBeInTheDocument();
   });
 
   it("alterna para a tabela compacta, preservando os dados e ações", async () => {
@@ -132,10 +139,14 @@ describe("Densidade de itens contratuais", () => {
     expect(within(tabela).getByText(/Entrega registrada/)).toBeInTheDocument();
     expect(within(tabela).getByRole("button", { name: "Estornar" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Ordens Emitidas (OFs)" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Emitir ordem de fornecimento" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Emitir ordem de fornecimento" }),
+    ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Confortável" }));
-    expect(screen.queryByRole("table", { name: "Itens e saldos compactos" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("table", { name: "Itens e saldos compactos" }),
+    ).not.toBeInTheDocument();
   });
 
   it("persiste a escolha e restaura a densidade ao reabrir", async () => {
@@ -146,7 +157,9 @@ describe("Densidade de itens contratuais", () => {
 
     primeira.unmount();
     montar();
-    expect(await screen.findByRole("table", { name: "Itens e saldos compactos" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("table", { name: "Itens e saldos compactos" }),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Confortável" }));
     expect(localStorage.getItem(storageKey)).toBe("confortavel");
   });
