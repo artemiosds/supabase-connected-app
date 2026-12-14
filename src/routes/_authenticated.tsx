@@ -202,12 +202,8 @@ function LayoutAutenticado() {
   return (
     <TenantProvider>
       <div className="flex min-h-screen bg-background">
-        <aside className="relative isolate hidden w-64 shrink-0 flex-col overflow-hidden border-r border-border/60 bg-sidebar md:flex">
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-52 bg-gradient-to-b from-primary/10 via-primary/5 to-transparent"
-          />
-          <div className="flex items-center gap-3 border-b border-border/60 bg-sidebar/80 px-5 py-4 backdrop-blur supports-[backdrop-filter]:bg-sidebar/70">
+        <aside className="hidden w-64 shrink-0 flex-col border-r border-border/60 bg-gradient-to-b from-primary/15 via-sidebar to-sidebar md:flex">
+          <div className="flex items-center gap-3 border-b border-border/60 px-5 py-4">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm ring-1 ring-primary/25">
               <HeartPulse className="h-5 w-5" aria-hidden />
             </div>
@@ -217,34 +213,6 @@ function LayoutAutenticado() {
             </div>
           </div>
           <MenuLateral />
-          <div className="border-t border-border/60 bg-sidebar/80 p-3">
-            <div className="flex items-center gap-2.5 px-2">
-              <span
-                aria-hidden
-                className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary ring-1 ring-primary/15"
-              >
-                {(session.user.email ?? "U").slice(0, 2).toUpperCase()}
-              </span>
-              <div className="min-w-0">
-                <p
-                  className="truncate text-sm font-medium text-foreground"
-                  title={session.user.email ?? undefined}
-                >
-                  {session.user.email}
-                </p>
-                <p className="text-[11px] text-muted-foreground">Sessão ativa</p>
-              </div>
-            </div>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="mt-2 w-full justify-start text-muted-foreground hover:text-foreground"
-              onClick={() => void signOut()}
-            >
-              <LogOut className="h-4 w-4" aria-hidden />
-              Sair
-            </Button>
-          </div>
         </aside>
         <div className="flex min-w-0 flex-1 flex-col">
           <Sheet open={menuMobileAberto} onOpenChange={setMenuMobileAberto}>
@@ -285,6 +253,34 @@ function LayoutAutenticado() {
                 <SinoAlertas />
                 <ThemeToggle />
                 <AtalhoCentralSuporte />
+                <div className="hidden items-center gap-2 rounded-lg border border-border/60 bg-muted/20 px-2 py-1 sm:flex">
+                  <span
+                    aria-hidden
+                    className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[11px] font-semibold text-primary ring-1 ring-primary/15"
+                  >
+                    {(session.user.email ?? "U").slice(0, 2).toUpperCase()}
+                  </span>
+                  <div className="min-w-0">
+                    <p
+                      className="max-w-[150px] truncate text-xs font-medium text-foreground"
+                      title={session.user.email ?? undefined}
+                    >
+                      {session.user.email}
+                    </p>
+                    <p className="text-[10px] leading-none text-muted-foreground">Sessão ativa</p>
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="size-9 shrink-0 text-muted-foreground hover:text-foreground"
+                  onClick={() => void signOut()}
+                  aria-label="Sair"
+                  title="Sair"
+                >
+                  <LogOut className="h-4 w-4" aria-hidden />
+                </Button>
               </div>
             </header>
             <SheetContent
@@ -305,23 +301,6 @@ function LayoutAutenticado() {
                 </SheetTitle>
               </SheetHeader>
               <MenuLateral onNavigate={() => setMenuMobileAberto(false)} />
-              <div className="border-t p-3">
-                <p
-                  className="truncate px-2 text-sm font-medium text-foreground"
-                  title={session.user.email ?? undefined}
-                >
-                  {session.user.email}
-                </p>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="mt-1 w-full justify-start text-muted-foreground"
-                  onClick={() => void signOut()}
-                >
-                  <LogOut className="h-4 w-4" aria-hidden />
-                  Sair
-                </Button>
-              </div>
             </SheetContent>
           </Sheet>
           <main className="flex-1 p-4 md:p-8">
