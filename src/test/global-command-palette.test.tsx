@@ -214,6 +214,19 @@ describe("GlobalCommandPalette", () => {
     expect(navigate).toHaveBeenCalledWith({ to: "/fornecedores" });
   });
 
+  it("encaminha ações rápidas aos formulários da Secretaria ativa", () => {
+    tenantId = "tenant-a";
+    mockBanco();
+    render(<GlobalCommandPalette aberto onOpenChange={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole("option", { name: /Novo Processo de Compra/ }));
+    expect(navigate).toHaveBeenCalledWith({ to: "/processos", search: { novo: "dfd" } });
+    fireEvent.click(screen.getByRole("option", { name: /Novo Contrato/ }));
+    expect(navigate).toHaveBeenCalledWith({ to: "/contratos", search: { novo: 1 } });
+    fireEvent.click(screen.getByRole("option", { name: /Cadastrar Fornecedor/ }));
+    expect(navigate).toHaveBeenCalledWith({ to: "/fornecedores", search: { consulta: "cnpj" } });
+  });
+
   it("não exibe rotas bloqueadas nem ações desabilitadas", () => {
     render(
       <GlobalCommandPalette

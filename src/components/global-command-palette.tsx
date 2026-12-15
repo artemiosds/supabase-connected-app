@@ -191,8 +191,23 @@ export function GlobalCommandPalette({
     }
   }
 
-  function selecionar(rota: RotaComando) {
+  function selecionar(rota: RotaComando, acao: boolean) {
+    if (!rotaPermitida(rota) || (acao && !acoesPermitidas)) return;
     onOpenChange(false);
+    if (acao && selecionado && !loading) {
+      if (rota === "/processos") {
+        void navigate({ to: "/processos", search: { novo: "dfd" } });
+        return;
+      }
+      if (rota === "/contratos") {
+        void navigate({ to: "/contratos", search: { novo: 1 } });
+        return;
+      }
+      if (rota === "/fornecedores") {
+        void navigate({ to: "/fornecedores", search: { consulta: "cnpj" } });
+        return;
+      }
+    }
     void navigate({ to: rota });
   }
 
@@ -206,11 +221,15 @@ export function GlobalCommandPalette({
           comando.rotulo.normalize("NFD").replace(/\p{Diacritic}/gu, ""),
           ...comando.palavras,
         ]}
-        onSelect={() => selecionar(comando.rota)}
+        onSelect={() => selecionar(comando.rota, acao)}
       >
         <Icone aria-hidden />
         <span className="min-w-0 flex-1">{comando.rotulo}</span>
-        {acao && <span className="text-xs text-muted-foreground">Abrir módulo</span>}
+        {acao && (
+          <span className="text-xs text-muted-foreground">
+            {selecionado && !loading ? "Abrir formulário" : "Abrir módulo"}
+          </span>
+        )}
       </CommandItem>
     );
   }
