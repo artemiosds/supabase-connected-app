@@ -591,14 +591,19 @@ async function verifyAuthenticatedTenant(scenario) {
             `UI restore metadata missing: template HTTP ${templateResponse.status}, source HTTP ${sourceResponse.status}`,
           );
         }
-        const path = sources[0].storage_path
-          .split("/")
-          .map((segment) => encodeURIComponent(segment))
-          .join("/");
-        const download = await fetch(
-          `${apiUrl}/storage/v1/object/authenticated/gfs-private-documents/${path}`,
-          { headers },
-        );
+        const signed = await fetch("/api/public/r2-storage", {
+          method: "POST",
+          headers: { ...headers, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "get_download_url",
+            storagePath: sources[0].storage_path,
+            tenantId,
+            checkExists: true,
+          }),
+        });
+        if (!signed.ok) throw new Error("R2 restore download authorization: HTTP " + signed.status);
+        const { downloadUrl } = await signed.json();
+        const download = await fetch(downloadUrl);
         const downloaded = await download.arrayBuffer();
         const expectedBinary = Uint8Array.from(atob(expectedBase64), (character) =>
           character.charCodeAt(0),
@@ -673,21 +678,29 @@ async function verifyAuthenticatedTenant(scenario) {
           const binary = atob(value);
           return Uint8Array.from(binary, (character) => character.charCodeAt(0));
         };
-        const encodeStoragePath = (path) =>
-          path
-            .split("/")
-            .map((segment) => encodeURIComponent(segment))
-            .join("/");
-        const authenticatedObjectUrl = (path) =>
-          input.apiUrl +
-          "/storage/v1/object/authenticated/gfs-private-documents/" +
-          encodeStoragePath(path);
-        const publicObjectUrl = (path) =>
-          input.apiUrl +
-          "/storage/v1/object/public/gfs-private-documents/" +
-          encodeStoragePath(path);
-        const objectUrl = (path) =>
-          input.apiUrl + "/storage/v1/object/gfs-private-documents/" + encodeStoragePath(path);
+        const storageRequest = (body, authenticated = true) =>
+          fetch("/api/public/r2-storage", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              ...(authenticated ? { Authorization: "Bearer " + input.token } : {}),
+            },
+            body: JSON.stringify(body),
+          });
+        const authorizeDownload = (storagePath, tenantId = input.tenantId, authenticated = true) =>
+          storageRequest(
+            { action: "get_download_url", storagePath, tenantId, checkExists: true },
+            authenticated,
+          );
+        const authorizeUpload = (objectPath, tenantId = input.tenantId) =>
+          storageRequest({
+            action: "get_upload_url",
+            tenantId,
+            objectPath,
+            category: "document-branding",
+            fileName: "fixture.png",
+            mimeType: "image/png",
+          });
         const logoBytes = decodeBase64(input.logoBase64);
         const brandingResponse = await fetch(
           input.apiUrl +
@@ -706,46 +719,44 @@ async function verifyAuthenticatedTenant(scenario) {
         }
         const row = brandingRows[0];
         const logoPath = row.logo_storage_path;
-        const ownDownload = await fetch(authenticatedObjectUrl(logoPath), { headers });
+        const ownAuthorization = await authorizeDownload(logoPath);
+        if (!ownAuthorization.ok) {
+          throw new Error("R2 logo download authorization: HTTP " + ownAuthorization.status);
+        }
+        const { downloadUrl } = await ownAuthorization.json();
+        const ownDownload = await fetch(downloadUrl);
         const ownBytes = await ownDownload.arrayBuffer();
         const digest = async (bytes) =>
           Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)))
             .map((byte) => byte.toString(16).padStart(2, "0"))
             .join("");
-        const publicRead = await fetch(publicObjectUrl(logoPath));
+        // Verify both the unsigned object and the unauthenticated signing API.
+        const unsignedUrl = new URL(downloadUrl);
+        unsignedUrl.search = "";
+        const publicObject = await fetch(unsignedUrl.href);
+        const publicRead = await authorizeDownload(logoPath, input.tenantId, false);
+        if (publicObject.ok) throw new Error("Private R2 object is publicly readable");
         const crossTenantRead = input.otherLogoPath
-          ? await fetch(authenticatedObjectUrl(input.otherLogoPath), { headers })
+          ? await authorizeDownload(input.otherLogoPath, input.otherTenantId)
           : null;
         const crossWritePath =
           input.otherTenantId + "/document-branding/" + input.crossWriteFileId + ".png";
-        const crossTenantWrite = await fetch(objectUrl(crossWritePath), {
-          method: "POST",
-          headers: {
-            ...headers,
-            "Content-Type": "image/png",
-            "x-upsert": "false",
-          },
-          body: new Blob([logoBytes], { type: "image/png" }),
-        });
+        const crossTenantWrite = await authorizeUpload(crossWritePath, input.otherTenantId);
         const orphanPath = input.tenantId + "/document-branding/" + input.orphanFileId + ".png";
-        const orphanUpload = await fetch(objectUrl(orphanPath), {
-          method: "POST",
-          headers: {
-            ...headers,
-            "Content-Type": "image/png",
-            "x-upsert": "false",
-          },
+        const orphanAuthorization = await authorizeUpload(orphanPath);
+        if (!orphanAuthorization.ok) throw new Error("R2 orphan upload authorization failed");
+        const { uploadUrl } = await orphanAuthorization.json();
+        const orphanUpload = await fetch(uploadUrl, {
+          method: "PUT",
+          headers: { "Content-Type": "image/png" },
           body: new Blob([logoBytes], { type: "image/png" }),
         });
-        const orphanCleanup = await fetch(
-          input.apiUrl + "/storage/v1/object/gfs-private-documents",
-          {
-            method: "DELETE",
-            headers: { ...headers, "Content-Type": "application/json" },
-            body: JSON.stringify({ prefixes: [orphanPath] }),
-          },
-        );
-        const orphanAfterCleanup = await fetch(authenticatedObjectUrl(orphanPath), { headers });
+        const orphanCleanup = await storageRequest({
+          action: "delete_object",
+          storagePath: orphanPath,
+          tenantId: input.tenantId,
+        });
+        const orphanAfterCleanup = await authorizeDownload(orphanPath);
 
         return {
           brandingStatus: brandingResponse.status,
@@ -808,7 +819,7 @@ async function verifyAuthenticatedTenant(scenario) {
       brandingChecks.crossTenantWriteStatus >= 400,
       "a tenant must not upload logos into another tenant's path",
     );
-    assert.equal(brandingChecks.orphanUploadStatus, 200);
+    assert.ok(brandingChecks.orphanUploadStatus >= 200 && brandingChecks.orphanUploadStatus < 300);
     assert.equal(brandingChecks.orphanCleanupStatus, 200);
     assert.ok(brandingChecks.orphanAfterCleanupStatus >= 400);
     brandingPathsByTenant.set(scenario.tenantId, brandingChecks.logoPath);
