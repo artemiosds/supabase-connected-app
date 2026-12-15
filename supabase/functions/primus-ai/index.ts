@@ -490,7 +490,10 @@ Deno.serve(async (request: Request) => {
     providerCandidates = rows.filter(isAiProviderConfig);
     if (providerCandidates.length !== rows.length)
       return response(
-        { error: "Configuração inválida de provedor de IA autorizado. Solicite revisão ao Administrador Master." },
+        {
+          error:
+            "Configuração inválida de provedor de IA autorizado. Solicite revisão ao Administrador Master.",
+        },
         503,
         origin,
       );
