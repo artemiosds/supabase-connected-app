@@ -37,6 +37,7 @@ import { PncpPortfolioComplianceBanner } from "@/components/procurement/pncp-por
 import { diagnosticarConformidadeContratoPncp } from "@/lib/pncp-compliance-helper";
 import { carregarTodasAsPaginas, db, bancoNaoConfigurado } from "@/lib/db";
 import { syncContractQuotes } from "@/lib/contract-quote-sync";
+import { sugerirDadosContrato } from "@/lib/contract-process-prefill";
 import { useTenant } from "@/hooks/use-tenant";
 import { useAuth } from "@/hooks/use-auth";
 import { useFormDraft } from "@/hooks/use-form-draft";
@@ -203,6 +204,8 @@ type ProcessoOpcao = {
   id: string;
   number: string;
   title: string;
+  description?: string | null;
+  modality?: string | null;
 };
 
 const corAlerta: Record<NivelAlerta, string> = {
@@ -328,7 +331,7 @@ function Contratos() {
           carregarTodasAsPaginas<ProcessoOpcao>((inicio, fim) =>
             db
               .from("procurement_processes")
-              .select("id,number,title")
+              .select("id,number,title,description,modality")
               .eq("tenant_id", tenantId)
               .neq("status", "arquivado")
               .order("created_at", { ascending: false })
@@ -1526,6 +1529,8 @@ function NovoContrato(props: {
       },
     });
   const set = (k: keyof ContratoForm) => (v: string) => setF((current) => ({ ...current, [k]: v }));
+  const processoVinculado = props.processos.find((item) => item.id === f.process_id);
+  const sugestaoProcesso = sugerirDadosContrato(processoVinculado, MODALIDADES);
 
   useEffect(() => {
     if (!props.aberto) return;
@@ -1824,6 +1829,32 @@ function NovoContrato(props: {
                 ))}
               </SelectContent>
             </Select>
+            {!props.contrato && sugestaoProcesso && (
+              <div className="mt-2 space-y-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={salvando || sincronizando}
+                  onClick={() => {
+                    if (
+                      f.object.trim() &&
+                      sugestaoProcesso.object &&
+                      f.object !== sugestaoProcesso.object &&
+                      !window.confirm("Substituir o objeto informado pelo texto do processo?")
+                    )
+                      return;
+                    setF((current) => ({ ...current, ...sugestaoProcesso }));
+                    toast.info("Dados do processo aproveitados. Confira antes de salvar.");
+                  }}
+                >
+                  Aproveitar dados do processo
+                </Button>
+                <p className="text-xs text-muted-foreground">
+                  Sugere objeto e modalidade. Valor, fornecedor e vigência exigem conferência.
+                </p>
+              </div>
+            )}
           </Campo>
           <Campo label="Fornecedor">
             <SupplierSelect

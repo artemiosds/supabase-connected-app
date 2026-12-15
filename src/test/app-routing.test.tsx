@@ -10,27 +10,32 @@ import { Route as DocumentRoute } from "@/routes/_authenticated/documentos";
 
 // Match routes without running loaders or rendering: loaders may need a server or
 // network the test run lacks, and jsdom never loads the stylesheets React waits on.
+function validateSearch(validator: unknown, input: Record<string, unknown>): unknown {
+  if (typeof validator !== "function") throw new Error("Validador de rota indisponível");
+  return validator(input);
+}
+
 describe("App routing", () => {
   it("preserva atalhos operacionais válidos na navegação entre módulos", () => {
-    expect(ProcessRoute.options.validateSearch?.({ novo: "dfd" })).toEqual({ novo: "dfd" });
-    expect(SupplierRoute.options.validateSearch?.({ consulta: "cnpj" })).toEqual({
+    expect(validateSearch(ProcessRoute.options.validateSearch, { novo: "dfd" })).toEqual({ novo: "dfd" });
+    expect(validateSearch(SupplierRoute.options.validateSearch, { consulta: "cnpj" })).toEqual({
       consulta: "cnpj",
     });
-    expect(ContractRoute.options.validateSearch?.({ contrato: "c1", renovacao: 1 })).toEqual({
+    expect(validateSearch(ContractRoute.options.validateSearch, { contrato: "c1", renovacao: 1 })).toEqual({
       contrato: "c1",
       renovacao: 1,
     });
-    expect(DocumentRoute.options.validateSearch?.({ processo: "p1", tipo: "dfd" })).toEqual({
+    expect(validateSearch(DocumentRoute.options.validateSearch, { processo: "p1", tipo: "dfd" })).toEqual({
       processo: "p1",
       tipo: "dfd",
     });
   });
 
   it("ignora parâmetros operacionais malformados", () => {
-    expect(ProcessRoute.options.validateSearch?.({ novo: true })).toEqual({});
-    expect(SupplierRoute.options.validateSearch?.({ consulta: "outro" })).toEqual({});
-    expect(ContractRoute.options.validateSearch?.({ saldo: 2, renovacao: false })).toEqual({});
-    expect(DocumentRoute.options.validateSearch?.({ processo: 123, modelo: [] })).toEqual({});
+    expect(validateSearch(ProcessRoute.options.validateSearch, { novo: true })).toEqual({});
+    expect(validateSearch(SupplierRoute.options.validateSearch, { consulta: "outro" })).toEqual({});
+    expect(validateSearch(ContractRoute.options.validateSearch, { saldo: 2, renovacao: false })).toEqual({});
+    expect(validateSearch(DocumentRoute.options.validateSearch, { processo: 123, modelo: [] })).toEqual({});
   });
 
   it("matches a page for / instead of falling back to not found", () => {
