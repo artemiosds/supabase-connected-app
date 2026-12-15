@@ -43,7 +43,8 @@ export function ListPagination({ pagination, label }: { pagination: Pagination; 
         Anterior
       </Button>
       <p className="text-center text-sm text-muted-foreground" aria-live="polite">
-        Página {pagination.page} de {pagination.totalPages} · Registros {pagination.start}–{pagination.end}
+        Página {pagination.page} de {pagination.totalPages} · Registros {pagination.start}–
+        {pagination.end}
       </p>
       <Button
         type="button"
