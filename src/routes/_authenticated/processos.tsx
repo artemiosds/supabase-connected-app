@@ -133,6 +133,7 @@ export const Route = createFileRoute("/_authenticated/processos")({
       ? { processo: search["processo"] }
       : {}),
     ...(isProcessView(search["visao"]) ? { visao: search["visao"] } : {}),
+    ...(search["novo"] === "dfd" ? { novo: "dfd" as const } : {}),
   }),
 });
 
@@ -194,7 +195,7 @@ function Processos() {
   const navigate = useNavigate();
   const { selecionado } = useTenant();
   const { session } = useAuth();
-  const { processo: processoParam, visao: visaoParam } = Route.useSearch();
+  const { processo: processoParam, visao: visaoParam, novo: novoParam } = Route.useSearch();
   const navigateView = Route.useNavigate();
   const userId = session?.user.id ?? "";
   const [processos, setProcessos] = useState<Processo[]>([]);
@@ -224,17 +225,6 @@ function Processos() {
     Map<string, { responsible_name: string | null; due_date: string | null }>
   >(new Map());
   const members = useAssignees(abertoId || novo ? selecionado?.id : undefined);
-  useEffect(() => {
-    const url = new URL(window.location.href);
-    const id = url.searchParams.get("processo");
-    if (id) setAbertoId(id);
-    if (url.searchParams.get("novo") === "dfd") {
-      setNovoViaDfd(true);
-      setNovo(true);
-      url.searchParams.delete("novo");
-      window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
-    }
-  }, []);
   const [dadosAbertos, setDadosAbertos] = useState(false);
   const [transicaoAberta, setTransicaoAberta] = useState(false);
   const [totalItensProcurement, setTotalItensProcurement] = useState(0);
@@ -382,6 +372,30 @@ function Processos() {
       setAbertoId(processoParam);
     }
   }, [processoParam, processos]);
+
+  useEffect(() => {
+    if (novoParam !== "dfd" || loading || !selecionado?.id || tenantCarregadoId !== selecionado.id)
+      return;
+    if (!pendente && !erro && docCaps.can_create) {
+      setNovoViaDfd(true);
+      setNovo(true);
+    } else {
+      toast.error("Não foi possível iniciar a demanda com as permissões atuais.");
+    }
+    void navigateView({
+      search: ({ novo: _novo, ...previous }) => previous,
+      replace: true,
+    });
+  }, [
+    novoParam,
+    loading,
+    selecionado?.id,
+    tenantCarregadoId,
+    pendente,
+    erro,
+    docCaps.can_create,
+    navigateView,
+  ]);
 
   const checklistIndex = useMemo(() => indexProcessChecklist(itens), [itens]);
   const checklistDoProcesso = (id: string) => checklistIndex.get(id)?.items ?? [];
@@ -963,7 +977,7 @@ function Processos() {
       )}
 
       <NovoProcesso
-        aberto={novo}
+        aberto={novo && docCaps.can_create}
         onFechar={() => {
           setNovo(false);
           setNovoViaDfd(false);
@@ -976,7 +990,7 @@ function Processos() {
           if (novoViaDfd) {
             void navigate({
               to: "/documentos",
-              search: { processo: processoId, tipo: "dfd" } as never,
+              search: { processo: processoId, tipo: "dfd" },
             });
           }
         }}

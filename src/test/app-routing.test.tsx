@@ -3,10 +3,36 @@ import { createRouter, rootRouteId } from "@tanstack/react-router";
 import { describe, expect, it } from "vitest";
 
 import { routeTree } from "@/routeTree.gen";
+import { Route as ProcessRoute } from "@/routes/_authenticated/processos";
+import { Route as SupplierRoute } from "@/routes/_authenticated/fornecedores";
+import { Route as ContractRoute } from "@/routes/_authenticated/contratos";
+import { Route as DocumentRoute } from "@/routes/_authenticated/documentos";
 
 // Match routes without running loaders or rendering: loaders may need a server or
 // network the test run lacks, and jsdom never loads the stylesheets React waits on.
 describe("App routing", () => {
+  it("preserva atalhos operacionais válidos na navegação entre módulos", () => {
+    expect(ProcessRoute.options.validateSearch?.({ novo: "dfd" })).toEqual({ novo: "dfd" });
+    expect(SupplierRoute.options.validateSearch?.({ consulta: "cnpj" })).toEqual({
+      consulta: "cnpj",
+    });
+    expect(ContractRoute.options.validateSearch?.({ contrato: "c1", renovacao: 1 })).toEqual({
+      contrato: "c1",
+      renovacao: 1,
+    });
+    expect(DocumentRoute.options.validateSearch?.({ processo: "p1", tipo: "dfd" })).toEqual({
+      processo: "p1",
+      tipo: "dfd",
+    });
+  });
+
+  it("ignora parâmetros operacionais malformados", () => {
+    expect(ProcessRoute.options.validateSearch?.({ novo: true })).toEqual({});
+    expect(SupplierRoute.options.validateSearch?.({ consulta: "outro" })).toEqual({});
+    expect(ContractRoute.options.validateSearch?.({ saldo: 2, renovacao: false })).toEqual({});
+    expect(DocumentRoute.options.validateSearch?.({ processo: 123, modelo: [] })).toEqual({});
+  });
+
   it("matches a page for / instead of falling back to not found", () => {
     const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
     const matches = router.matchRoutes("/");

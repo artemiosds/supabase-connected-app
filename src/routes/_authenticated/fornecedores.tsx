@@ -102,10 +102,12 @@ export const Route = createFileRoute("/_authenticated/fornecedores")({
     ],
   }),
   component: Fornecedores,
-  validateSearch: (search: Record<string, unknown>) =>
-    typeof search["fornecedor"] === "string" && search["fornecedor"].length > 0
+  validateSearch: (search: Record<string, unknown>) => ({
+    ...(typeof search["fornecedor"] === "string" && search["fornecedor"].length > 0
       ? { fornecedor: search["fornecedor"] }
-      : {},
+      : {}),
+    ...(search["consulta"] === "cnpj" ? { consulta: "cnpj" as const } : {}),
+  }),
 });
 
 type Fornecedor = Tables<"suppliers">;
@@ -183,7 +185,8 @@ const CATEGORIAS: { value: Categoria; label: string }[] = [
 ];
 
 function Fornecedores() {
-  const { fornecedor: fornecedorParam } = Route.useSearch();
+  const { fornecedor: fornecedorParam, consulta: consultaParam } = Route.useSearch();
+  const navigateShortcut = Route.useNavigate();
   const fornecedorParamRef = useRef<string | null>(null);
   const { selecionado, bancoPendente } = useTenant();
   const { session } = useAuth();
@@ -448,13 +451,21 @@ function Fornecedores() {
 
   useEffect(() => {
     if (loading || !selecionado?.id || tenantCarregadoId !== selecionado.id) return;
-    const url = new URL(window.location.href);
-    if (url.searchParams.get("consulta") !== "cnpj") return;
+    if (consultaParam !== "cnpj") return;
     if (capacidades.can_create) abrirNovo();
     else toast.error("Seu perfil não possui permissão para iniciar a consulta pelo cadastro.");
-    url.searchParams.delete("consulta");
-    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
-  }, [loading, selecionado?.id, tenantCarregadoId, capacidades.can_create]);
+    void navigateShortcut({
+      search: ({ consulta: _consulta, ...previous }) => previous,
+      replace: true,
+    });
+  }, [
+    loading,
+    selecionado?.id,
+    tenantCarregadoId,
+    capacidades.can_create,
+    consultaParam,
+    navigateShortcut,
+  ]);
 
   function abrirEdicao(fornecedor: Fornecedor) {
     consultaCnpjRef.current += 1;

@@ -84,8 +84,9 @@ jobs:
       - name: Install locked dependencies
         run: bun install --frozen-lockfile
 
-      - name: Run native Bun unit tests
-        run: bun test
+      - name: Run native Bun runtime tests
+        # The full application suite uses Vitest mocks and jsdom; it remains in validate.
+        run: bun test --config ./tests/bun/bunfig.toml ./tests/bun/runtime.test.js
 
   database-security:
     runs-on: ubuntu-latest

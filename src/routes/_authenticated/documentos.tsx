@@ -156,11 +156,27 @@ export const Route = createFileRoute("/_authenticated/documentos")({
     ],
   }),
   component: Documentos,
-  validateSearch: (search: Record<string, unknown>) =>
-    typeof search["documento"] === "string" && search["documento"].length > 0
-      ? { documento: search["documento"] }
-      : {},
+  validateSearch: (search: Record<string, unknown>): DocumentSearch => {
+    const result: DocumentSearch = {};
+    for (const key of DOCUMENT_SEARCH_KEYS) {
+      const value = search[key];
+      if (typeof value === "string" && value.trim()) result[key] = value;
+    }
+    return result;
+  },
 });
+
+const DOCUMENT_SEARCH_KEYS = [
+  "documento",
+  "fornecedor",
+  "processo",
+  "contrato",
+  "tipo",
+  "modelo",
+  "modeloId",
+] as const;
+
+type DocumentSearch = Partial<Record<(typeof DOCUMENT_SEARCH_KEYS)[number], string | undefined>>;
 
 type Fornecedor = Pick<Tables<"suppliers">, "id" | "legal_name" | "trade_name" | "cnpj" | "city">;
 type DocumentoFornecedor = Tables<"supplier_documents">;
@@ -334,7 +350,15 @@ function situacaoVencimento(data: string | null): {
 
 function Documentos() {
   const { selecionado } = useTenant();
-  const { documento: documentoParam } = Route.useSearch();
+  const {
+    documento: documentoParam,
+    processo: processoAtalho,
+    contrato: contratoAtalho,
+    tipo: tipoAtalho,
+    modelo: modeloAtalho,
+    modeloId: modeloIdAtalho,
+  } = Route.useSearch();
+  const navigateShortcut = Route.useNavigate();
   const documentoParamRef = useRef<string | null>(null);
   const tenantIdRef = useRef<string | null>(selecionado?.id ?? null);
   tenantIdRef.current = selecionado?.id ?? null;
@@ -2386,28 +2410,27 @@ function Documentos() {
   }
 
   useEffect(() => {
-    if (loading || !selecionado?.id || typeof window === "undefined") return;
-    const params = new URLSearchParams(window.location.search);
-    const processoId = params.get("processo");
-    const contratoId = params.get("contrato");
-    const tipoSolicitado = params.get("tipo");
-    const codigoModelo = params.get("modelo");
-    const modeloIdSolicitado = params.get("modeloId");
+    if (loading || !selecionado?.id || tenantCarregadoId !== selecionado.id) return;
+    const processoId = processoAtalho;
+    const contratoId = contratoAtalho;
+    const tipoSolicitado = tipoAtalho;
+    const codigoModelo = modeloAtalho;
+    const modeloIdSolicitado = modeloIdAtalho;
     if ((!processoId && !contratoId) || (!tipoSolicitado && !codigoModelo && !modeloIdSolicitado))
       return;
 
     const limparParametros = () => {
-      params.delete("processo");
-      params.delete("contrato");
-      params.delete("tipo");
-      params.delete("modelo");
-      params.delete("modeloId");
-      const query = params.toString();
-      window.history.replaceState(
-        window.history.state,
-        "",
-        `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`,
-      );
+      void navigateShortcut({
+        search: (previous) => ({
+          ...previous,
+          processo: undefined,
+          contrato: undefined,
+          tipo: undefined,
+          modelo: undefined,
+          modeloId: undefined,
+        }),
+        replace: true,
+      });
     };
 
     if (!capacidades.can_create) {
@@ -2494,6 +2517,13 @@ function Documentos() {
     capacidades.can_create,
     capacidades.can_manage_templates,
     moduloModelosAtivo,
+    tenantCarregadoId,
+    processoAtalho,
+    contratoAtalho,
+    tipoAtalho,
+    modeloAtalho,
+    modeloIdAtalho,
+    navigateShortcut,
   ]);
 
   function selecionarModelo(id: string) {

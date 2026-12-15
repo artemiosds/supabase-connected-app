@@ -107,6 +107,10 @@ export const Route = createFileRoute("/_authenticated/contratos")({
       ? { contrato: search["contrato"] }
       : {}),
     ...(isContractTab(search["aba"]) ? { aba: search["aba"] } : {}),
+    ...(search["novo"] === "1" || search["novo"] === 1 ? { novo: 1 as const } : {}),
+    ...(search["aditivo"] === "novo" ? { aditivo: "novo" as const } : {}),
+    ...(search["renovacao"] === "1" || search["renovacao"] === 1 ? { renovacao: 1 as const } : {}),
+    ...(search["saldo"] === "1" || search["saldo"] === 1 ? { saldo: 1 as const } : {}),
   }),
 });
 
@@ -211,7 +215,14 @@ const corAlerta: Record<NivelAlerta, string> = {
 };
 
 function Contratos() {
-  const { contrato: contratoParam, aba: abaParam } = Route.useSearch();
+  const {
+    contrato: contratoParam,
+    aba: abaParam,
+    novo: novoParam,
+    aditivo: aditivoParam,
+    renovacao: renovacaoParam,
+    saldo: saldoParam,
+  } = Route.useSearch();
   const navigateTab = Route.useNavigate();
   const { selecionado } = useTenant();
   const { session } = useAuth();
@@ -244,7 +255,6 @@ function Contratos() {
   const [aba, setAba] = useState<ContractTab>(abaParam ?? "contratos");
   useEffect(() => {
     setAba(abaParam ?? "contratos");
-    setBusca("");
   }, [abaParam]);
   const [busca, setBusca] = useState("");
   const [tipoAditivo, setTipoAditivo] = useState("todos");
@@ -377,14 +387,12 @@ function Contratos() {
   // Abre atalhos do painel e do sino somente após carregar o contexto da Secretaria.
   useEffect(() => {
     if (loading || !selecionado?.id || tenantCarregadoId !== selecionado.id) return;
-    const url = new URL(window.location.href);
-    const novo = url.searchParams.get("novo");
-    const contractId = url.searchParams.get("contrato");
-    const novoAditivo = url.searchParams.get("aditivo") === "novo";
-    const renovacao = url.searchParams.get("renovacao") === "1";
-    if (!novo && !contractId && !renovacao) return;
+    const contractId = contratoParam;
+    const novoAditivo = aditivoParam === "novo";
+    const renovacao = renovacaoParam === 1;
+    if (!novoParam && !contractId && !renovacao) return;
     if (renovacao) setAba("renovacoes");
-    if (novo === "1") {
+    if (novoParam === 1 && !pendente && !erro) {
       setContratoEditando(null);
       setNovoAberto(true);
     }
@@ -401,20 +409,39 @@ function Contratos() {
         setFiltro("todos");
         setSomenteMeus(false);
         setBusca(contrato.number);
-        if (url.searchParams.get("saldo") === "1") setSaldoContratoId(contrato.id);
+        if (saldoParam === 1) setSaldoContratoId(contrato.id);
         document.getElementById(`contrato-${contractId}`)?.scrollIntoView({
           behavior: "smooth",
           block: "center",
         });
       }
     }
-    url.searchParams.delete("novo");
-    url.searchParams.delete("contrato");
-    url.searchParams.delete("aditivo");
-    url.searchParams.delete("renovacao");
-    url.searchParams.delete("saldo");
-    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
-  }, [loading, selecionado?.id, tenantCarregadoId, lista, contratoParam]);
+    void navigateTab({
+      search: ({ aba: currentTab }) => ({
+        ...(renovacao
+          ? { aba: "renovacoes" as const }
+          : contractId && !novoAditivo
+            ? { aba: "contratos" as const }
+            : currentTab
+              ? { aba: currentTab }
+              : {}),
+      }),
+      replace: true,
+    });
+  }, [
+    loading,
+    selecionado?.id,
+    tenantCarregadoId,
+    lista,
+    contratoParam,
+    novoParam,
+    aditivoParam,
+    renovacaoParam,
+    saldoParam,
+    pendente,
+    erro,
+    navigateTab,
+  ]);
 
   const dadosTenantAtual = !!selecionado?.id && tenantCarregadoId === selecionado.id;
   const listaAtual = useMemo(() => (dadosTenantAtual ? lista : []), [dadosTenantAtual, lista]);
