@@ -34,6 +34,18 @@ age-keygen -o sms2-backup-identity.txt
 
 O comando mostra a chave pública `age1...` e grava a identidade privada no arquivo. Copie apenas a chave pública para `AGE_RECIPIENT`. Guarde `sms2-backup-identity.txt` em um gerenciador de senhas ou mídia offline criptografada. **Nunca envie a identidade privada ao GitHub nem a compartilhe.** Sem ela, os arquivos criptografados não podem ser recuperados.
 
+## Cobertura de Cloudflare R2 (Fase 12)
+
+O backup original foi definido antes da migração de anexos para R2. A rotina continua a exportar o GED legado, mas **não comprova a recuperação dos objetos R2** enquanto essa cobertura não for habilitada.
+
+Configure variáveis de repositório `R2_BACKUP_ACCOUNT_ID`, `R2_BACKUP_BUCKET_NAME` (o bucket privado da aplicação) e secrets `R2_BACKUP_ACCESS_KEY_ID`, `R2_BACKUP_SECRET_ACCESS_KEY` com uma credencial dedicada de leitura, limitada a esse bucket. Não reutilize a chave administrativa de upload/exclusão. Após verificar a configuração, habilite `R2_BACKUP_ENABLED=true`.
+
+O exportador usa o endpoint HTTPS da conta, pagina a listagem, baixa cada objeto com verificação de ETag/tamanho e grava SHA-256. O TAR criptografado contém `storage/r2/manifest.json`, que associa a chave S3 original ao arquivo `objects/<hash>`. Na recuperação, valide cada SHA-256 e tamanho; restaure o conteúdo sob a chave original em um bucket **privado e separado**, preservando o Content-Type. Nunca restaure sobre o bucket ativo durante um ensaio.
+
+O arquivo `R2-COVERAGE.txt` identifica se R2 foi incluído. Se a opção estiver habilitada e o exportador falhar, o job não publica um pacote declarado completo. Se estiver desabilitada, a rotina legada continua como backup parcial, com aviso explícito. O backup lógico não é um snapshot transacional simultâneo de banco e objetos; suspenda mudanças durante o ensaio controlado, quando necessário.
+
+A identidade privada age continua sob custódia externa. A evidência de fechamento exige restore em destino separado e verificação do manifesto, vínculos Auth, arquivos GED/R2, permissões e downloads. Não registre credenciais ou chaves de objetos em logs públicos.
+
 ## Execução
 
 1. Abra GitHub → Actions → **Encrypted SMS2 backup**.
