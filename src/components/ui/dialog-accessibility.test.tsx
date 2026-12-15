@@ -24,7 +24,9 @@ describe("diálogos acessíveis", () => {
       </Dialog>,
     );
     fireEvent.click(screen.getByRole("button", { name: "Abrir formulário" }));
-    expect(screen.getByRole("dialog", { name: "Formulário" })).toBeInTheDocument();
+    const dialog = screen.getByRole("dialog", { name: "Formulário" });
+    expect(dialog).toBeInTheDocument();
+    expect(dialog).toHaveClass("max-h-[calc(100dvh_-_1rem)]", "overflow-y-auto");
     fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
@@ -41,7 +43,9 @@ describe("diálogos acessíveis", () => {
       </AlertDialog>,
     );
     fireEvent.click(screen.getByRole("button", { name: "Revisar alteração" }));
-    expect(screen.getByRole("alertdialog", { name: "Confirmar alteração" })).toBeInTheDocument();
+    const dialog = screen.getByRole("alertdialog", { name: "Confirmar alteração" });
+    expect(dialog).toBeInTheDocument();
+    expect(dialog).toHaveClass("max-h-[calc(100dvh_-_1rem)]", "overflow-y-auto");
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   });
