@@ -281,7 +281,7 @@ VALUES (
   '10000000-0000-4000-8000-000000000001',
   'active',
   'active',
-  '{"processos":true}'::jsonb
+  '{"processos":true,"pca":true}'::jsonb
 );
 
 INSERT INTO public.profiles(id,full_name)
@@ -291,7 +291,9 @@ ON CONFLICT(id) DO NOTHING;
 INSERT INTO public.permissions(code,name,description,module)
 VALUES
  ('documents:view','View documents','Synthetic procurement test','documents'),
- ('documents:update','Update documents','Synthetic procurement test','documents')
+ ('documents:update','Update documents','Synthetic procurement test','documents'),
+ ('documents:create','Create documents','Synthetic procurement test','documents'),
+ ('documents:approve','Approve documents','Synthetic procurement test','documents')
 ON CONFLICT(code) DO NOTHING;
 
 INSERT INTO public.tenant_roles(id,tenant_id,name,slug,description,is_system)

@@ -126,8 +126,14 @@ jobs:
       - name: Apply migrations to disposable local database
         run: supabase db reset --local
 
+      - name: Inventory disposable database security grants
+        run: |
+          set -euo pipefail
+          eval "$(supabase status -o env)"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f scripts/ci-database-security-inventory.sql
+
       - name: Run database security regression tests
-        run: supabase test db
+        run: supabase test db --local
 
       - name: Verify encrypted synthetic backup restores into disposable PostgreSQL
         run: |

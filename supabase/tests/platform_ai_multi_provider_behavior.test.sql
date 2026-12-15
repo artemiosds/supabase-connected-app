@@ -1,4 +1,22 @@
 BEGIN;
+CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
+SELECT extensions.plan(1);
+
+-- Isolated identities, membership and tenant; everything is rolled back.
+-- Never use existing users, tenants or provider credentials for this test.
+INSERT INTO auth.users (id,aud,role,email,encrypted_password,raw_app_meta_data,raw_user_meta_data)
+VALUES
+  ('a1000000-0000-4000-8000-000000000001','authenticated','authenticated','ai-admin-fixture@example.invalid','','{}','{"full_name":"AI test admin"}'),
+  ('a1000000-0000-4000-8000-000000000002','authenticated','authenticated','ai-member-fixture@example.invalid','','{}','{"full_name":"AI test member"}');
+INSERT INTO public.profiles (id,full_name)
+VALUES ('a1000000-0000-4000-8000-000000000001','AI test admin'),('a1000000-0000-4000-8000-000000000002','AI test member')
+ON CONFLICT (id) DO NOTHING;
+INSERT INTO public.platform_admins (user_id,is_active)
+VALUES ('a1000000-0000-4000-8000-000000000001',true);
+INSERT INTO public.tenants (id,name,slug,created_by,status,commercial_status,enabled_modules)
+VALUES ('a1000000-0000-4000-8000-000000000003','Secretaria AI Fixture','secretaria-ai-fixture','a1000000-0000-4000-8000-000000000001','active','active','{"processos":true,"documentos":true,"fornecedores":true,"contratos":true}');
+INSERT INTO public.tenant_memberships (tenant_id,user_id,status)
+VALUES ('a1000000-0000-4000-8000-000000000003','a1000000-0000-4000-8000-000000000002','active');
 
 DO $test$
 DECLARE
@@ -13,29 +31,8 @@ DECLARE
   v_global_enabled boolean;
   v_tenant_enabled boolean;
 BEGIN
-  SELECT user_id INTO v_actor
-  FROM public.platform_admins
-  WHERE is_active = true
-  LIMIT 1;
-
-  SELECT id INTO v_tenant
-  FROM public.tenants
-  WHERE status = 'active'
-    AND (
-      commercial_status = 'active'
-      OR (
-        commercial_status = 'trial'
-        AND trial_starts_at IS NOT NULL
-        AND trial_starts_at <= pg_catalog.now()
-        AND trial_ends_at IS NOT NULL
-        AND trial_ends_at > pg_catalog.now()
-      )
-    )
-  LIMIT 1;
-
-  IF v_actor IS NULL OR v_tenant IS NULL THEN
-    RAISE EXCEPTION 'Active test principals unavailable.';
-  END IF;
+  v_actor := 'a1000000-0000-4000-8000-000000000001';
+  v_tenant := 'a1000000-0000-4000-8000-000000000003';
 
   v_saved := public.platform_ai_save_provider(
     v_actor, NULL, 'Primary fixture rollback', 'openai',
@@ -128,4 +125,6 @@ BEGIN
 END
 $test$;
 
+SELECT extensions.pass('AI behavioral assertions completed without an exception');
+SELECT * FROM extensions.finish();
 ROLLBACK;

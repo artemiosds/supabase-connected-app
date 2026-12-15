@@ -1,6 +1,24 @@
--- Activation and feature-permission smoke test using existing connected providers.
+-- Activation and feature-permission smoke test with a synthetic provider.
 -- Every change, audit row and claim is rolled back; no model API is invoked.
 BEGIN;
+CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
+SELECT extensions.plan(1);
+
+-- Isolated identities, membership and tenant; everything is rolled back.
+-- Never use existing users, tenants or provider credentials for this test.
+INSERT INTO auth.users (id,aud,role,email,encrypted_password,raw_app_meta_data,raw_user_meta_data)
+VALUES
+  ('a1000000-0000-4000-8000-000000000001','authenticated','authenticated','ai-admin-fixture@example.invalid','','{}','{"full_name":"AI test admin"}'),
+  ('a1000000-0000-4000-8000-000000000002','authenticated','authenticated','ai-member-fixture@example.invalid','','{}','{"full_name":"AI test member"}');
+INSERT INTO public.profiles (id,full_name)
+VALUES ('a1000000-0000-4000-8000-000000000001','AI test admin'),('a1000000-0000-4000-8000-000000000002','AI test member')
+ON CONFLICT (id) DO NOTHING;
+INSERT INTO public.platform_admins (user_id,is_active)
+VALUES ('a1000000-0000-4000-8000-000000000001',true);
+INSERT INTO public.tenants (id,name,slug,created_by,status,commercial_status,enabled_modules)
+VALUES ('a1000000-0000-4000-8000-000000000003','Secretaria AI Fixture','secretaria-ai-fixture','a1000000-0000-4000-8000-000000000001','active','active','{"processos":true,"documentos":true,"fornecedores":true,"contratos":true}');
+INSERT INTO public.tenant_memberships (tenant_id,user_id,status)
+VALUES ('a1000000-0000-4000-8000-000000000003','a1000000-0000-4000-8000-000000000002','active');
 
 DO $activation$
 DECLARE
@@ -13,36 +31,18 @@ DECLARE
   v_claimed boolean;
   v_ready boolean;
 BEGIN
-  SELECT user_id INTO v_admin
-  FROM public.platform_admins WHERE is_active = true LIMIT 1;
+  v_admin := 'a1000000-0000-4000-8000-000000000001';
+  v_tenant := 'a1000000-0000-4000-8000-000000000003';
+  v_member := 'a1000000-0000-4000-8000-000000000002';
 
-  SELECT id INTO v_tenant
-  FROM public.tenants
-  WHERE status = 'active'
-    AND (
-      commercial_status = 'active'
-      OR (
-        commercial_status = 'trial' AND trial_starts_at <= pg_catalog.now()
-        AND trial_ends_at > pg_catalog.now()
-      )
-    ) LIMIT 1;
-
-  SELECT user_id INTO v_member
-  FROM public.tenant_memberships
-  WHERE tenant_id = v_tenant AND status = 'active' LIMIT 1;
-
-  SELECT p.id INTO v_provider
-  FROM public.platform_ai_providers p
-  JOIN public.platform_ai_tenant_provider_access a
-    ON a.provider_id = p.id
-  WHERE a.tenant_id = v_tenant
-    AND a.is_allowed = true
-    AND p.status = 'connected' AND p.is_enabled = true
-  ORDER BY p.created_at LIMIT 1;
-
-  IF v_admin IS NULL OR v_tenant IS NULL OR v_member IS NULL OR v_provider IS NULL THEN
-    RAISE EXCEPTION 'Missing connected authorized provider, active tenant or test principal.';
-  END IF;
+  -- Simulate only the validated provider state; no external request is made.
+  v_provider := (public.platform_ai_save_provider(
+    v_admin, NULL, 'Activation fixture', 'openai',
+    'activation-test-model', NULL, NULL,
+    'synthetic-activation-fixture-credential-123456', 0, 0, 100
+  )->>'provider_id')::uuid;
+  PERFORM public.platform_ai_update_provider_test_status(v_admin, v_provider, 'connected');
+  PERFORM public.platform_ai_set_tenant_providers(v_admin, v_tenant, ARRAY[v_provider]);
 
   v_flags := '{
     "assistant": true,
@@ -100,4 +100,6 @@ BEGIN
 END;
 $activation$;
 
+SELECT extensions.pass('AI behavioral assertions completed without an exception');
+SELECT * FROM extensions.finish();
 ROLLBACK;
