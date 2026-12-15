@@ -51,12 +51,12 @@ export function parseSidebarPreferences(raw: string | null): SidebarPreferences 
     if (!data || typeof data !== "object" || Array.isArray(data)) return defaults;
     const value = data as Record<string, unknown>;
     return {
-      compact: value.compact === true,
-      favorites: validList(value.favorites, ROUTES, ROUTES.size),
-      recent: validList(value.recent, ROUTES, 5),
-      closedGroups: validList(value.closedGroups, GROUPS, GROUPS.size),
-      closedModules: Array.isArray(value.closedModules)
-        ? validList(value.closedModules, MODULES, MODULES.size)
+      compact: value["compact"] === true,
+      favorites: validList(value["favorites"], ROUTES, ROUTES.size),
+      recent: validList(value["recent"], ROUTES, 5),
+      closedGroups: validList(value["closedGroups"], GROUPS, GROUPS.size),
+      closedModules: Array.isArray(value["closedModules"])
+        ? validList(value["closedModules"], MODULES, MODULES.size)
         : defaults.closedModules,
     };
   } catch {

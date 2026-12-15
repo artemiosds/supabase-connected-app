@@ -51,7 +51,7 @@ export default {
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
       const normalized = await normalizeCatastrophicSsrResponse(response);
-      return applySecurityHeaders(normalized, request);
+      return applySecurityHeaders(normalized, request, import.meta.env.DEV);
     } catch (error) {
       console.error(error);
       return applySecurityHeaders(
@@ -60,6 +60,7 @@ export default {
           headers: { "content-type": "text/html; charset=utf-8" },
         }),
         request,
+        import.meta.env.DEV,
       );
     }
   },

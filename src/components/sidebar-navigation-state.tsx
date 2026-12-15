@@ -34,11 +34,11 @@ export function SidebarNavigationProvider({ children }: { children: ReactNode })
   const preferences = ready ? state.preferences : EMPTY;
   const update = useCallback(
     (change: (current: SidebarPreferences) => SidebarPreferences) => {
-      setState((current) =>
-        current.scope === scope && scope
-          ? { scope, preferences: change(current.preferences) }
-          : current,
-      );
+      setState((current) => {
+        if (current.scope !== scope || !scope) return current;
+        const preferences = change(current.preferences);
+        return preferences === current.preferences ? current : { scope, preferences };
+      });
     },
     [scope],
   );
@@ -71,7 +71,7 @@ export function SidebarNavigationProvider({ children }: { children: ReactNode })
     getTenantAccessState(selecionado) === "allowed" &&
     !supportAccess?.is_agent &&
     !supportAccess?.session_id;
-  const contractsEnabled = enabled && selecionado?.enabled_modules.contratos === true;
+  const contractsEnabled = enabled && selecionado?.enabled_modules["contratos"] === true;
   useEffect(() => {
     let active = true;
     let request = 0;

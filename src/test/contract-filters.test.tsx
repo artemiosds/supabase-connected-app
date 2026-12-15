@@ -105,6 +105,7 @@ const aditivos = [
   },
 ];
 let semContratos = false;
+const navigateTab = vi.fn();
 
 vi.mock("@/lib/db", () => ({
   bancoNaoConfigurado: () => false,
@@ -143,6 +144,8 @@ function montar() {
 beforeEach(() => {
   semContratos = false;
   vi.spyOn(Route, "useSearch").mockReturnValue({});
+  navigateTab.mockClear();
+  vi.spyOn(Route, "useNavigate").mockReturnValue(navigateTab);
 });
 
 afterEach(() => {
@@ -151,6 +154,13 @@ afterEach(() => {
 });
 
 describe("Filtros de contratos e aditivos", () => {
+  it("abre a central de aditivos pelo parâmetro de navegação do menu", async () => {
+    vi.spyOn(Route, "useSearch").mockReturnValue({ aba: "aditivos" });
+    montar();
+    expect(await screen.findByText("AD-001")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Pesquisar aditivos" })).toBeInTheDocument();
+  });
+
   it("limpa busca, alerta e filtro de gestão com o botão da barra", async () => {
     montar();
     await screen.findByText("Exibindo 3 de 3 contrato(s).");
@@ -218,6 +228,7 @@ describe("Filtros de contratos e aditivos", () => {
     montar();
     await screen.findByText("Exibindo 3 de 3 contrato(s).");
     fireEvent.click(screen.getByRole("button", { name: /Central de aditivos/ }));
+    expect(navigateTab).toHaveBeenCalledWith({ search: expect.any(Function), replace: true });
     expect(screen.getByText("AD-001")).toBeInTheDocument();
     const busca = screen.getByRole("textbox", { name: "Pesquisar aditivos" });
     fireEvent.change(busca, { target: { value: "sem correspondência" } });

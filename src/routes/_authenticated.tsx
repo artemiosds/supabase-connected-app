@@ -349,9 +349,7 @@ function DesktopSidebar({ onSearch }: { onSearch: () => void }) {
         </div>
         {!compact && (
           <div className="min-w-0 flex-1 leading-tight">
-            <p className="text-sm font-semibold text-sidebar-foreground">
-              Gestão de Fornecedores
-            </p>
+            <p className="text-sm font-semibold text-sidebar-foreground">Gestão de Fornecedores</p>
             <p className="text-xs text-sidebar-foreground/70">da Saúde</p>
           </div>
         )}
@@ -637,11 +635,13 @@ function MenuLateral({
         {!compact && personalNavigation && expanded && (
           <div className="ml-4 space-y-0.5 border-l border-sidebar-border pl-2">
             {para === "/painel" &&
-              [
-                ["minhas-tarefas-titulo", "Minhas tarefas"],
-                ["indicadores-titulo", "Indicadores de gestão"],
-                ["processos-parados-titulo", "Processos sem movimentação"],
-              ].map(([anchor, title]) => (
+              (
+                [
+                  ["minhas-tarefas-titulo", "Minhas tarefas"],
+                  ["indicadores-titulo", "Indicadores de gestão"],
+                  ["processos-parados-titulo", "Processos sem movimentação"],
+                ] as const
+              ).map(([anchor, title]) => (
                 <Link
                   key={anchor}
                   to="/painel"
@@ -659,10 +659,12 @@ function MenuLateral({
                 </Link>
               ))}
             {para === "/processos" &&
-              ([
-                ["kanban", "Quadro de processos"],
-                ["lista", "Lista de processos"],
-              ] as const).map(([view, title]) => (
+              (
+                [
+                  ["kanban", "Quadro de processos"],
+                  ["lista", "Lista de processos"],
+                ] as const
+              ).map(([view, title]) => (
                 <Link
                   key={view}
                   to="/processos"
@@ -683,12 +685,14 @@ function MenuLateral({
                 </Link>
               ))}
             {para === "/contratos" &&
-              ([
-                ["contratos", "Contratos e atas"],
-                ["aditivos", "Central de aditivos"],
-                ["renovacoes", "Central de renovações"],
-                ["fiscalizacao", "Livro de fiscalização"],
-              ] as const).map(([tab, title]) => (
+              (
+                [
+                  ["contratos", "Contratos e atas"],
+                  ["aditivos", "Central de aditivos"],
+                  ["renovacoes", "Central de renovações"],
+                  ["fiscalizacao", "Livro de fiscalização"],
+                ] as const
+              ).map(([tab, title]) => (
                 <Link
                   key={tab}
                   to="/contratos"

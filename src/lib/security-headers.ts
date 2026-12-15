@@ -40,10 +40,18 @@ export function isHttpsRequest(request: Request): boolean {
   }
 }
 
-export function buildContentSecurityPolicy(hostname: string): string {
+export function buildContentSecurityPolicy(
+  hostname: string,
+  allowLocalSupabase = false,
+): string {
   const frameAncestors = isLovablePreviewHost(hostname)
     ? "'self' https://lovable.dev https://*.lovable.dev https://*.lovable.app https://*.lovableproject.com https://*.gptengineer.app"
     : "'none'";
+
+  const localSupabase =
+    allowLocalSupabase && (hostname === "localhost" || hostname === "127.0.0.1")
+      ? " http://127.0.0.1:54321 ws://127.0.0.1:54321 http://localhost:54321 ws://localhost:54321"
+      : "";
 
   return [
     "default-src 'self'",
@@ -51,7 +59,7 @@ export function buildContentSecurityPolicy(hostname: string): string {
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com data:",
     "img-src 'self' data: blob: https://*.supabase.co https://*.r2.cloudflarestorage.com",
-    "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.r2.cloudflarestorage.com https://brasilapi.com.br https://minhareceita.org https://viacep.com.br https://servicodados.ibge.gov.br",
+    `connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.r2.cloudflarestorage.com https://brasilapi.com.br https://minhareceita.org https://viacep.com.br https://servicodados.ibge.gov.br${localSupabase}`,
     "frame-src 'self' blob:",
     "worker-src 'self' blob:",
     "object-src 'none'",
@@ -70,10 +78,18 @@ function shouldSuppressReferrer(request: Request): boolean {
   }
 }
 
-export function buildSecurityHeaders(request: Request): Record<string, string> {
+export function buildSecurityHeaders(
+  request: Request,
+  development = false,
+): Record<string, string> {
   const hostname = extractRequestHostname(request);
+  const url = new URL(request.url);
+  const localDevelopment =
+    development &&
+    url.protocol === "http:" &&
+    (url.hostname === "localhost" || url.hostname === "127.0.0.1");
   const headers: Record<string, string> = {
-    "Content-Security-Policy": buildContentSecurityPolicy(hostname),
+    "Content-Security-Policy": buildContentSecurityPolicy(hostname, localDevelopment),
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": shouldSuppressReferrer(request)
       ? "no-referrer"
@@ -92,9 +108,13 @@ export function buildSecurityHeaders(request: Request): Record<string, string> {
   return headers;
 }
 
-export function applySecurityHeaders(response: Response, request: Request): Response {
+export function applySecurityHeaders(
+  response: Response,
+  request: Request,
+  development = false,
+): Response {
   const headers = new Headers(response.headers);
-  const securityHeaders = buildSecurityHeaders(request);
+  const securityHeaders = buildSecurityHeaders(request, development);
 
   for (const [key, value] of Object.entries(securityHeaders)) {
     headers.set(key, value);

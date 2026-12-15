@@ -45,6 +45,22 @@ describe("security-headers", () => {
     );
   });
 
+  it("libera o Supabase descartável somente em desenvolvimento local", () => {
+    const local = new Request("http://127.0.0.1:4173/entrar");
+    expect(buildSecurityHeaders(local, true)["Content-Security-Policy"]).toContain(
+      "http://127.0.0.1:54321",
+    );
+    expect(buildSecurityHeaders(local)["Content-Security-Policy"]).not.toContain(
+      "http://127.0.0.1:54321",
+    );
+    const remote = new Request("https://primusgestao.pages.dev/entrar", {
+      headers: { host: "127.0.0.1" },
+    });
+    expect(buildSecurityHeaders(remote, true)["Content-Security-Policy"]).not.toContain(
+      "http://127.0.0.1:54321",
+    );
+  });
+
   it("ignora X-Forwarded-Host forjado e protege rotas com token com Referrer-Policy: no-referrer", () => {
     const spoofed = new Request("https://primusgestao.pages.dev/painel", {
       headers: {
