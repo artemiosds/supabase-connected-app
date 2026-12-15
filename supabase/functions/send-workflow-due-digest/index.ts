@@ -5,7 +5,6 @@ import { renderInstitutionalEmail } from "../_shared/institutional-email.ts";
 import { constantTimeEquals, normalizeAppOrigin } from "../_shared/tenant-access.ts";
 import { escapeHtml } from "../_shared/expiry-notification.ts";
 
-type AdminClient = ReturnType<typeof createClient>;
 type EmailMessage = Omit<ResendEmailInput, "apiKey" | "from" | "replyTo">;
 type Sender = (message: EmailMessage) => Promise<{ status: string; errorCode?: string }>;
 type TenantEmailSettings = {
@@ -55,7 +54,7 @@ async function decryptTenantEmailSecret(ciphertext: string): Promise<string> {
 
 async function resolveSender(settings: TenantEmailSettings): Promise<Sender> {
   if (settings.email_provider === "smtp_gateway") {
-    return smtpSender(settings, decryptTenantEmailSecret) as Sender;
+    return await smtpSender(settings, decryptTenantEmailSecret);
   }
   if (settings.email_provider !== "resend") throw new Error("EMAIL_PROVIDER_CONFIGURATION");
   if (!settings.email_api_secret_ciphertext || !settings.email_from_address)
@@ -117,7 +116,7 @@ Deno.serve(async (request: Request) => {
 
   const admin = createClient(supabaseUrl, serviceKey, {
     auth: { persistSession: false },
-  }) as AdminClient;
+  });
 
   const { data: settingsRows, error: settingsError } = await admin
     .from("tenant_integration_settings")
