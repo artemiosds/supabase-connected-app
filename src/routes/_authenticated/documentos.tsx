@@ -2,6 +2,7 @@ import { SupplierSelect } from "@/components/supplier-select";
 import { AnnualDemandSource } from "@/components/annual-demand-source";
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { paginateRows } from "@/lib/paginate-rows";
 import {
   AlertCircle,
   AlertOctagon,
@@ -1112,6 +1113,7 @@ function Documentos() {
 
   const [buscaGerado, setBuscaGerado] = useState("");
   const [statusGeradoFiltro, setStatusGeradoFiltro] = useState("todos");
+  const [paginaGerados, setPaginaGerados] = useState(1);
   const [mostrarTodosModelosGerador, setMostrarTodosModelosGerador] = useState(false);
 
   const [dialogGerar, setDialogGerar] = useState(false);
@@ -2793,6 +2795,19 @@ function Documentos() {
     processoPorId,
   ]);
 
+  const paginaDocumentos = useMemo(
+    () => paginateRows(geradosFiltrados, paginaGerados, 25),
+    [geradosFiltrados, paginaGerados],
+  );
+
+  useEffect(() => {
+    setPaginaGerados(1);
+  }, [selecionado?.id, buscaGerado, statusGeradoFiltro]);
+
+  useEffect(() => {
+    setPaginaGerados((current) => Math.min(current, paginaDocumentos.totalPages));
+  }, [paginaDocumentos.totalPages]);
+
   const previaEditorResultado = useMemo(() => {
     if (!dialogModelo) return null;
     const context = buildSamplePreviewContext({
@@ -4151,7 +4166,8 @@ function Documentos() {
                 )}
               </div>
               <p className="text-xs text-muted-foreground" aria-live="polite">
-                Exibindo {geradosFiltrados.length} de {gerados.length} documento(s).
+                Exibindo {paginaDocumentos.start}–{paginaDocumentos.end} de{" "}
+                {geradosFiltrados.length} documento(s) encontrado(s) · {gerados.length} cadastrado(s).
               </p>
               <div className="overflow-hidden rounded-lg border bg-card">
                 <div className="overflow-x-auto">
@@ -4185,7 +4201,7 @@ function Documentos() {
                           </td>
                         </tr>
                       ) : (
-                        geradosFiltrados.map((d) => {
+                        paginaDocumentos.rows.map((d) => {
                           const camposPendentes = extractPendingDocumentFields(d.content_snapshot);
                           return (
                             <tr key={d.id} id={`gerado-${d.id}`} className="border-t">
@@ -4410,6 +4426,34 @@ function Documentos() {
                   </table>
                 </div>
               </div>
+              {paginaDocumentos.totalPages > 1 && (
+                <nav
+                  className="flex flex-wrap items-center justify-between gap-2"
+                  aria-label="Paginação de documentos gerados"
+                >
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={paginaDocumentos.page === 1}
+                    onClick={() => setPaginaGerados(paginaDocumentos.page - 1)}
+                  >
+                    Anterior
+                  </Button>
+                  <span className="text-sm text-muted-foreground" aria-live="polite">
+                    Página {paginaDocumentos.page} de {paginaDocumentos.totalPages}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={paginaDocumentos.page === paginaDocumentos.totalPages}
+                    onClick={() => setPaginaGerados(paginaDocumentos.page + 1)}
+                  >
+                    Próxima
+                  </Button>
+                </nav>
+              )}
             </TabsContent>
             <TabsContent value="dossies" className="mt-4 space-y-4">
               <UnifiedDossiersTab

@@ -6,9 +6,9 @@ describe("orientação contextual", () => {
     expect(contextualRecordId("/processos", "?processo=p1", "documents", ["p1"])).toBe("p1");
     expect(contextualRecordId("/processos", "?processo=p2", "documents", ["p1"])).toBe("");
     expect(contextualRecordId("/fornecedores", "?fornecedor=f1", "documents", ["f1"])).toBe("");
-    expect(
-      contextualRecordId("/contratos", "?contrato=c1", "contract_monitoring", ["c1"]),
-    ).toBe("c1");
+    expect(contextualRecordId("/contratos", "?contrato=c1", "contract_monitoring", ["c1"])).toBe(
+      "c1",
+    );
     expect(contextualRecordId("/admin-master", "?processo=p1", "documents", ["p1"])).toBe("");
   });
 
