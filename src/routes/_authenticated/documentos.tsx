@@ -213,7 +213,11 @@ type CampoComplementar = {
   required?: boolean;
   source?: string;
 };
-type DocumentoGerado = Tables<"generated_documents">;
+// Keep document text for the pending-field review; export snapshots are loaded on demand.
+type DocumentoGerado = Omit<
+  Tables<"generated_documents">,
+  "process_snapshot" | "variables_snapshot"
+>;
 type FluxoDocumento = {
   document_id: string;
   status: string;
@@ -1152,6 +1156,7 @@ function Documentos() {
     setDialogGerar(false);
     setDocumentoGeradoEditando(null);
     setDocumentoImpressao(null);
+    setDocumentoVisualizando(null);
     setModeloPrevia(null);
     setModeloExcluindo(null);
     setSalvandoDocumento(false);
@@ -1266,7 +1271,9 @@ function Documentos() {
         carregarTodasAsPaginas<DocumentoGerado>((inicio, fim) =>
           db
             .from("generated_documents")
-            .select("*")
+            .select(
+              "id,tenant_id,title,document_type,status,content_snapshot,contract_id,process_id,supplier_id,template_id,template_version,created_at,created_by,updated_at,updated_by,signed_at,signed_by,signed_name,signed_email,signature_statement,signed_content_sha256,signed_pdf_storage_path,signed_pdf_sha256,signed_pdf_size,signed_pdf_mime_type,govbr_certificate_serial,govbr_signature_status,govbr_signed_at,govbr_signer_cpf_masked",
+            )
             .eq("tenant_id", selecionado.id)
             .order("created_at", { ascending: false })
             .order("id", { ascending: false })
@@ -1438,6 +1445,10 @@ function Documentos() {
   const contratoPorId = useMemo(
     () => new Map(contratos.map((contrato) => [contrato.id, contrato])),
     [contratos],
+  );
+  const processoPorId = useMemo(
+    () => new Map(processos.map((processo) => [processo.id, processo])),
+    [processos],
   );
   const visibleDocuments = useMemo(() => {
     const q = buscaVencimento.trim().toLocaleLowerCase("pt-BR");
@@ -2734,7 +2745,7 @@ function Documentos() {
           d.document_type,
           fornecedorPorId.get(d.supplier_id ?? "")?.legal_name ?? "",
           contratoPorId.get(d.contract_id ?? "")?.number ?? "",
-          processos.find((p) => p.id === d.process_id)?.number ?? "",
+          processoPorId.get(d.process_id ?? "")?.number ?? "",
         ]
           .join(" ")
           .toLocaleLowerCase("pt-BR");
@@ -2749,7 +2760,7 @@ function Documentos() {
     fluxoPorDocumento,
     fornecedorPorId,
     contratoPorId,
-    processos,
+    processoPorId,
   ]);
 
   const previaEditorResultado = useMemo(() => {
@@ -2868,8 +2879,14 @@ function Documentos() {
     formato: "docx" | "pdf",
     retornarBytes = false,
   ): Promise<Uint8Array | null> {
-    if (!selecionado || !["draft", "signed"].includes(documento.status) || baixandoRascunhoId)
+    if (
+      !selecionado ||
+      documento.tenant_id !== selecionado.id ||
+      !["draft", "signed"].includes(documento.status) ||
+      baixandoRascunhoId
+    )
       return null;
+    const tenantId = selecionado.id;
     setBaixandoRascunhoId(documento.id);
     try {
       if (documento.status === "signed") {
@@ -2888,6 +2905,7 @@ function Documentos() {
           tenantId: selecionado.id,
           fallbackToLegacyOnMissing: true,
         });
+        if (tenantIdRef.current !== tenantId) return null;
         const bytes = new Uint8Array(await signedPdf.arrayBuffer());
         const digest = await crypto.subtle.digest("SHA-256", bytes);
         const actualHash = [...new Uint8Array(digest)]
@@ -2909,6 +2927,23 @@ function Documentos() {
         link.remove();
         window.setTimeout(() => URL.revokeObjectURL(url), 0);
         toast.success("Integridade do PDF assinado confirmada por SHA-256.");
+        return null;
+      }
+      const { data: snapshots, error: snapshotError } = await db
+        .from("generated_documents")
+        .select("process_snapshot,variables_snapshot,updated_at,status")
+        .eq("tenant_id", tenantId)
+        .eq("id", documento.id)
+        .maybeSingle();
+      if (tenantIdRef.current !== tenantId) return null;
+      if (snapshotError) throw snapshotError;
+      if (
+        !snapshots ||
+        snapshots.updated_at !== documento.updated_at ||
+        snapshots.status !== documento.status
+      ) {
+        toast.error("O documento foi alterado. Atualize a lista antes de exportar.");
+        await carregar();
         return null;
       }
       const { assertPdfCompatible, buildDocxFromText, docxToModel, generateDocx, renderPdf } =
@@ -2936,10 +2971,10 @@ function Documentos() {
                 .join("\n")
           : documento.content_snapshot,
         documento.title,
-        documento.process_snapshot &&
-          typeof documento.process_snapshot === "object" &&
-          !Array.isArray(documento.process_snapshot) &&
-          documento.process_snapshot["document_kind"] === "price_map"
+        snapshots.process_snapshot &&
+          typeof snapshots.process_snapshot === "object" &&
+          !Array.isArray(snapshots.process_snapshot) &&
+          snapshots.process_snapshot["document_kind"] === "price_map"
           ? "landscape"
           : "portrait",
       );
@@ -2971,7 +3006,7 @@ function Documentos() {
           const snapshotValues = valuesForUneditedSource(
             version.content,
             documento.content_snapshot,
-            documento.variables_snapshot,
+            snapshots.variables_snapshot,
           );
           if (snapshotValues) {
             const original = await downloadBlob({
@@ -3014,6 +3049,7 @@ function Documentos() {
                 useTemplatePageSize: true,
               });
             })();
+      if (tenantIdRef.current !== tenantId) return null;
       if (retornarBytes) return new Uint8Array(bytes);
       const mimeType =
         formato === "docx"
@@ -3051,7 +3087,7 @@ function Documentos() {
       );
       return null;
     } finally {
-      setBaixandoRascunhoId(null);
+      if (tenantIdRef.current === tenantId) setBaixandoRascunhoId(null);
     }
   }
 
@@ -4070,7 +4106,23 @@ function Documentos() {
                     <SelectItem value="cancelled">Cancelado</SelectItem>
                   </SelectContent>
                 </Select>
+                {(buscaGerado.trim() || statusGeradoFiltro !== "todos") && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setBuscaGerado("");
+                      setStatusGeradoFiltro("todos");
+                    }}
+                  >
+                    Limpar filtros
+                  </Button>
+                )}
               </div>
+              <p className="text-xs text-muted-foreground" aria-live="polite">
+                Exibindo {geradosFiltrados.length} de {gerados.length} documento(s).
+              </p>
               <div className="overflow-hidden rounded-lg border bg-card">
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
@@ -4126,7 +4178,7 @@ function Documentos() {
                                   {d.contract_id
                                     ? `Contrato ${contratoPorId.get(d.contract_id)?.number ?? "vinculado"}`
                                     : d.process_id
-                                      ? `Processo ${processos.find((processo) => processo.id === d.process_id)?.number ?? "vinculado"}`
+                                      ? `Processo ${processoPorId.get(d.process_id)?.number ?? "vinculado"}`
                                       : d.supplier_id
                                         ? (fornecedorPorId.get(d.supplier_id)?.legal_name ??
                                           "Fornecedor vinculado")
