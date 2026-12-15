@@ -3,7 +3,7 @@
 -- All checks run against a disposable local Supabase database in CI.
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT extensions.plan(55);
+SELECT extensions.plan(98);
 
 SELECT extensions.is(
  (SELECT count(*)::integer
@@ -11,8 +11,8 @@ SELECT extensions.is(
   JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace
   WHERE n.nspname='public' AND p.prosecdef
     AND pg_catalog.has_function_privilege('authenticated',p.oid,'EXECUTE')),
- 43,
- 'the individually reviewed authenticated SECURITY DEFINER API surface remains exactly 43 functions'
+ 83,
+ 'the explicitly inventoried authenticated SECURITY DEFINER API surface remains exactly 83 functions'
 );
 
 SELECT extensions.is(
@@ -21,9 +21,15 @@ SELECT extensions.is(
   JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace
   WHERE n.nspname='public' AND p.prosecdef
     AND pg_catalog.has_function_privilege('authenticated',p.oid,'EXECUTE')
-    AND pg_catalog.has_function_privilege('anon',p.oid,'EXECUTE')),
+    AND pg_catalog.has_function_privilege('anon',p.oid,'EXECUTE')
+    AND p.oid NOT IN (
+      'public.get_supplier_portal_data(text)'::regprocedure,
+      'public.submit_supplier_portal_document(text,uuid,text,text,text,text,text,date)'::regprocedure,
+      'public.get_procurement_quote_portal_data(text)'::regprocedure,
+      'public.submit_procurement_quote_portal(text,jsonb)'::regprocedure
+    )),
  0,
- 'none of the reviewed authenticated SECURITY DEFINER functions is executable by anon'
+ 'no authenticated SECURITY DEFINER function outside the four token portals is executable by anon'
 );
 
 SELECT extensions.is(
@@ -80,10 +86,53 @@ WITH reviewed(signature, test_name, required_fragments) AS (
  ('public.set_platform_support_assignment(uuid,uuid,boolean,boolean,boolean,boolean)','set_platform_support_assignment requires support management and an active target agent',ARRAY['%app_auth.can_manage_platform_support_team()%','%a.user_id=p_agent_user_id%','%a.status=''active''%']::text[]),
  ('public.start_platform_support_session(uuid,text)','start_platform_support_session binds the actor, active assignment and time-limited session',ARRAY['%auth.uid()%','%platform_support_assignments%','%expires_at%']::text[]),
  ('public.cancel_generated_document_workflow(uuid,uuid,text)','cancel_generated_document_workflow binds the current actor and requires tenant update permission, standing and the document module',ARRAY['%auth.uid()%','%has_tenant_data_permission%','%documents:update%','%is_tenant_in_good_standing%','%is_tenant_module_enabled%','%generated_document_workflow_events%','%audit_events%']::text[]),
- ('public.transition_generated_document_workflow(uuid,uuid,text,text)','transition_generated_document_workflow binds the actor and requires approval permission for decisions',ARRAY['%auth.uid()%','%documents:approve%','%generated_document_workflow_events%']::text[])
+ ('public.transition_generated_document_workflow(uuid,uuid,text,text)','transition_generated_document_workflow binds the actor and requires approval permission for decisions',ARRAY['%auth.uid()%','%documents:approve%','%generated_document_workflow_events%']::text[]),
+ ('public.advance_workflow_instance(uuid,uuid,text,uuid)','advance_workflow_instance retains its documented authorization guard',ARRAY['%auth.uid()%','%has_tenant_data_permission(p_tenant_id, ''documents:update'')%','%is_tenant_in_good_standing(p_tenant_id)%']::text[]),
+ ('public.annual_demand_capabilities(uuid)','annual_demand_capabilities retains its documented authorization guard',ARRAY['%has_tenant_data_permission(p_tenant_id, ''documents:view'')%','%has_tenant_data_permission(p_tenant_id, ''documents:create'')%','%has_tenant_data_permission(p_tenant_id, ''documents:approve'')%','%is_tenant_in_good_standing(p_tenant_id)%','%is_tenant_module_enabled(p_tenant_id, ''pca'')%']::text[]),
+ ('public.apply_tenant_onboarding_defaults(uuid)','apply_tenant_onboarding_defaults retains its documented authorization guard',ARRAY['%auth.uid()%','%is_platform_admin()%','%has_tenant_data_permission(p_tenant_id, ''roles:manage'')%','%has_tenant_data_permission(p_tenant_id, ''documents:manage_templates'')%']::text[]),
+ ('public.can_dispatch_procurement_quote_email(uuid)','can_dispatch_procurement_quote_email retains its documented authorization guard',ARRAY['%auth.uid()%','%has_tenant_data_permission(p_tenant_id, ''documents:create'')%','%is_tenant_in_good_standing(p_tenant_id)%','%is_tenant_module_enabled(p_tenant_id, ''processos'')%','%is_platform_admin()%']::text[]),
+ ('public.cancel_procurement_quote_request(uuid,uuid)','cancel_procurement_quote_request retains its documented authorization guard',ARRAY['%auth.uid()%','%has_tenant_data_permission(p_tenant_id, ''documents:create'')%','%is_tenant_in_good_standing(p_tenant_id)%','%is_tenant_module_enabled(p_tenant_id, ''processos'')%']::text[]),
+ ('public.cancel_workflow_instance(uuid,uuid,text)','cancel_workflow_instance retains its documented authorization guard',ARRAY['%auth.uid()%','%has_tenant_data_permission(p_tenant_id, ''documents:update'')%','%is_tenant_in_good_standing(p_tenant_id)%']::text[]),
+ ('public.conclude_supplier_homologation(uuid,uuid,text,text)','conclude_supplier_homologation retains its documented authorization guard',ARRAY['%auth.uid()%','%has_supplier_permission(p_tenant_id, ''suppliers:homologate'')%','%has_supplier_permission(p_tenant_id, ''suppliers:update'')%']::text[]),
+ ('public.create_platform_invoice(uuid,text,numeric,date,text,text)','create_platform_invoice retains its documented authorization guard',ARRAY['%app_auth.is_platform_admin()%']::text[]),
+ ('public.create_procurement_quote_request(uuid,uuid,uuid,text,date,text)','create_procurement_quote_request retains its documented authorization guard',ARRAY['%auth.uid()%','%has_tenant_data_permission(p_tenant_id, ''documents:create'')%','%is_tenant_in_good_standing(p_tenant_id)%','%is_tenant_module_enabled(p_tenant_id, ''processos'')%']::text[]),
+ ('public.create_supplier_task(uuid,uuid,text,text,text,text,date,uuid,text,uuid)','create_supplier_task retains its documented authorization guard',ARRAY['%auth.uid()%','%has_supplier_permission(p_tenant_id, ''suppliers:update'')%']::text[]),
+ ('public.create_tenant_with_admin(text,text,uuid)','create_tenant_with_admin retains its documented authorization guard',ARRAY['%app_auth.is_platform_admin()%']::text[]),
+ ('public.delete_custom_tenant_role(uuid,uuid)','delete_custom_tenant_role retains its documented authorization guard',ARRAY['%auth.uid()%','%has_tenant_permission(p_tenant_id, ''roles:manage'')%','%is_tenant_in_good_standing(p_tenant_id)%']::text[]),
+ ('public.delete_document_template(uuid,uuid)','delete_document_template retains its documented authorization guard',ARRAY['%auth.uid()%','%has_tenant_data_permission(p_tenant_id, ''documents:manage_templates'')%','%is_tenant_in_good_standing(p_tenant_id)%','%is_tenant_module_enabled(p_tenant_id, ''modelos'')%']::text[]),
+ ('public.escalate_workflow_instance(uuid,uuid,uuid,text)','escalate_workflow_instance retains its documented authorization guard',ARRAY['%auth.uid()%','%has_tenant_data_permission(p_tenant_id, ''documents:update'')%','%is_tenant_in_good_standing(p_tenant_id)%']::text[]),
+ ('public.generate_monthly_platform_invoices(text)','generate_monthly_platform_invoices retains its documented authorization guard',ARRAY['%app_auth.is_platform_admin()%']::text[]),
+ ('public.generate_supplier_portal_token(uuid,uuid,uuid,integer)','generate_supplier_portal_token retains its documented authorization guard',ARRAY['%auth.uid()%','%has_supplier_permission(p_tenant_id, ''suppliers:update'')%']::text[]),
+ ('public.get_platform_security_signals()','get_platform_security_signals retains its documented authorization guard',ARRAY['%app_auth.is_platform_admin()%']::text[]),
+ ('public.get_platform_tenant_usage_ranking()','get_platform_tenant_usage_ranking retains its documented authorization guard',ARRAY['%app_auth.is_platform_admin()%']::text[]),
+ ('public.get_procurement_quote_portal_data(text)','get_procurement_quote_portal_data retains its documented authorization guard',ARRAY['%r.token = p_token%','%v_rec.expires_at < now()%','%is_tenant_in_good_standing(v_rec.tenant_id)%','%is_tenant_module_enabled(v_rec.tenant_id, ''processos'')%']::text[]),
+ ('public.get_supplier_pending_tasks_summary(uuid)','get_supplier_pending_tasks_summary retains its documented authorization guard',ARRAY['%has_supplier_permission(p_tenant_id, ''suppliers:view'')%']::text[]),
+ ('public.get_supplier_portal_data(text)','get_supplier_portal_data retains its documented authorization guard',ARRAY['%spt.token = v_token%','%v_rec.is_revoked%','%v_rec.expires_at < now()%','%is_tenant_in_good_standing(v_rec.tenant_id)%','%is_tenant_module_enabled(v_rec.tenant_id, ''fornecedores'')%']::text[]),
+ ('public.get_tenant_optional_integrations(uuid)','get_tenant_optional_integrations retains its documented authorization guard',ARRAY['%has_tenant_data_permission(p_tenant_id, ''documents:view'')%','%is_tenant_in_good_standing(p_tenant_id)%','%is_platform_admin()%']::text[]),
+ ('public.list_platform_commercial_alert_candidates(date)','list_platform_commercial_alert_candidates retains its documented authorization guard',ARRAY['%auth.role() IS DISTINCT FROM ''service_role''%','%is_platform_admin()%']::text[]),
+ ('public.list_platform_tenant_ai_limits()','list_platform_tenant_ai_limits retains its documented authorization guard',ARRAY['%app_auth.is_platform_admin()%']::text[]),
+ ('public.list_supplier_pending_tasks(uuid,uuid,text,text,text,integer,integer)','list_supplier_pending_tasks retains its documented authorization guard',ARRAY['%has_supplier_permission(p_tenant_id, ''suppliers:view'')%']::text[]),
+ ('public.manage_annual_demand(uuid,uuid,text,jsonb)','manage_annual_demand retains its documented authorization guard',ARRAY['%auth.uid()%','%has_tenant_data_permission(p_tenant_id, ''documents:view'')%','%is_tenant_in_good_standing(p_tenant_id)%','%has_tenant_data_permission(p_tenant_id, ''documents:approve'')%','%has_tenant_data_permission(p_tenant_id, ''documents:create'')%','%is_tenant_module_enabled(p_tenant_id, ''pca'')%']::text[]),
+ ('public.mark_procurement_quote_request_imported(uuid,uuid)','mark_procurement_quote_request_imported retains its documented authorization guard',ARRAY['%auth.uid()%','%has_tenant_data_permission(p_tenant_id, ''documents:create'')%','%is_tenant_in_good_standing(p_tenant_id)%','%is_tenant_module_enabled(p_tenant_id, ''processos'')%']::text[]),
+ ('public.record_supplier_regularity_check(uuid,uuid,text,text,text,text,date,text,text,boolean)','record_supplier_regularity_check retains its documented authorization guard',ARRAY['%auth.uid()%','%has_supplier_permission(p_tenant_id, ''suppliers:verify'')%','%has_supplier_permission(p_tenant_id, ''suppliers:update'')%']::text[]),
+ ('public.record_supply_order_consumption(uuid,uuid,text,text,jsonb)','record_supply_order_consumption retains its documented authorization guard',ARRAY['%auth.uid()%','%has_tenant_data_permission(p_tenant_id, ''documents:update'')%','%is_tenant_in_good_standing(p_tenant_id)%','%is_tenant_module_enabled(p_tenant_id, ''contratos'')%']::text[]),
+ ('public.resolve_supplier_task(uuid,uuid,text,text)','resolve_supplier_task retains its documented authorization guard',ARRAY['%auth.uid()%','%has_supplier_permission(p_tenant_id, ''suppliers:update'')%']::text[]),
+ ('public.save_platform_plan(text,text,text,numeric,integer,numeric,bigint,jsonb,boolean)','save_platform_plan retains its documented authorization guard',ARRAY['%app_auth.is_platform_admin()%']::text[]),
+ ('public.save_workflow_template_atomic(uuid,uuid,text,text,text,jsonb)','save_workflow_template_atomic retains its documented authorization guard',ARRAY['%auth.uid()%','%has_tenant_data_permission(p_tenant_id, ''documents:manage_templates'')%','%is_tenant_in_good_standing(p_tenant_id)%']::text[]),
+ ('public.set_document_template_active(uuid,uuid,boolean)','set_document_template_active retains its documented authorization guard',ARRAY['%auth.uid()%','%has_tenant_data_permission(p_tenant_id, ''documents:manage_templates'')%','%is_tenant_in_good_standing(p_tenant_id)%','%is_tenant_module_enabled(p_tenant_id, ''modelos'')%']::text[]),
+ ('public.set_tenant_ai_limits(uuid,numeric,bigint)','set_tenant_ai_limits retains its documented authorization guard',ARRAY['%app_auth.is_platform_admin()%']::text[]),
+ ('public.set_workflow_instance_item_checked(uuid,uuid,uuid,boolean)','set_workflow_instance_item_checked retains its documented authorization guard',ARRAY['%auth.uid()%','%has_tenant_data_permission(p_tenant_id, ''documents:update'')%','%is_tenant_in_good_standing(p_tenant_id)%']::text[]),
+ ('public.start_supplier_homologation(uuid,uuid,text,text,uuid,uuid)','start_supplier_homologation retains its documented authorization guard',ARRAY['%auth.uid()%','%has_supplier_permission(p_tenant_id, ''suppliers:homologate'')%','%has_supplier_permission(p_tenant_id, ''suppliers:create'')%','%has_supplier_permission(p_tenant_id, ''suppliers:update'')%']::text[]),
+ ('public.start_workflow_instance(uuid,uuid,text,uuid,text,uuid,date)','start_workflow_instance retains its documented authorization guard',ARRAY['%auth.uid()%','%has_tenant_data_permission(p_tenant_id, ''documents:create'')%','%is_tenant_in_good_standing(p_tenant_id)%']::text[]),
+ ('public.submit_procurement_quote_portal(text,jsonb)','submit_procurement_quote_portal retains its documented authorization guard',ARRAY['%r.token = p_token%','%v_rec.expires_at < now()%','%is_tenant_in_good_standing(v_rec.tenant_id)%','%is_tenant_module_enabled(v_rec.tenant_id, ''processos'')%']::text[]),
+ ('public.submit_supplier_portal_document(text,uuid,text,text,text,text,text,date)','submit_supplier_portal_document retains its documented authorization guard',ARRAY['%spt.token = v_token%','%v_rec.is_revoked%','%v_rec.expires_at < now()%','%is_tenant_in_good_standing(v_rec.tenant_id)%','%is_tenant_module_enabled(v_rec.tenant_id, ''fornecedores'')%']::text[]),
+ ('public.sync_overdue_platform_invoices(boolean)','sync_overdue_platform_invoices retains its documented authorization guard',ARRAY['%app_auth.is_platform_admin()%']::text[]),
+ ('public.update_platform_invoice_status(uuid,text,text,text,text,boolean)','update_platform_invoice_status retains its documented authorization guard',ARRAY['%app_auth.is_platform_admin()%']::text[])
 )
 SELECT extensions.ok(
- COALESCE((
+ COALESCE(pg_catalog.has_function_privilege('authenticated', pg_catalog.to_regprocedure(r.signature), 'EXECUTE'), false)
+ AND EXISTS (SELECT 1 FROM pg_catalog.pg_proc p WHERE p.oid=pg_catalog.to_regprocedure(r.signature) AND p.prosecdef)
+ AND COALESCE((
    SELECT pg_catalog.bool_and(
      pg_catalog.pg_get_functiondef(pg_catalog.to_regprocedure(r.signature)::oid) ILIKE f.fragment
    )
@@ -179,6 +228,26 @@ SELECT extensions.ok(
  pg_catalog.pg_get_functiondef('public.fn_guard_procurement_item_estimate()'::regprocedure) LIKE '%current_user=''postgres''%'
  AND pg_catalog.pg_get_functiondef('public.fn_guard_procurement_process_estimate()'::regprocedure) LIKE '%current_user=''postgres''%',
  'procurement estimate guards accept the internal GUC only from the trusted function owner'
+);
+
+-- Token links are deliberately callable before login, but no other privileged
+-- function should be exposed anonymously. The portal token guard tests above
+-- complement the behavioral invalid-token tests in the portal suites.
+SELECT extensions.ok(
+ (SELECT pg_catalog.bool_and(pg_catalog.has_function_privilege('anon', oid, 'EXECUTE'))
+  FROM pg_catalog.unnest(ARRAY[
+      'public.get_supplier_portal_data(text)'::regprocedure,
+      'public.submit_supplier_portal_document(text,uuid,text,text,text,text,text,date)'::regprocedure,
+      'public.get_procurement_quote_portal_data(text)'::regprocedure,
+      'public.submit_procurement_quote_portal(text,jsonb)'::regprocedure
+  ]) AS portal(oid)),
+ 'all four token portals retain explicit anonymous execution'
+);
+
+SELECT extensions.ok(
+ NOT pg_catalog.has_function_privilege('anon','public.fn_audit_contract_inspection_record()','EXECUTE')
+ AND NOT pg_catalog.has_function_privilege('authenticated','public.fn_audit_contract_inspection_record()','EXECUTE'),
+ 'contract inspection audit trigger is not directly executable by client roles'
 );
 
 SELECT * FROM extensions.finish();
