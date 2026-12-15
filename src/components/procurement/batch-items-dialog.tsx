@@ -448,7 +448,7 @@ export function BatchItemsDialog({
             </div>
             <ListPagination pagination={pagination} label="Prévia da importação" />
           </div>
-        )
+        )}
         <div className="flex flex-wrap justify-between gap-3 rounded border p-3">
           <Badge variant="outline">{valid.length} itens válidos</Badge>
           <p className="font-semibold">
