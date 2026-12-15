@@ -102,11 +102,24 @@ export const Route = createFileRoute("/_authenticated/contratos")({
     ],
   }),
   component: Contratos,
-  validateSearch: (search: Record<string, unknown>) =>
-    typeof search["contrato"] === "string" && search["contrato"].length > 0
+  validateSearch: (search: Record<string, unknown>) => ({
+    ...(typeof search["contrato"] === "string" && search["contrato"].length > 0
       ? { contrato: search["contrato"] }
-      : {},
+      : {}),
+    ...(isContractTab(search["aba"]) ? { aba: search["aba"] } : {}),
+  }),
 });
+
+type ContractTab = "contratos" | "aditivos" | "renovacoes" | "fiscalizacao";
+
+function isContractTab(value: unknown): value is ContractTab {
+  return (
+    value === "contratos" ||
+    value === "aditivos" ||
+    value === "renovacoes" ||
+    value === "fiscalizacao"
+  );
+}
 
 type Contrato = {
   id: string;
@@ -198,7 +211,8 @@ const corAlerta: Record<NivelAlerta, string> = {
 };
 
 function Contratos() {
-  const { contrato: contratoParam } = Route.useSearch();
+  const { contrato: contratoParam, aba: abaParam } = Route.useSearch();
+  const navigateTab = Route.useNavigate();
   const { selecionado } = useTenant();
   const { session } = useAuth();
   const [lista, setLista] = useState<Contrato[]>([]);
@@ -227,9 +241,11 @@ function Contratos() {
   const [prorrogacaoDe, setProrrogacaoDe] = useState<Contrato | null>(null);
   const [filtro, setFiltro] = useState<"todos" | "alerta" | "irregular" | NivelAlerta>("todos");
   const [somenteMeus, setSomenteMeus] = useState(false);
-  const [aba, setAba] = useState<"contratos" | "aditivos" | "renovacoes" | "fiscalizacao">(
-    "contratos",
-  );
+  const [aba, setAba] = useState<ContractTab>(abaParam ?? "contratos");
+  useEffect(() => {
+    setAba(abaParam ?? "contratos");
+    setBusca("");
+  }, [abaParam]);
   const [busca, setBusca] = useState("");
   const [tipoAditivo, setTipoAditivo] = useState("todos");
   const temFiltroAtivoContratos = busca.trim() !== "" || filtro !== "todos" || somenteMeus;
@@ -624,6 +640,10 @@ function Contratos() {
           onClick={() => {
             setAba("contratos");
             setBusca("");
+            void navigateTab({
+              search: (previous) => ({ ...previous, aba: "contratos" }),
+              replace: true,
+            });
           }}
         >
           Contratos e atas ({listaAtual.length})
@@ -633,6 +653,10 @@ function Contratos() {
           onClick={() => {
             setAba("aditivos");
             setBusca("");
+            void navigateTab({
+              search: (previous) => ({ ...previous, aba: "aditivos" }),
+              replace: true,
+            });
           }}
         >
           <History className="h-4 w-4" /> Central de aditivos ({aditivosAtuais.length})
@@ -642,6 +666,10 @@ function Contratos() {
           onClick={() => {
             setAba("renovacoes");
             setBusca("");
+            void navigateTab({
+              search: (previous) => ({ ...previous, aba: "renovacoes" }),
+              replace: true,
+            });
           }}
         >
           Central de renovações
@@ -651,6 +679,10 @@ function Contratos() {
           onClick={() => {
             setAba("fiscalizacao");
             setBusca("");
+            void navigateTab({
+              search: (previous) => ({ ...previous, aba: "fiscalizacao" }),
+              replace: true,
+            });
           }}
         >
           <ClipboardCheck className="h-4 w-4" /> Livro de Fiscalização (Art. 117)

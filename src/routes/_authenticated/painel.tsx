@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useRouterState } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Activity,
@@ -83,6 +83,19 @@ function Painel() {
     prontidao: null,
   });
   const [loading, setLoading] = useState(false);
+  const dashboardHash = useRouterState({ select: (state) => state.location.hash });
+  useEffect(() => {
+    if (
+      carregandoTenant ||
+      loading ||
+      !selecionado ||
+      !["minhas-tarefas-titulo", "indicadores-titulo", "processos-parados-titulo"].includes(
+        dashboardHash,
+      )
+    )
+      return;
+    document.getElementById(dashboardHash)?.scrollIntoView({ block: "start" });
+  }, [dashboardHash, carregandoTenant, loading, selecionado]);
   const [erro, setErro] = useState<string | null>(null);
   const [radarGestor, setRadarGestor] = useState<ResumoRadarGestor | null>(null);
   const requisicaoRef = useRef(0);

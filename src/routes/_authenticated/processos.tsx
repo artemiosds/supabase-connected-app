@@ -127,11 +127,19 @@ export const Route = createFileRoute("/_authenticated/processos")({
     ],
   }),
   component: Processos,
-  validateSearch: (search: Record<string, unknown>) =>
-    typeof search["processo"] === "string" && search["processo"].length > 0
+  validateSearch: (search: Record<string, unknown>) => ({
+    ...(typeof search["processo"] === "string" && search["processo"].length > 0
       ? { processo: search["processo"] }
-      : {},
+      : {}),
+    ...(isProcessView(search["visao"]) ? { visao: search["visao"] } : {}),
+  }),
 });
+
+type ProcessView = "kanban" | "lista";
+
+function isProcessView(value: unknown): value is ProcessView {
+  return value === "kanban" || value === "lista";
+}
 
 type Processo = {
   id: string;
@@ -185,7 +193,8 @@ function Processos() {
   const navigate = useNavigate();
   const { selecionado } = useTenant();
   const { session } = useAuth();
-  const { processo: processoParam } = Route.useSearch();
+  const { processo: processoParam, visao: visaoParam } = Route.useSearch();
+  const navigateView = Route.useNavigate();
   const userId = session?.user.id ?? "";
   const [processos, setProcessos] = useState<Processo[]>([]);
   const [itens, setItens] = useState<Item[]>([]);
@@ -197,7 +206,10 @@ function Processos() {
   const [loading, setLoading] = useState(true);
   const [pendente, setPendente] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
-  const [visao, setVisao] = useState<"kanban" | "lista">("kanban");
+  const [visao, setVisao] = useState<ProcessView>(visaoParam ?? "kanban");
+  useEffect(() => {
+    setVisao(visaoParam ?? "kanban");
+  }, [visaoParam]);
   const [novo, setNovo] = useState(false);
   const [novoViaDfd, setNovoViaDfd] = useState(false);
   const [abertoId, setAbertoId] = useState<string | null>(null);
@@ -718,7 +730,14 @@ function Processos() {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => setVisao(visao === "kanban" ? "lista" : "kanban")}
+            onClick={() => {
+              const next = visao === "kanban" ? "lista" : "kanban";
+              setVisao(next);
+              void navigateView({
+                search: (previous) => ({ ...previous, visao: next }),
+                replace: true,
+              });
+            }}
           >
             {visao === "kanban" ? <List className="h-4 w-4" /> : <Columns3 className="h-4 w-4" />}
             {visao === "kanban" ? "Ver em lista" : "Ver em quadro"}
