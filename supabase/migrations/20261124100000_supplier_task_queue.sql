@@ -439,7 +439,4 @@ $$;
 
 GRANT EXECUTE ON FUNCTION public.list_supplier_pending_tasks(uuid, uuid, text, text, text, integer, integer) TO authenticated;
 
--- 11. Registrar migração
-INSERT INTO supabase_migrations.schema_migrations (version, statements, name)
-VALUES ('20261124100000', ARRAY['-- 20261124100000_supplier_task_queue'], 'supplier_task_queue')
-ON CONFLICT (version) DO NOTHING;
+-- O histórico desta migration é registrado automaticamente pelo Supabase CLI.

@@ -46,14 +46,4 @@ CREATE TRIGGER trg_guard_quote_source_metadata
   FOR EACH ROW
   EXECUTE FUNCTION public.fn_guard_procurement_quote_source_metadata();
 
--- 5) Registra a migração 20261126183000 no schema_migrations se ainda não existir
--- (foi aplicada via execute_sql mas pode não ter sido registrada pelo CI)
-INSERT INTO supabase_migrations.schema_migrations (version, name, statements)
-SELECT
-  '20261126183000',
-  'processes_pca_and_audit_hardening',
-  ARRAY['-- Applied via execute_sql on 2026-11-26']
-WHERE NOT EXISTS (
-  SELECT 1 FROM supabase_migrations.schema_migrations
-  WHERE version = '20261126183000'
-);
+-- A versão 20261126183000 é registrada pelo Supabase CLI ao aplicar seu próprio arquivo.

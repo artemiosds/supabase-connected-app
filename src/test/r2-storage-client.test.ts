@@ -140,9 +140,11 @@ describe("r2-storage-client", () => {
       storageProvider: "r2",
     });
 
-    expect(blob).toBeInstanceOf(Blob);
+    // Response.blob() may use Node's Blob constructor rather than jsdom's.
+    expect(Object.prototype.toString.call(blob)).toBe("[object Blob]");
     expect(blob.size).toBe(14);
     expect(blob.type).toBe("application/pdf");
+    expect(await blob.text()).toBe("dados-binarios");
     expect(fetchMock).toHaveBeenNthCalledWith(
       1,
       "/api/public/r2-storage",

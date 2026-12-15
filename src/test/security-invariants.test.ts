@@ -22,6 +22,19 @@ function listFiles(dir: string, results: string[] = []): string[] {
 }
 
 describe("invariantes automatizadas de cibersegurança", () => {
+  it("migrations têm versões únicas e não escrevem no histórico gerenciado pelo CLI", () => {
+    const migrationsDir = join(ROOT, "supabase", "migrations");
+    const files = readdirSync(migrationsDir).filter((file) => file.endsWith(".sql"));
+    const versions = files.map((file) => file.split("_")[0]);
+
+    expect(new Set(versions).size).toBe(versions.length);
+    for (const file of files) {
+      expect(readFileSync(join(migrationsDir, file), "utf8"), file).not.toMatch(
+        /\b(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM|TRUNCATE(?:\s+TABLE)?)\s+"?supabase_migrations"?\s*\.\s*"?schema_migrations"?\b/i,
+      );
+    }
+  });
+
   it("nenhuma Edge Function usa CORS wildcard (*) e todas enviam X-Content-Type-Options: nosniff", () => {
     const functionsRoot = join(ROOT, "supabase", "functions");
     const functionDirs = readdirSync(functionsRoot).filter(

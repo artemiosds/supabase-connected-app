@@ -35,8 +35,6 @@ GRANT EXECUTE ON FUNCTION public.list_supplier_pending_tasks(uuid, uuid, text, t
 REVOKE ALL ON FUNCTION public.generate_supplier_portal_token(uuid, uuid, uuid, integer) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.generate_supplier_portal_token(uuid, uuid, uuid, integer) TO authenticated;
 
-INSERT INTO supabase_migrations.schema_migrations (version, statements, name)
-VALUES ('20261124120000', ARRAY['-- 20261124120000_revoke_anon_from_supplier_security_definers'], 'revoke_anon_from_supplier_security_definers')
-ON CONFLICT (version) DO NOTHING;
+-- O histórico desta migration é registrado automaticamente pelo Supabase CLI.
 
 COMMIT;

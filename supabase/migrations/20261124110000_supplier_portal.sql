@@ -342,7 +342,4 @@ $$;
 
 GRANT EXECUTE ON FUNCTION public.submit_supplier_portal_document(text, uuid, text, text, text, text, text, date) TO anon, authenticated;
 
--- 9. Registrar migration
-INSERT INTO supabase_migrations.schema_migrations (version, statements, name)
-VALUES ('20261124110000', ARRAY['-- 20261124110000_supplier_portal'], 'supplier_portal')
-ON CONFLICT (version) DO NOTHING;
+-- O histórico desta migration é registrado automaticamente pelo Supabase CLI.

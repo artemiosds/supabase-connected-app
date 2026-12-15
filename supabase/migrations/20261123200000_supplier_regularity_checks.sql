@@ -128,9 +128,6 @@ $$;
 
 GRANT EXECUTE ON FUNCTION public.record_supplier_regularity_check(uuid, uuid, text, text, text, text, date, text, text, boolean) TO authenticated;
 
--- Registrar migracao em schema_migrations
-INSERT INTO supabase_migrations.schema_migrations (version, statements, name)
-VALUES ('20261123200000', ARRAY['-- 20261123200000_supplier_regularity_checks'], 'supplier_regularity_checks')
-ON CONFLICT (version) DO NOTHING;
+-- O histórico desta migration é registrado automaticamente pelo Supabase CLI.
 
 COMMIT;
