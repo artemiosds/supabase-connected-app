@@ -133,7 +133,17 @@ jobs:
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f scripts/ci-database-security-inventory.sql
 
       - name: Run database security regression tests
+        id: baseline_security
         run: supabase test db --local
+
+      - name: Exercise least-privilege candidate in disposable database
+        if: ${{ !cancelled() && steps.baseline_security.outcome == 'failure' }}
+        run: |
+          set -euo pipefail
+          eval "$(supabase status -o env)"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f scripts/ci-security-hardening-candidate.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f scripts/ci-database-security-inventory.sql
+          supabase test db --local
 
       - name: Verify encrypted synthetic backup restores into disposable PostgreSQL
         run: |

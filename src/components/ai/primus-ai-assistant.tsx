@@ -306,6 +306,7 @@ export function PrimusAiAssistant() {
     ) {
       setChoices([]);
       setRecordId("");
+      setLoadingChoices(false);
       return;
     }
     let cancelled = false;
