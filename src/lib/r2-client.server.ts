@@ -201,7 +201,7 @@ export function getR2Config(readEnv: R2EnvReader = defaultReadEnv): R2ServerConf
   const localEndpoint = readEnv("R2_E2E_ENDPOINT");
   if (
     localEndpoint &&
-    (!localCi || !localSupabase || localEndpoint !== "http://127.0.0.1:9000")
+    (!localCi || !localSupabase || localEndpoint !== "http://127.0.0.1:54321/storage/v1/s3")
   ) {
     throw new Error("Endpoint de armazenamento de teste não autorizado.");
   }
@@ -218,9 +218,9 @@ export function getR2Config(readEnv: R2EnvReader = defaultReadEnv): R2ServerConf
 
 export function createR2S3Client(config: R2ServerConfig): S3Client {
   return new S3Client({
-    region: config.endpoint === "http://127.0.0.1:9000" ? "us-east-1" : "auto",
+    region: config.endpoint === "http://127.0.0.1:54321/storage/v1/s3" ? "local" : "auto",
     endpoint: config.endpoint,
-    forcePathStyle: config.endpoint === "http://127.0.0.1:9000",
+    forcePathStyle: config.endpoint === "http://127.0.0.1:54321/storage/v1/s3",
     requestChecksumCalculation: "WHEN_REQUIRED",
     responseChecksumValidation: "WHEN_REQUIRED",
     credentials: {
