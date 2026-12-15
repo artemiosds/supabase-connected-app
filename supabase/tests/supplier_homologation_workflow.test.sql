@@ -75,18 +75,54 @@ SELECT extensions.ok(
   'conclude_supplier_homologation is security definer with empty search path'
 );
 
--- 6. Permissions equivalence check: manager and operator have suppliers:update and suppliers:deactivate
+-- 6. Provision the real roles via the existing Master RPC in the disposable DB.
+-- Do not seed role_permissions manually: doing so would hide provisioning regressions.
+INSERT INTO auth.users
+  (id,aud,role,email,email_confirmed_at,encrypted_password,raw_app_meta_data,raw_user_meta_data)
+VALUES
+  ('b1200000-0000-4000-8000-000000000001','authenticated','authenticated',
+   'phase12-master@example.invalid',now(),'','{}','{"full_name":"Phase 12 Master"}'),
+  ('b1200000-0000-4000-8000-000000000002','authenticated','authenticated',
+   'phase12-admin@example.invalid',now(),'','{}','{"full_name":"Phase 12 Admin"}');
+INSERT INTO public.profiles (id,full_name)
+VALUES
+  ('b1200000-0000-4000-8000-000000000001','Phase 12 Master'),
+  ('b1200000-0000-4000-8000-000000000002','Phase 12 Admin')
+ON CONFLICT (id) DO NOTHING;
+INSERT INTO public.platform_admins (user_id,is_active)
+VALUES ('b1200000-0000-4000-8000-000000000001',true);
+
+DO $provision$
+DECLARE
+  result jsonb;
+BEGIN
+  PERFORM set_config('request.jwt.claim.sub','b1200000-0000-4000-8000-000000000001',true);
+  PERFORM set_config('request.jwt.claims',
+    '{"sub":"b1200000-0000-4000-8000-000000000001","role":"authenticated"}',true);
+  result := public.create_tenant_with_admin(
+    'Phase 12 Supplier Fixture','phase12-supplier-fixture',
+    'b1200000-0000-4000-8000-000000000002'
+  );
+  IF result->>'success' IS DISTINCT FROM 'true' THEN
+    RAISE EXCEPTION 'Fixture provisioning failed';
+  END IF;
+END;
+$provision$;
+
+-- Check both roles on the same newly provisioned organization.
 SELECT extensions.ok(
   EXISTS (
     SELECT 1 FROM public.tenant_roles tr
     JOIN public.tenant_role_permissions trp ON trp.role_id = tr.id
     JOIN public.permissions p ON p.id = trp.permission_id
-    WHERE tr.slug = 'manager' AND p.code = 'suppliers:update'
+    WHERE tr.tenant_id = (SELECT id FROM public.tenants WHERE slug = 'phase12-supplier-fixture')
+      AND tr.is_system AND tr.slug = 'manager' AND p.code = 'suppliers:update'
   ) AND EXISTS (
     SELECT 1 FROM public.tenant_roles tr
     JOIN public.tenant_role_permissions trp ON trp.role_id = tr.id
     JOIN public.permissions p ON p.id = trp.permission_id
-    WHERE tr.slug = 'operator' AND p.code = 'suppliers:update'
+    WHERE tr.tenant_id = (SELECT id FROM public.tenants WHERE slug = 'phase12-supplier-fixture')
+      AND tr.is_system AND tr.slug = 'operator' AND p.code = 'suppliers:update'
   ),
   'manager and operator both have suppliers:update permission'
 );
@@ -96,12 +132,14 @@ SELECT extensions.ok(
     SELECT 1 FROM public.tenant_roles tr
     JOIN public.tenant_role_permissions trp ON trp.role_id = tr.id
     JOIN public.permissions p ON p.id = trp.permission_id
-    WHERE tr.slug = 'manager' AND p.code = 'suppliers:deactivate'
+    WHERE tr.tenant_id = (SELECT id FROM public.tenants WHERE slug = 'phase12-supplier-fixture')
+      AND tr.is_system AND tr.slug = 'manager' AND p.code = 'suppliers:deactivate'
   ) AND EXISTS (
     SELECT 1 FROM public.tenant_roles tr
     JOIN public.tenant_role_permissions trp ON trp.role_id = tr.id
     JOIN public.permissions p ON p.id = trp.permission_id
-    WHERE tr.slug = 'operator' AND p.code = 'suppliers:deactivate'
+    WHERE tr.tenant_id = (SELECT id FROM public.tenants WHERE slug = 'phase12-supplier-fixture')
+      AND tr.is_system AND tr.slug = 'operator' AND p.code = 'suppliers:deactivate'
   ),
   'manager and operator both have suppliers:deactivate permission'
 );

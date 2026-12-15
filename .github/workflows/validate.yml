@@ -32,6 +32,7 @@ jobs:
           bun-version: latest
 
       - name: Install locked dependencies
+        id: app_dependencies
         run: bun install --frozen-lockfile
 
       - name: Run backup utility tests
@@ -44,26 +45,34 @@ jobs:
           bash scripts/test_backup_encryption_roundtrip.sh
 
       - name: Run unit tests
+        if: ${{ !cancelled() && steps.app_dependencies.outcome == 'success' }}
         run: bun run test
 
       - name: Build production bundle
+        if: ${{ !cancelled() && steps.app_dependencies.outcome == 'success' }}
         run: bun run build
 
       - name: Type check
+        if: ${{ !cancelled() && steps.app_dependencies.outcome == 'success' }}
         run: bunx tsc --noEmit
 
       - name: Native TypeScript type check
+        if: ${{ !cancelled() && steps.app_dependencies.outcome == 'success' }}
         run: bunx --package @typescript/native-preview tsgo --noEmit
 
       - name: Lint
+        if: ${{ !cancelled() && steps.app_dependencies.outcome == 'success' }}
         run: bun run lint
 
       - name: Setup Deno
+        if: ${{ !cancelled() && steps.app_dependencies.outcome == 'success' }}
+        id: setup_deno
         uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
 
       - name: Type check Supabase Edge Functions
+        if: ${{ !cancelled() && steps.setup_deno.outcome == 'success' }}
         run: |
           for function in supabase/functions/*/index.ts; do
             deno check --config supabase/functions/deno.json "$function"

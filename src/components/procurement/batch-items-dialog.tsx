@@ -65,6 +65,7 @@ export function BatchItemsDialog({
   const [delivery, setDelivery] = useState("");
   const [onlyInvalid, setOnlyInvalid] = useState(false);
   const [loadingAddress, setLoadingAddress] = useState(false);
+  const deliveryRevision = useRef(0);
   const deliveryRef = useRef(delivery);
   deliveryRef.current = delivery;
   const [saving, setSaving] = useState(false);
@@ -89,6 +90,7 @@ export function BatchItemsDialog({
   async function suggestDelivery() {
     if (!canCreate || !inScope() || deliveryRef.current.trim() || loadingAddress || pending)
       return;
+    const revision = deliveryRevision.current;
     setLoadingAddress(true);
     try {
       const { data, error } = await db
@@ -96,7 +98,7 @@ export function BatchItemsDialog({
         .select("street,municipality,state")
         .eq("id", tenantId)
         .maybeSingle();
-      if (!inScope() || deliveryRef.current.trim()) return;
+      if (!inScope() || deliveryRevision.current !== revision || deliveryRef.current.trim()) return;
       if (error) throw error;
       const address = institutionalAddress(data);
       if (!address) {
@@ -319,6 +321,7 @@ export function BatchItemsDialog({
             value={delivery}
             disabled={saving || readingFile || !!pending}
             onChange={(e) => {
+              deliveryRevision.current += 1;
               deliveryRef.current = e.target.value;
               setDelivery(e.target.value);
             }}
