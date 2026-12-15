@@ -11,7 +11,7 @@ permissions:
 jobs:
   backup:
     if: ${{ github.event_name == 'workflow_dispatch' || vars.SUPABASE_BACKUP_ENABLED == 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - name: Checkout
@@ -59,6 +59,41 @@ jobs:
           set -euo pipefail
           python scripts/backup_supabase_storage.py --bucket gfs-private-documents --output-dir backup/storage/gfs-private-documents
 
+      - name: Verify R2 backup utility
+        run: node --test scripts/backup-r2-storage.test.mjs
+
+      - name: Setup Bun for optional R2 export
+        if: vars.R2_BACKUP_ENABLED == 'true'
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install locked R2 SDK dependencies
+        if: vars.R2_BACKUP_ENABLED == 'true'
+        run: bun install --frozen-lockfile
+
+      - name: Export private R2 objects
+        if: vars.R2_BACKUP_ENABLED == 'true'
+        env:
+          R2_BACKUP_ACCOUNT_ID: ${{ vars.R2_BACKUP_ACCOUNT_ID }}
+          R2_BACKUP_BUCKET_NAME: ${{ vars.R2_BACKUP_BUCKET_NAME }}
+          R2_BACKUP_ACCESS_KEY_ID: ${{ secrets.R2_BACKUP_ACCESS_KEY_ID }}
+          R2_BACKUP_SECRET_ACCESS_KEY: ${{ secrets.R2_BACKUP_SECRET_ACCESS_KEY }}
+        run: node scripts/backup-r2-storage.mjs backup/storage/r2
+
+      - name: Record backup coverage
+        env:
+          R2_BACKUP_ENABLED: ${{ vars.R2_BACKUP_ENABLED }}
+        run: |
+          set -euo pipefail
+          if [ "$R2_BACKUP_ENABLED" = "true" ]; then
+            test -s backup/storage/r2/manifest.json
+            printf '%s\n' 'R2 included with checksummed object manifest.' > backup/R2-COVERAGE.txt
+          else
+            echo "::warning::R2 backup not enabled. This is a partial backup, not full storage recovery evidence."
+            printf '%s\n' 'R2 not included. Partial backup only.' > backup/R2-COVERAGE.txt
+          fi
+
       - name: Encrypt backup before artifact upload
         env:
           AGE_RECIPIENT: ${{ vars.AGE_RECIPIENT }}
@@ -66,7 +101,7 @@ jobs:
           set -euo pipefail
           cat > backup/RESTORE-NOTES.txt <<'EOF'
           Encrypted SMS2 logical backup.
-          Includes custom database schema, application table data, cluster roles, and files from gfs-private-documents.
+          Includes custom database schema, application table data, cluster roles, and files from gfs-private-documents.\n          Consult R2-COVERAGE.txt for inclusion of the private R2 bucket.
           Supabase-managed auth/storage schemas, Auth passwords/identities, project settings, Edge Function secrets and email provider settings are not included.
           Recreate the private bucket and Auth users/roles as part of recovery. This is not a full point-in-time Supabase project restore.
           Keep the matching age private identity offline and separate from GitHub.
