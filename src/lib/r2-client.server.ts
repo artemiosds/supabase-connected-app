@@ -194,20 +194,35 @@ export function getR2Config(readEnv: R2EnvReader = defaultReadEnv): R2ServerConf
     throw new Error("R2_ACCOUNT_ID inválido.");
   }
 
+  // Disposable browser CI uses a real S3-compatible service on loopback.
+  // Never permit this override in a production build or against a remote database.
+  const localCi = readEnv("CI") === "true" && readEnv("NODE_ENV") !== "production";
+  const localSupabase = readEnv("SUPABASE_URL") === "http://127.0.0.1:54321";
+  const localEndpoint = readEnv("R2_E2E_ENDPOINT");
+  if (
+    localEndpoint &&
+    (!localCi || !localSupabase || localEndpoint !== "http://127.0.0.1:9000")
+  ) {
+    throw new Error("Endpoint de armazenamento de teste não autorizado.");
+  }
+
   return {
     accountId,
     accessKeyId,
     secretAccessKey,
     bucketName,
-    endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
+    endpoint: localEndpoint || `https://${accountId}.r2.cloudflarestorage.com`,
     publicBaseUrl,
   };
 }
 
 export function createR2S3Client(config: R2ServerConfig): S3Client {
   return new S3Client({
-    region: "auto",
+    region: config.endpoint === "http://127.0.0.1:9000" ? "us-east-1" : "auto",
     endpoint: config.endpoint,
+    forcePathStyle: config.endpoint === "http://127.0.0.1:9000",
+    requestChecksumCalculation: "WHEN_REQUIRED",
+    responseChecksumValidation: "WHEN_REQUIRED",
     credentials: {
       accessKeyId: config.accessKeyId,
       secretAccessKey: config.secretAccessKey,
