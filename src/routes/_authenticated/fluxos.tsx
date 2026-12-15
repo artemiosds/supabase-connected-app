@@ -545,7 +545,7 @@ function FluxosPage() {
   }
 
   return (
-    <main className="space-y-6">
+    <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Fluxos personalizados</h1>
@@ -963,6 +963,6 @@ function FluxosPage() {
         Os modelos definem as etapas. Cada execução fica registrada no acompanhamento, com
         responsável, prazo e histórico completo das movimentações.
       </p>
-    </main>
+    </div>
   );
 }

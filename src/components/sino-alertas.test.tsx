@@ -3,9 +3,10 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SinoAlertas } from "./sino-alertas";
 
-const { mockExtensionOpen, mockReplenishmentOpen, mockDbState } = vi.hoisted(() => ({
+const { mockExtensionOpen, mockReplenishmentOpen, mockDbState, mockMovementError } = vi.hoisted(() => ({
   mockExtensionOpen: vi.fn(),
   mockReplenishmentOpen: vi.fn(),
+  mockMovementError: { active: false },
   mockDbState: {
     contracts: [
       {
@@ -108,7 +109,13 @@ function buildTableChain(table: string) {
     contract_amendments: mockDbState.amendments,
     procurement_quote_requests: mockDbState.quoteRequests,
   };
-  const payload = { data: resultMap[table] ?? [], error: null };
+  const payload = {
+    data: resultMap[table] ?? [],
+    error:
+      table === "contract_item_movements" && mockMovementError.active
+        ? { message: "Movimentações indisponíveis" }
+        : null,
+  };
   const chain: Record<string, unknown> = {};
   for (const method of ["select", "eq", "not", "lte", "in", "order", "range", "insert", "limit"]) {
     chain[method] = vi.fn(() => chain);
@@ -139,6 +146,7 @@ describe("SinoAlertas: ações diretas de prorrogação e reposição", () => {
     mockExtensionOpen.mockClear();
     mockReplenishmentOpen.mockClear();
     mockDbState.quoteRequests = [];
+    mockMovementError.active = false;
   });
 
   afterEach(() => {
@@ -177,6 +185,20 @@ describe("SinoAlertas: ações diretas de prorrogação e reposição", () => {
         amendmentsCount: 1,
       });
     });
+  });
+
+  it("não apresenta saldo contratual como confiável quando as movimentações falham", async () => {
+    mockMovementError.active = true;
+    render(<SinoAlertas />);
+    const trigger = await screen.findByRole("button", {
+      name: /parcialmente carregados/i,
+    });
+    fireEvent.click(trigger);
+    expect(
+      await screen.findByText(/Alguns alertas não puderam ser carregados/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Saldo crítico: Contrato/)).not.toBeInTheDocument();
+    expect(screen.getByText("Contrato: Contrato nº 012/2026")).toBeInTheDocument();
   });
 
   it("exibe alerta de proposta eletrônica recebida no sino com link de importação", async () => {

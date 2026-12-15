@@ -55,7 +55,6 @@ import {
   useSidebarNavigation,
 } from "@/components/sidebar-navigation-state";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { db } from "@/lib/db";
 import {
   getTenantAccessState,
   getTrialDaysRemaining,
@@ -218,6 +217,12 @@ function LayoutAutenticado() {
     <TenantProvider>
       <SidebarNavigationProvider>
         <div className="flex min-h-screen bg-background">
+          <a
+            href="#conteudo-principal"
+            className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:rounded-md focus:bg-card focus:px-4 focus:py-3 focus:text-foreground focus:ring-2 focus:ring-ring"
+          >
+            Pular para o conteúdo
+          </a>
           <DesktopSidebar onSearch={() => setPaletaAberta(true)} />
           <div className="flex min-w-0 flex-1 flex-col">
             <Sheet open={menuMobileAberto} onOpenChange={setMenuMobileAberto}>
@@ -316,7 +321,7 @@ function LayoutAutenticado() {
                 />
               </SheetContent>
             </Sheet>
-            <main className="flex-1 p-4 md:p-8">
+            <main id="conteudo-principal" tabIndex={-1} className="min-w-0 flex-1 p-4 md:p-8">
               <ConteudoPortal />
             </main>
           </div>
@@ -438,48 +443,15 @@ function MenuLateral({
   trackHistory?: boolean;
 }) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const { session } = useAuth();
   const navigate = useNavigate();
   const { selecionado, supportAccess } = useTenant();
-  const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
-  const [isPlatformStaff, setIsPlatformStaff] = useState(false);
+  const { isPlatformAdmin, isPlatformStaff } = useSidebarNavigation();
 
   useEffect(() => {
-    let current = true;
-    const userId = session?.user.id;
-    if (!userId) {
-      setIsPlatformAdmin(false);
-      setIsPlatformStaff(false);
-      return;
+    if (trackHistory && isPlatformStaff && pathname === "/painel") {
+      void navigate({ to: "/admin-master", replace: true });
     }
-    const authenticatedUserId: string = userId;
-    async function checkPlatformAccess() {
-      const { data: admin } = await db
-        .from("platform_admins")
-        .select("user_id")
-        .eq("user_id", authenticatedUserId)
-        .eq("is_active", true)
-        .maybeSingle();
-      if (!current) return;
-      setIsPlatformAdmin(!!admin);
-      if (admin) {
-        setIsPlatformStaff(false);
-        return;
-      }
-      const { data: staff } = await db.rpc("get_my_platform_staff_access");
-      if (current) {
-        const activeStaff = staff?.[0]?.is_staff === true && staff[0]?.staff_status === "active";
-        setIsPlatformStaff(activeStaff);
-        if (activeStaff && pathname === "/painel") {
-          void navigate({ to: "/admin-master", replace: true });
-        }
-      }
-    }
-    void checkPlatformAccess();
-    return () => {
-      current = false;
-    };
-  }, [session?.user.id, pathname, navigate]);
+  }, [trackHistory, isPlatformStaff, pathname, navigate]);
 
   const allowedItems = filtrarItensMenu(selecionado, supportAccess);
   const { preferences, update, ready, counts } = useSidebarNavigation();

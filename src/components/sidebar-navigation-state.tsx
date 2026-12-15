@@ -15,6 +15,8 @@ type NavigationState = {
   ready: boolean;
   update: (change: (current: SidebarPreferences) => SidebarPreferences) => void;
   counts: Counts;
+  isPlatformAdmin: boolean;
+  isPlatformStaff: boolean;
 };
 const SidebarContext = createContext<NavigationState | null>(null);
 const EMPTY = defaultSidebarPreferences();
@@ -30,6 +32,58 @@ export function SidebarNavigationProvider({ children }: { children: ReactNode })
     scope: "",
     counts: {},
   });
+  const [platformAccess, setPlatformAccess] = useState({
+    userId: "",
+    admin: false,
+    staff: false,
+  });
+
+  useEffect(() => {
+    if (!userId) return;
+    let active = true;
+    let request = 0;
+
+    async function refreshAccess() {
+      const current = ++request;
+      try {
+        const { data: admin, error } = await db
+          .from("platform_admins")
+          .select("user_id")
+          .eq("user_id", userId)
+          .eq("is_active", true)
+          .maybeSingle();
+        if (!active || current !== request) return;
+        if (error) throw error;
+        if (admin) {
+          setPlatformAccess({ userId, admin: true, staff: false });
+          return;
+        }
+        const { data: staff, error: staffError } = await db.rpc("get_my_platform_staff_access");
+        if (!active || current !== request) return;
+        if (staffError) throw staffError;
+        setPlatformAccess({
+          userId,
+          admin: false,
+          staff: staff?.[0]?.is_staff === true && staff[0]?.staff_status === "active",
+        });
+      } catch {
+        if (active && current === request) {
+          setPlatformAccess({ userId, admin: false, staff: false });
+        }
+      }
+    }
+
+    const refresh = () => void refreshAccess();
+    refresh();
+    window.addEventListener("focus", refresh);
+    const timer = window.setInterval(refresh, 60_000);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", refresh);
+      window.clearInterval(timer);
+    };
+  }, [userId]);
+
   const ready = !!scope && state.scope === scope;
   const preferences = ready ? state.preferences : EMPTY;
   const update = useCallback(
@@ -136,6 +190,8 @@ export function SidebarNavigationProvider({ children }: { children: ReactNode })
         ready,
         update,
         counts: enabled && summary.scope === scope ? summary.counts : {},
+        isPlatformAdmin: !!userId && platformAccess.userId === userId && platformAccess.admin,
+        isPlatformStaff: !!userId && platformAccess.userId === userId && platformAccess.staff,
       }}
     >
       {children}

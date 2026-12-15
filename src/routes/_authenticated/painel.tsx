@@ -378,7 +378,7 @@ function Painel() {
   ] as const;
 
   return (
-    <main className="mx-auto w-full max-w-[1480px] space-y-8 pb-10">
+    <div className="mx-auto w-full max-w-[1480px] space-y-8 pb-10">
       <section className="relative isolate overflow-hidden rounded-[28px] border border-primary/30 bg-primary px-5 py-7 text-primary-foreground shadow-[0_22px_60px_-38px_rgba(0,0,0,0.5)] sm:px-8 sm:py-9 lg:px-10 lg:py-10">
         <div
           aria-hidden="true"
@@ -723,6 +723,6 @@ function Painel() {
           </p>
         </>
       )}
-    </main>
+    </div>
   );
 }

@@ -19,7 +19,8 @@ import { SupplierSelect } from "@/components/supplier-select";
 import { AnnualDemandPanel } from "@/components/annual-demand-panel";
 import { AssigneeSelect, useAssignees, type AssigneeMember } from "@/components/assignee-select";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { indexProcessChecklist } from "@/lib/process-checklist-index";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -328,7 +329,9 @@ function Processos() {
         carregarTodasAsPaginas((inicio, fim) =>
           db
             .from("procurement_processes")
-            .select("*")
+            .select(
+              "id,number,title,description,modality,stage,status,priority,requesting_unit,responsible_name,responsible_user_id,estimated_value,due_date",
+            )
             .eq("tenant_id", tenantId)
             .neq("status", "arquivado")
             .order("created_at", { ascending: false })
@@ -338,7 +341,9 @@ function Processos() {
         carregarTodasAsPaginas((inicio, fim) =>
           db
             .from("process_items")
-            .select("*")
+            .select(
+              "id,process_id,stage,title,is_done,sort_order,responsible_name,responsible_user_id,due_date",
+            )
             .eq("tenant_id", tenantId)
             .order("sort_order")
             .order("id")
@@ -378,12 +383,9 @@ function Processos() {
     }
   }, [processoParam, processos]);
 
-  const progresso = (id: string) => {
-    const lista = itens.filter((x) => x.process_id === id);
-    return lista.length
-      ? Math.round((lista.filter((x) => x.is_done).length / lista.length) * 100)
-      : 0;
-  };
+  const checklistIndex = useMemo(() => indexProcessChecklist(itens), [itens]);
+  const checklistDoProcesso = (id: string) => checklistIndex.get(id)?.items ?? [];
+  const progresso = (id: string) => checklistIndex.get(id)?.progress ?? 0;
 
   const termoBusca = busca.trim().toLocaleLowerCase("pt-BR");
   const processosFiltrados = processos.filter((processo) => {
@@ -444,8 +446,8 @@ function Processos() {
       return;
     }
 
-    const pendentes = itens.filter(
-      (item) => item.process_id === p.id && item.stage === p.stage && !item.is_done,
+    const pendentes = checklistDoProcesso(p.id).filter(
+      (item) => item.stage === p.stage && !item.is_done,
     );
     if (destino !== etapaAnterior(p.stage) && pendentes.length > 0) {
       toast.error(
@@ -564,8 +566,8 @@ function Processos() {
 
   async function sincronizarDocsComChecklist(processId: string) {
     if (!selecionado?.id || !docCaps.can_update || acaoLockRef.current) return;
-    const alvos = itens.filter(
-      (i) => i.process_id === processId && !i.is_done && docsAssinadosStages.includes(i.stage),
+    const alvos = checklistDoProcesso(processId).filter(
+      (i) => !i.is_done && docsAssinadosStages.includes(i.stage),
     );
     if (alvos.length === 0) return;
     acaoLockRef.current = true;
@@ -624,7 +626,7 @@ function Processos() {
       toast.error("Seu perfil não possui permissão para concluir o processo.");
       return;
     }
-    const pendentes = itens.filter((item) => item.process_id === p.id && !item.is_done);
+    const pendentes = checklistDoProcesso(p.id).filter((item) => !item.is_done);
     if (pendentes.length > 0) {
       toast.error(
         `Não é possível concluir: ainda existem ${pendentes.length} item(ns) pendente(s) no checklist.`,
@@ -992,17 +994,14 @@ function Processos() {
               <ProcessWorkflowCockpit
                 stage={aberto.stage}
                 status={aberto.status}
-                itensChecklist={itens.filter((i) => i.process_id === aberto.id)}
+                itensChecklist={checklistDoProcesso(aberto.id)}
                 responsibleName={aberto.responsible_name}
                 responsibleUserId={aberto.responsible_user_id}
                 currentUserId={userId}
                 canUpdate={docCaps.can_update}
                 docsSincronizaveisCount={
-                  itens.filter(
-                    (i) =>
-                      i.process_id === aberto.id &&
-                      !i.is_done &&
-                      docsAssinadosStages.includes(i.stage),
+                  checklistDoProcesso(aberto.id).filter(
+                    (i) => !i.is_done && docsAssinadosStages.includes(i.stage),
                   ).length
                 }
                 onAssumirProcesso={() => void assumirProcesso(aberto)}
@@ -1046,7 +1045,7 @@ function Processos() {
               </div>
               <div className="space-y-4">
                 {ETAPAS.map((e) => {
-                  const lista = itens.filter((i) => i.process_id === aberto.id && i.stage === e.id);
+                  const lista = checklistDoProcesso(aberto.id).filter((i) => i.stage === e.id);
                   return (
                     <div key={e.id}>
                       <p
@@ -1299,7 +1298,7 @@ function Processos() {
             open={transicaoAberta}
             onOpenChange={setTransicaoAberta}
             processo={aberto}
-            itensChecklist={itens.filter((item) => item.process_id === aberto.id)}
+            itensChecklist={checklistDoProcesso(aberto.id)}
             totalItensProcesso={totalItensProcurement}
             members={members}
             contextoExtra={{ totalDotacoes, itensSemPrecoAprovado }}

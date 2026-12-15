@@ -244,10 +244,10 @@ export function SinoAlertas() {
                 db
                   .from("contract_items")
                   .select(
-                    "id,contract_id,line_number,description,specification,unit,quantity_total,unit_value",
+                    "id,contract_id,line_number,description,specification,unit,quantity_total,unit_value,contracts!inner(status)",
                   )
                   .eq("tenant_id", tenantId)
-                  .in("contract_id", contractIds)
+                  .eq("contracts.status", "vigente")
                   .order("line_number")
                   .order("id")
                   .range(inicio, fim),
@@ -257,8 +257,11 @@ export function SinoAlertas() {
               carregarTodasAsPaginas((inicio, fim) =>
                 db
                   .from("contract_item_movements")
-                  .select("contract_item_id,movement_type,quantity")
+                  .select(
+                    "contract_item_id,movement_type,quantity,contract_items!inner(contracts!inner(status))",
+                  )
                   .eq("tenant_id", tenantId)
+                  .eq("contract_items.contracts.status", "vigente")
                   .order("id")
                   .range(inicio, fim),
               )
@@ -291,22 +294,25 @@ export function SinoAlertas() {
         ),
       ]);
 
+      if (!ativo || tenantRef.current !== tenantId) return;
       const contratosVencendo = contratos.data.filter((contract) => contract.end_date <= limite);
       setContratosPorId(mapaContratos);
       setAvisos(calcularAvisosVencimento(contratosVencendo, documentos.data));
       setAlertasSaldo(
-        resumirContratosComSaldoCritico({
-          contracts: contratos.data,
-          items: itensContratos.data.map((item) => ({
-            ...item,
-            quantity_total: Number(item.quantity_total),
-            unit_value: Number(item.unit_value),
-          })),
-          movements: movimentacoes.data.map((movement) => ({
-            ...movement,
-            quantity: Number(movement.quantity),
-          })),
-        }),
+        contratos.falhou || itensContratos.falhou || movimentacoes.falhou
+          ? []
+          : resumirContratosComSaldoCritico({
+              contracts: contratos.data,
+              items: itensContratos.data.map((item) => ({
+                ...item,
+                quantity_total: Number(item.quantity_total),
+                unit_value: Number(item.unit_value),
+              })),
+              movements: movimentacoes.data.map((movement) => ({
+                ...movement,
+                quantity: Number(movement.quantity),
+              })),
+            }),
       );
 
       setCotacoesRecebidas(
@@ -328,6 +334,8 @@ export function SinoAlertas() {
         contratos.falhou ||
           documentos.falhou ||
           followups.falhou ||
+          !!capabilities.error ||
+          cotacoesResult.falhou ||
           itensContratos.falhou ||
           movimentacoes.falhou,
       );
@@ -340,7 +348,11 @@ export function SinoAlertas() {
       setCarregando(false);
     }
 
-    void carregarAvisos();
+    void carregarAvisos().catch(() => {
+      if (!ativo) return;
+      setFalhaParcial(true);
+      setCarregando(false);
+    });
     return () => {
       ativo = false;
     };
@@ -431,7 +443,6 @@ export function SinoAlertas() {
             size="icon"
             className="relative"
             aria-label={ariaLabel}
-            disabled={carregando}
           >
             <Bell className="h-5 w-5" />
             {totalAlertas > 0 && (

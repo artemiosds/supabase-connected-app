@@ -399,6 +399,19 @@ function Fornecedores() {
     }
   }, [fornecedorParam, fornecedores, selecionado?.id]);
 
+  const filtrosAtivos =
+    !!busca.trim() ||
+    filtroStatus !== "todos" ||
+    filtroCategoria !== "todas" ||
+    somenteComContrato;
+
+  function limparFiltros() {
+    setBusca("");
+    setFiltroStatus("todos");
+    setFiltroCategoria("todas");
+    setSomenteComContrato(false);
+  }
+
   const lista = useMemo(() => {
     const termo = busca.trim().toLocaleLowerCase("pt-BR");
     const cnpjTermo = normalizarCnpj(busca);
@@ -1045,10 +1058,7 @@ function Fornecedores() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-semibold tracking-tight text-foreground">Fornecedores</h1>
-            <Badge variant="secondary">Fase 2.1</Badge>
-          </div>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Fornecedores</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             Cadastro e acompanhamento dos fornecedores da Secretaria selecionada.
           </p>
@@ -1203,7 +1213,15 @@ function Fornecedores() {
             >
               Com contrato vigente
             </Button>
+            {filtrosAtivos && (
+              <Button type="button" size="sm" variant="ghost" onClick={limparFiltros}>
+                Limpar filtros
+              </Button>
+            )}
           </div>
+          <p className="text-xs text-muted-foreground" aria-live="polite">
+            Exibindo {lista.length} de {fornecedores.length} fornecedor(es).
+          </p>
 
           <div className="overflow-hidden rounded-lg border bg-card">
             <Table>
@@ -1251,12 +1269,7 @@ function Fornecedores() {
                           description="Nenhum cadastro corresponde aos filtros e termos de pesquisa aplicados."
                           action={{
                             label: "Limpar filtros",
-                            onClick: () => {
-                              setBusca("");
-                              setFiltroStatus("todos");
-                              setFiltroCategoria("todas");
-                              setSomenteComContrato(false);
-                            },
+                            onClick: limparFiltros,
                           }}
                         />
                       )}
