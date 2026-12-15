@@ -202,14 +202,16 @@ function LayoutAutenticado() {
   return (
     <TenantProvider>
       <div className="flex min-h-screen bg-background">
-        <aside className="hidden w-64 shrink-0 flex-col border-r border-border/60 bg-gradient-to-b from-primary/15 via-sidebar to-sidebar md:flex">
-          <div className="flex items-center gap-3 border-b border-border/60 px-5 py-4">
+        <aside className="hidden w-64 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground md:flex">
+          <div className="flex items-center gap-3 border-b border-sidebar-border px-5 py-4">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm ring-1 ring-primary/25">
               <HeartPulse className="h-5 w-5" aria-hidden />
             </div>
             <div className="leading-tight">
-              <p className="text-sm font-semibold text-foreground">Gestão de Fornecedores</p>
-              <p className="text-xs text-muted-foreground">da Saúde</p>
+              <p className="text-sm font-semibold text-sidebar-foreground">
+                Gestão de Fornecedores
+              </p>
+              <p className="text-xs text-sidebar-foreground/70">da Saúde</p>
             </div>
           </div>
           <MenuLateral />
@@ -285,16 +287,18 @@ function LayoutAutenticado() {
             </header>
             <SheetContent
               side="left"
-              className="flex w-[min(84vw,18rem)] flex-col gap-0 border-r border-border/60 bg-sidebar p-0"
+              className="flex w-[min(84vw,18rem)] flex-col gap-0 border-r border-sidebar-border bg-sidebar p-0 text-sidebar-foreground [&>button]:text-sidebar-foreground [&>button]:ring-offset-sidebar [&>button]:focus:ring-sidebar-ring [&>button[data-state=open]]:bg-sidebar-accent"
             >
-              <SheetHeader className="border-b px-5 py-4 text-left">
-                <SheetTitle className="flex items-center gap-3">
+              <SheetHeader className="border-b border-sidebar-border py-4 pr-12 pl-5 text-left">
+                <SheetTitle className="flex items-center gap-3 text-sidebar-foreground">
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
                     <HeartPulse className="h-5 w-5" aria-hidden />
                   </span>
                   <span className="min-w-0">
-                    <span className="block text-sm font-semibold">Gestão de Fornecedores</span>
-                    <span className="block text-xs font-normal text-muted-foreground">
+                    <span className="block text-sm font-semibold text-sidebar-foreground">
+                      Gestão de Fornecedores
+                    </span>
+                    <span className="block text-xs font-normal text-sidebar-foreground/70">
                       da Saúde
                     </span>
                   </span>
@@ -427,8 +431,10 @@ function MenuLateral({ onNavigate }: { onNavigate?: () => void } = {}) {
           onPointerLeave={limparBrilhoMenu}
           data-specular-variant="ghost"
           className={cn(
-            "primus-specular-button mb-3 flex items-center gap-3 rounded-md border border-primary/20 bg-primary/5 px-3 py-2.5 text-sm font-semibold text-primary transition-colors hover:bg-primary/10",
-            pathname.startsWith("/admin-master") && "bg-primary/10",
+            "primus-specular-button mb-3 flex items-center gap-3 rounded-md border px-3 py-2.5 text-sm font-semibold transition-colors",
+            pathname.startsWith("/admin-master")
+              ? "border-sidebar-border bg-sidebar-accent text-sidebar-accent-foreground"
+              : "border-sidebar-border text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground",
           )}
         >
           <ShieldCheck className="h-4 w-4" aria-hidden />
@@ -445,8 +451,8 @@ function MenuLateral({ onNavigate }: { onNavigate?: () => void } = {}) {
           className={cn(
             "primus-specular-button mb-2 flex items-center gap-3 rounded-md border px-3 py-2.5 text-sm font-semibold transition-colors",
             pathname === "/suporte"
-              ? "border-primary/30 bg-primary/10 text-primary"
-              : "border-transparent text-muted-foreground hover:bg-sidebar-accent/60",
+              ? "border-sidebar-border bg-sidebar-accent text-sidebar-accent-foreground"
+              : "border-transparent text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground",
           )}
         >
           <ShieldCheck className="h-4 w-4" aria-hidden />
@@ -459,7 +465,7 @@ function MenuLateral({ onNavigate }: { onNavigate?: () => void } = {}) {
 
         return (
           <section key={grupo.id} className="space-y-1">
-            <p className="px-3 pt-4 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground/80">
+            <p className="px-3 pt-4 text-[11px] font-semibold uppercase tracking-[0.14em] text-sidebar-foreground/50">
               {grupo.rotulo}
             </p>
             {itensDoGrupo.map(({ para, rotulo, icone: Icone }) => {
@@ -477,8 +483,8 @@ function MenuLateral({ onNavigate }: { onNavigate?: () => void } = {}) {
                   className={cn(
                     "primus-specular-button flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
                     ativo
-                      ? "bg-sidebar-accent text-sidebar-accent-foreground shadow-2xs ring-1 ring-sidebar-border/70"
-                      : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
+                      ? "bg-sidebar-accent text-sidebar-accent-foreground font-semibold shadow-2xs ring-1 ring-sidebar-border"
+                      : "text-sidebar-foreground/70 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground",
                   )}
                 >
                   <Icone className="h-4 w-4" aria-hidden />
