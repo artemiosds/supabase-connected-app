@@ -95,7 +95,11 @@ Deno.serve(async (req) => {
   }
 
   if (isRateLimited(authData.user.id)) {
-    return json({ error: "Limite de consultas ao Banco Central atingido. Aguarde 1 minuto." }, 429, origin);
+    return json(
+      { error: "Limite de consultas ao Banco Central atingido. Aguarde 1 minuto." },
+      429,
+      origin,
+    );
   }
 
   let body: { indexCode?: string; dataInicialISO?: string; dataFinalISO?: string };
@@ -105,7 +109,9 @@ Deno.serve(async (req) => {
     return json({ error: "Corpo JSON inválido." }, 400, origin);
   }
 
-  const indexKey = String(body.indexCode ?? "").trim().toLowerCase();
+  const indexKey = String(body.indexCode ?? "")
+    .trim()
+    .toLowerCase();
   const serie = SERIES_SGS[indexKey];
   if (!serie) {
     return json({ error: "Índice inválido. Utilize ipca, inpc, igpm ou ipcfipe." }, 400, origin);
@@ -114,7 +120,11 @@ Deno.serve(async (req) => {
   const dataInicialBr = isoToBr(String(body.dataInicialISO ?? ""));
   const dataFinalBr = isoToBr(String(body.dataFinalISO ?? ""));
   if (!dataInicialBr || !dataFinalBr) {
-    return json({ error: "Informe dataInicialISO e dataFinalISO válidas (YYYY-MM-DD)." }, 400, origin);
+    return json(
+      { error: "Informe dataInicialISO e dataFinalISO válidas (YYYY-MM-DD)." },
+      400,
+      origin,
+    );
   }
 
   const url = `https://api.bcb.gov.br/dados/serie/bcdata.sgs.${serie.sgs}/dados?formato=json&dataInicial=${encodeURIComponent(dataInicialBr)}&dataFinal=${encodeURIComponent(dataFinalBr)}`;
@@ -128,13 +138,19 @@ Deno.serve(async (req) => {
     });
     if (!resp.ok) {
       return json(
-        { error: `Banco Central respondeu com status ${resp.status}. Tente novamente ou informe manualmente.` },
+        {
+          error: `Banco Central respondeu com status ${resp.status}. Tente novamente ou informe manualmente.`,
+        },
         502,
         origin,
       );
     }
     const raw = await resp.json();
-    return json({ indexCode: indexKey, sgs: serie.sgs, nome: serie.nome, pontos: raw }, 200, origin);
+    return json(
+      { indexCode: indexKey, sgs: serie.sgs, nome: serie.nome, pontos: raw },
+      200,
+      origin,
+    );
   } catch {
     return json(
       { error: "Falha ao consultar API do Banco Central. Tente novamente ou informe manualmente." },

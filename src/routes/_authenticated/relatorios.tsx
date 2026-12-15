@@ -566,7 +566,8 @@ function RelatoriosPage() {
 
     setGerandoPdfOficial(true);
     try {
-      const { buildExecutiveReportDocumentText } = await import("@/lib/executive-report-pdf-helper");
+      const { buildExecutiveReportDocumentText } =
+        await import("@/lib/executive-report-pdf-helper");
       const [{ carregarTimbradoSecretaria }, { buildDocxFromText, docxToModel, renderPdf }] =
         await Promise.all([import("@/lib/document-branding"), import("@/lib/docx-engine")]);
 

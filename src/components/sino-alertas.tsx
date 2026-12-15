@@ -438,12 +438,7 @@ export function SinoAlertas() {
     <>
       <Popover open={popoverAberto} onOpenChange={setPopoverAberto}>
         <PopoverTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="relative"
-            aria-label={ariaLabel}
-          >
+          <Button variant="ghost" size="icon" className="relative" aria-label={ariaLabel}>
             <Bell className="h-5 w-5" />
             {totalAlertas > 0 && (
               <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1 text-xs font-semibold text-destructive-foreground">

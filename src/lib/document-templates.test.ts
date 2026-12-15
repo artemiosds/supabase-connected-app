@@ -145,7 +145,9 @@ describe("renderTemplateSamplePreview e extractTemplatePlaceholders", () => {
     expect(classificarEtapaFluxoModelo({ template_type: "etp" })).toBe("etp");
     expect(classificarEtapaFluxoModelo({ template_type: "tr" })).toBe("tr");
     expect(classificarEtapaFluxoModelo({ template_type: "edital" })).toBe("edital");
-    expect(classificarEtapaFluxoModelo({ template_type: "term_addendum_renewal" })).toBe("contrato");
+    expect(classificarEtapaFluxoModelo({ template_type: "term_addendum_renewal" })).toBe(
+      "contrato",
+    );
     expect(
       classificarEtapaFluxoModelo({ template_type: "custom", process_stages: ["estudos"] }),
     ).toBe("etp");

@@ -533,11 +533,7 @@ export function PrimusAiAssistant() {
               )}
             </div>
             <div className="flex shrink-0 items-center gap-1">
-              <PublicIntelligenceDialog
-                triggerLabel="TCU & Diários"
-                variant="ghost"
-                size="sm"
-              />
+              <PublicIntelligenceDialog triggerLabel="TCU & Diários" variant="ghost" size="sm" />
               <Button
                 type="button"
                 size="icon"

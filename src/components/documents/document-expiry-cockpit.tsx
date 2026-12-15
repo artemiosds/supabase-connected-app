@@ -109,7 +109,10 @@ export function DocumentExpiryCockpit(props: Props) {
     { header: "Identificador", value: (i) => i.identificador },
     { header: "Descrição / Objeto", value: (i) => i.titulo },
     { header: "Fornecedor", value: (i) => i.fornecedorNome },
-    { header: "Emissão / Início", value: (i) => (i.dataEmissao ? formatarData(i.dataEmissao) : "—") },
+    {
+      header: "Emissão / Início",
+      value: (i) => (i.dataEmissao ? formatarData(i.dataEmissao) : "—"),
+    },
     {
       header: "Vencimento / Término",
       value: (i) => (i.dataVencimento ? formatarData(i.dataVencimento) : "Sem prazo"),
@@ -144,9 +147,7 @@ export function DocumentExpiryCockpit(props: Props) {
         <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
           <button
             type="button"
-            onClick={() =>
-              setFiltroUrgencia((curr) => (curr === "critico" ? "todos" : "critico"))
-            }
+            onClick={() => setFiltroUrgencia((curr) => (curr === "critico" ? "todos" : "critico"))}
             className={`rounded-lg border p-3 text-left transition ${
               filtroUrgencia === "critico" ? "ring-2 ring-destructive" : ""
             } ${metricas.totalVencidos > 0 ? "border-destructive/40 bg-destructive/5" : "bg-card"}`}
@@ -166,9 +167,7 @@ export function DocumentExpiryCockpit(props: Props) {
 
           <button
             type="button"
-            onClick={() =>
-              setFiltroUrgencia((curr) => (curr === "urgente" ? "todos" : "urgente"))
-            }
+            onClick={() => setFiltroUrgencia((curr) => (curr === "urgente" ? "todos" : "urgente"))}
             className={`rounded-lg border p-3 text-left transition ${
               filtroUrgencia === "urgente" ? "ring-2 ring-primary" : ""
             } bg-card`}
@@ -182,9 +181,7 @@ export function DocumentExpiryCockpit(props: Props) {
 
           <button
             type="button"
-            onClick={() =>
-              setFiltroUrgencia((curr) => (curr === "atencao" ? "todos" : "atencao"))
-            }
+            onClick={() => setFiltroUrgencia((curr) => (curr === "atencao" ? "todos" : "atencao"))}
             className={`rounded-lg border p-3 text-left transition ${
               filtroUrgencia === "atencao" ? "ring-2 ring-primary" : ""
             } bg-card`}

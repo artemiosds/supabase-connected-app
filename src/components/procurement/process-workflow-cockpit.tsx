@@ -114,7 +114,12 @@ export function ProcessWorkflowCockpit(props: Props) {
                   : "Revise o checklist completo e os requisitos antes de concluir o processo."}
               </p>
               {proxima && props.canUpdate && props.onReviewTransition && (
-                <Button type="button" size="sm" variant="outline" onClick={props.onReviewTransition}>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={props.onReviewTransition}
+                >
                   Revisar requisitos de avanço
                 </Button>
               )}

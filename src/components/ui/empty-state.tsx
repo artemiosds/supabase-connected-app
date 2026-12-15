@@ -35,9 +35,7 @@ export function EmptyState({
         <Icon className="size-6 text-primary" aria-hidden="true" />
       </div>
       <h3 className="mt-4 text-sm font-semibold text-foreground">{title}</h3>
-      <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-muted-foreground">
-        {description}
-      </p>
+      <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-muted-foreground">{description}</p>
       {action && (
         <div className="mt-5">
           {action.href ? (

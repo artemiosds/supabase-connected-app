@@ -95,10 +95,7 @@ export interface ItemContratoConferencia {
 }
 
 export type StatusItemConferencia =
-  | "conforme"
-  | "divergencia_preco"
-  | "saldo_insuficiente"
-  | "nao_vinculado";
+  "conforme" | "divergencia_preco" | "saldo_insuficiente" | "nao_vinculado";
 
 export interface LinhaConferenciaNfe {
   nfeItem: ItemNfe;
@@ -225,7 +222,10 @@ function firstTagText(parent: Element | null | undefined, tagName: string): stri
   return text.length > 0 ? text : null;
 }
 
-function firstElement(parent: Element | Document | null | undefined, tagName: string): Element | null {
+function firstElement(
+  parent: Element | Document | null | undefined,
+  tagName: string,
+): Element | null {
   if (!parent) return null;
   const nodes = parent.getElementsByTagNameNS("*", tagName);
   return nodes.item(0) ?? parent.getElementsByTagName(tagName).item(0);
@@ -244,7 +244,10 @@ function parseNumber(val: string | null): number {
   return Number.isFinite(n) ? n : 0;
 }
 
-function parseParticipante(el: Element | null, enderTag: "enderEmit" | "enderDest"): ParticipanteNfe {
+function parseParticipante(
+  el: Element | null,
+  enderTag: "enderEmit" | "enderDest",
+): ParticipanteNfe {
   const ender = firstElement(el, enderTag);
   return {
     nome: firstTagText(el, "xNome") ?? "Não informado",

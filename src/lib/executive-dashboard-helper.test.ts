@@ -5,9 +5,7 @@ import {
   type ProcessoResumoPainel,
 } from "@/lib/executive-dashboard-helper";
 
-function criarProcesso(
-  overrides: Partial<ProcessoResumoPainel> = {},
-): ProcessoResumoPainel {
+function criarProcesso(overrides: Partial<ProcessoResumoPainel> = {}): ProcessoResumoPainel {
   return {
     id: "p1",
     number: "001/2026",
@@ -26,8 +24,18 @@ function criarProcesso(
 describe("resumirEsteiraProcessos", () => {
   it("agrupa processos ativos por etapa e identifica o que está na mesa do usuário", () => {
     const lista: ProcessoResumoPainel[] = [
-      criarProcesso({ id: "p1", stage: "planejamento", responsible_user_id: "u1", estimated_value: 10000 }),
-      criarProcesso({ id: "p2", stage: "pesquisa", responsible_user_id: "u2", estimated_value: 20000 }),
+      criarProcesso({
+        id: "p1",
+        stage: "planejamento",
+        responsible_user_id: "u1",
+        estimated_value: 10000,
+      }),
+      criarProcesso({
+        id: "p2",
+        stage: "pesquisa",
+        responsible_user_id: "u2",
+        estimated_value: 20000,
+      }),
       criarProcesso({
         id: "p3",
         stage: "pesquisa",

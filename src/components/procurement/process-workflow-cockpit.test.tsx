@@ -34,7 +34,11 @@ describe("orientação da próxima providência", () => {
   it("encaminha à revisão de requisitos sem avançar automaticamente", () => {
     const onReviewTransition = vi.fn();
     render(
-      <ProcessWorkflowCockpit {...base} itensChecklist={[]} onReviewTransition={onReviewTransition} />,
+      <ProcessWorkflowCockpit
+        {...base}
+        itensChecklist={[]}
+        onReviewTransition={onReviewTransition}
+      />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Revisar requisitos de avanço" }));
     expect(onReviewTransition).toHaveBeenCalledOnce();

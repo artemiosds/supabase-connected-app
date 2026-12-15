@@ -295,7 +295,8 @@ export function PncpExportDialog(props: Props) {
                 {!optIntegrations.pncp_configured && (
                   <p className="text-[11px] text-muted-foreground">
                     Envio direto via API PNCP é opcional e está desativado/não configurado em
-                    Configurações → Integrações. Você pode baixar ou copiar o JSON acima normalmente.
+                    Configurações → Integrações. Você pode baixar ou copiar o JSON acima
+                    normalmente.
                   </p>
                 )}
               </div>

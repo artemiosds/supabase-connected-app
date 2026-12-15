@@ -21,11 +21,7 @@ interface SupplierDossierModalProps {
   params: DossieCompletoParams | null;
 }
 
-export function SupplierDossierModal({
-  open,
-  onOpenChange,
-  params,
-}: SupplierDossierModalProps) {
+export function SupplierDossierModal({ open, onOpenChange, params }: SupplierDossierModalProps) {
   const [downloading, setDownloading] = useState(false);
 
   if (!params) return null;
@@ -70,11 +66,17 @@ export function SupplierDossierModal({
                 Dossiê Administrativo e Cadastral
               </DialogTitle>
               <DialogDescription>
-                Documento oficial consolidado para instrução de processos administrativos e contratações (Lei nº 14.133/2021).
+                Documento oficial consolidado para instrução de processos administrativos e
+                contratações (Lei nº 14.133/2021).
               </DialogDescription>
             </div>
             <div className="flex items-center gap-2">
-              <Button variant="outline" size="sm" onClick={handleDownloadHtml} disabled={downloading}>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleDownloadHtml}
+                disabled={downloading}
+              >
                 <Download className="w-4 h-4 mr-1.5" />
                 Baixar HTML
               </Button>

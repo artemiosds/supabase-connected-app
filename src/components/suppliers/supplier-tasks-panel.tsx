@@ -62,11 +62,7 @@ interface SupplierTasksPanelProps {
   canEdit: boolean;
 }
 
-export function SupplierTasksPanel({
-  tenantId,
-  supplierId,
-  canEdit,
-}: SupplierTasksPanelProps) {
+export function SupplierTasksPanel({ tenantId, supplierId, canEdit }: SupplierTasksPanelProps) {
   const [tasks, setTasks] = useState<SupplierPendingTask[]>([]);
   const [loading, setLoading] = useState(true);
   const [filterStatus, setFilterStatus] = useState<TaskStatus | "all">("all");
@@ -184,7 +180,7 @@ export function SupplierTasksPanel({
   // KPIs
   const openCount = tasks.filter((t) => t.status === "open" || t.status === "in_progress").length;
   const criticalCount = tasks.filter(
-    (t) => (t.status === "open" || t.status === "in_progress") && t.priority === "critical"
+    (t) => (t.status === "open" || t.status === "in_progress") && t.priority === "critical",
   ).length;
   const overdueCount = tasks.filter(estaVencida).length;
 
@@ -255,7 +251,8 @@ export function SupplierTasksPanel({
                 Fila de Tarefas e Pendências Operacionais
               </CardTitle>
               <CardDescription>
-                Alertas automáticos por vencimento de certidões, inconsistências cadastrais e tarefas da equipe.
+                Alertas automáticos por vencimento de certidões, inconsistências cadastrais e
+                tarefas da equipe.
               </CardDescription>
             </div>
             <div className="flex items-center gap-2">
@@ -363,8 +360,8 @@ export function SupplierTasksPanel({
                               task.status === "resolved"
                                 ? "outline"
                                 : task.status === "dismissed"
-                                ? "secondary"
-                                : "default"
+                                  ? "secondary"
+                                  : "default"
                             }
                             className="text-xs"
                           >
@@ -374,9 +371,7 @@ export function SupplierTasksPanel({
 
                         <TableCell>
                           <div className="space-y-0.5">
-                            <div className="font-medium text-sm text-foreground">
-                              {task.title}
-                            </div>
+                            <div className="font-medium text-sm text-foreground">{task.title}</div>
                             {task.description && (
                               <div className="text-xs text-muted-foreground line-clamp-2">
                                 {task.description}
@@ -395,9 +390,7 @@ export function SupplierTasksPanel({
                           {task.due_date ? (
                             <span
                               className={`text-xs flex items-center gap-1 ${
-                                vencida
-                                  ? "text-destructive font-semibold"
-                                  : "text-muted-foreground"
+                                vencida ? "text-destructive font-semibold" : "text-muted-foreground"
                               }`}
                             >
                               <Calendar className="w-3 h-3" />
@@ -480,10 +473,7 @@ export function SupplierTasksPanel({
                 <Label htmlFor="task-type" className="text-xs">
                   Tipo da Pendência
                 </Label>
-                <Select
-                  value={newTaskType}
-                  onValueChange={(v) => setNewTaskType(v as TaskType)}
-                >
+                <Select value={newTaskType} onValueChange={(v) => setNewTaskType(v as TaskType)}>
                   <SelectTrigger id="task-type" className="text-xs">
                     <SelectValue />
                   </SelectTrigger>
@@ -633,8 +623,8 @@ export function SupplierTasksPanel({
               {savingResolution
                 ? "Gravando..."
                 : resolvingAction === "resolved"
-                ? "Confirmar Resolução"
-                : "Dispensar Tarefa"}
+                  ? "Confirmar Resolução"
+                  : "Dispensar Tarefa"}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -10,22 +10,26 @@ export const TEMPLATE_AVAILABILITY_SCOPES = [
   {
     id: "processos",
     label: "Fluxo de Processos",
-    description: "Exibe o modelo dentro dos processos de contratação (por etapa) e ao vincular um processo.",
+    description:
+      "Exibe o modelo dentro dos processos de contratação (por etapa) e ao vincular um processo.",
   },
   {
     id: "contratos",
     label: "Contratos e Atas",
-    description: "Disponível para aditivos, apostilamentos, notificações e documentos de contratos/ARPs.",
+    description:
+      "Disponível para aditivos, apostilamentos, notificações e documentos de contratos/ARPs.",
   },
   {
     id: "fornecedores",
     label: "Fornecedores / Habilitação",
-    description: "Disponível ao emitir ofícios, notificações ou solicitações vinculadas a fornecedores.",
+    description:
+      "Disponível ao emitir ofícios, notificações ou solicitações vinculadas a fornecedores.",
   },
   {
     id: "avulso",
     label: "Documentos Avulsos (GED)",
-    description: "Permite gerar o documento livremente no módulo de Documentos sem vínculo obrigatório.",
+    description:
+      "Permite gerar o documento livremente no módulo de Documentos sem vínculo obrigatório.",
   },
 ] as const;
 
@@ -157,7 +161,11 @@ export function filterAndSortTemplatesForContext<T extends TemplateFilterable>(
   for (const template of templates) {
     if (status === "active" && !template.is_active) continue;
     if (status === "inactive" && template.is_active) continue;
-    if (options.category && options.category !== "todas" && template.template_type !== options.category) {
+    if (
+      options.category &&
+      options.category !== "todas" &&
+      template.template_type !== options.category
+    ) {
       continue;
     }
     if (normalizedSearch) {
@@ -217,13 +225,24 @@ export function extractTemplatePlaceholders(content: string): {
 } {
   const matches = content.match(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g) ?? [];
   const all = Array.from(
-    new Set(matches.map((token) => token.replace(/\{\{|\}\}/g, "").trim().toLowerCase())),
+    new Set(
+      matches.map((token) =>
+        token
+          .replace(/\{\{|\}\}/g, "")
+          .trim()
+          .toLowerCase(),
+      ),
+    ),
   );
   const automatic: string[] = [];
   const manualOrCustom: string[] = [];
 
   for (const key of all) {
-    if (isKnownDocumentVariable(key) && !key.startsWith("fundamento_") && !key.startsWith("analise_")) {
+    if (
+      isKnownDocumentVariable(key) &&
+      !key.startsWith("fundamento_") &&
+      !key.startsWith("analise_")
+    ) {
       automatic.push(key);
     } else {
       manualOrCustom.push(key);
@@ -305,12 +324,15 @@ export function renderTemplateSamplePreview(params: {
 }) {
   const autoValues = buildDocumentVariableValues(params.context);
   const sampleManualDefaults: Record<string, string> = {
-    quantitativos: "Item 01 — Dipirona 500mg (10.000 comprimidos)\nItem 02 — Gaze estéril 7,5x7,5cm (2.500 pacotes)",
+    quantitativos:
+      "Item 01 — Dipirona 500mg (10.000 comprimidos)\nItem 02 — Gaze estéril 7,5x7,5cm (2.500 pacotes)",
     tabela_itens: "Item 01 | Dipirona 500mg | 10.000 un | R$ 0,25 | R$ 2.500,00",
-    levantamento_mercado: "Pesquisa realizada no Painel de Preços e 3 cotações diretas com fornecedores regionais.",
+    levantamento_mercado:
+      "Pesquisa realizada no Painel de Preços e 3 cotações diretas com fornecedores regionais.",
     metodo_estimativa: "Mediana dos preços válidos coletados (IN SEGES nº 65/2021).",
     dotacao_orcamentaria: "Dotação: 10.301.0012.2045 · Elemento 3.3.90.30 · Fonte 1.600",
-    fundamento_prorrogacao: "Art. 107 da Lei nº 14.133/2021 e Cláusula Quarta do instrumento contratual.",
+    fundamento_prorrogacao:
+      "Art. 107 da Lei nº 14.133/2021 e Cláusula Quarta do instrumento contratual.",
     prazo_prorrogacao: "12 meses",
     nova_vigencia_fim: "14/01/2028",
     valor_periodo_prorrogado: "R$ 120.000,00",

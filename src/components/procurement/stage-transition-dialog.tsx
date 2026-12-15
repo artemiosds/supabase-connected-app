@@ -1,11 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  AlertTriangle,
-  ArrowRight,
-  CheckCircle2,
-  Loader2,
-  ShieldAlert,
-} from "lucide-react";
+import { AlertTriangle, ArrowRight, CheckCircle2, Loader2, ShieldAlert } from "lucide-react";
 import { AssigneeSelect, type AssigneeMember } from "@/components/assignee-select";
 import { Button } from "@/components/ui/button";
 import {
@@ -145,9 +139,7 @@ export function StageTransitionDialog({
               <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
                 Próxima etapa
               </p>
-              <p className="font-semibold text-primary">
-                {etapaDestinoObj?.nome ?? destino}
-              </p>
+              <p className="font-semibold text-primary">{etapaDestinoObj?.nome ?? destino}</p>
             </div>
           </div>
 
@@ -179,8 +171,7 @@ export function StageTransitionDialog({
             <div className="flex items-start gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-700 dark:text-emerald-300">
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
               <span>
-                Checklist e requisitos mínimos da etapa "{validacao.etapaAtualNome}"
-                atendidos.
+                Checklist e requisitos mínimos da etapa "{validacao.etapaAtualNome}" atendidos.
               </span>
             </div>
           )}
@@ -239,9 +230,7 @@ export function StageTransitionDialog({
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="transition-handoff-note">
-              Nota de passagem de bastão (opcional)
-            </Label>
+            <Label htmlFor="transition-handoff-note">Nota de passagem de bastão (opcional)</Label>
             <Textarea
               id="transition-handoff-note"
               rows={2}

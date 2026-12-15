@@ -235,11 +235,7 @@ Deno.serve(async (request: Request) => {
     const rawKey = typeof body.fiscalapi_api_key === "string" ? body.fiscalapi_api_key.trim() : "";
     const clearKey = body.clear_fiscalapi_api_key === true || rawKey.length === 0;
     if (!clearKey && (rawKey.length < 8 || rawKey.length > 256 || /\s/.test(rawKey))) {
-      return response(
-        { error: "Informe uma chave FiscalAPI válida (sem espaços)." },
-        400,
-        origin,
-      );
+      return response({ error: "Informe uma chave FiscalAPI válida (sem espaços)." }, 400, origin);
     }
 
     let ciphertext: string | null = null;
@@ -337,7 +333,10 @@ Deno.serve(async (request: Request) => {
         );
       }
       try {
-        apiKey = await decryptSecret(String(row.fiscalapi_api_key_ciphertext), await encryptionKey());
+        apiKey = await decryptSecret(
+          String(row.fiscalapi_api_key_ciphertext),
+          await encryptionKey(),
+        );
       } catch {
         return response(
           { ok: false, mensagem: "Não foi possível decifrar a chave FiscalAPI armazenada." },

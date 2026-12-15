@@ -33,7 +33,7 @@ export function useFormDraft<T extends Record<string, unknown>>({
 }: UseFormDraftOptions<T>) {
   const [draftAvailable, setDraftAvailable] = useState<DraftStorageEnvelope<T> | null>(null);
   const [isOnline, setIsOnline] = useState<boolean>(
-    typeof navigator !== "undefined" ? navigator.onLine : true
+    typeof navigator !== "undefined" ? navigator.onLine : true,
   );
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
   const dataRef = useRef(currentData);
@@ -71,7 +71,7 @@ export function useFormDraft<T extends Record<string, unknown>>({
       const saved = saveDraft(tenantId, userId, formId, currentData, entityId);
       if (saved) {
         setLastSavedAt(
-          new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
+          new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }),
         );
       }
     }, debounceMs);

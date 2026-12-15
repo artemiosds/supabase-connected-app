@@ -147,8 +147,7 @@ export function calcularReajusteAcumulado(params: {
   const inicioBr = isoParaDataBr(params.dataInicialISO) ?? params.dataInicialISO;
   const fimBr = isoParaDataBr(params.dataFinalISO) ?? params.dataFinalISO;
 
-  const fmtMoeda = (v: number) =>
-    v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  const fmtMoeda = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
   const fmtPct = (v: number) =>
     v.toLocaleString("pt-BR", { minimumFractionDigits: 4, maximumFractionDigits: 4 });
 

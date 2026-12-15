@@ -73,7 +73,10 @@ export function normalizeAppOrigin(rawUrl: string): string {
     if (parsed.username || parsed.password) return "";
     if (
       parsed.protocol !== "https:" &&
-      !(parsed.protocol === "http:" && (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1"))
+      !(
+        parsed.protocol === "http:" &&
+        (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1")
+      )
     ) {
       return "";
     }

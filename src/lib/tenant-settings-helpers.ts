@@ -279,9 +279,10 @@ export type DadosComplianceFormulario = {
  * - Se for regulamento local, nome e artigo de referência são obrigatórios.
  * - Se IN 65 for declarada "not_applicable", a justificativa nas notas jurídicas é obrigatória.
  */
-export function validarConformidadeContratacao(
-  dados: DadosComplianceFormulario,
-): { valido: boolean; erros: string[] } {
+export function validarConformidadeContratacao(dados: DadosComplianceFormulario): {
+  valido: boolean;
+  erros: string[];
+} {
   const erros: string[] = [];
 
   if (dados.normative_basis === "local_regulation") {
@@ -439,11 +440,47 @@ export function diagnosticarIntegracoesSecretaria(config: {
     : "Definição de prazos pendente";
 
   return [
-    { id: "email", titulo: "E-mail & Alertas", status: emailStatus, badge: emailBadge, detalhe: emailDetalhe },
-    { id: "drive", titulo: "Google Drive (GED)", status: driveStatus, badge: driveBadge, detalhe: driveDetalhe },
-    { id: "pncp", titulo: "Portal PNCP", status: pncpStatus, badge: pncpBadge, detalhe: pncpDetalhe },
-    { id: "govbr", titulo: "Assinatura Gov.br", status: govbrStatus, badge: govbrBadge, detalhe: govbrDetalhe },
-    { id: "agu", titulo: "Assistente AGU", status: aguStatus, badge: aguBadge, detalhe: aguDetalhe },
-    { id: "lgpd", titulo: "Conformidade LGPD", status: lgpdStatus, badge: lgpdBadge, detalhe: lgpdDetalhe },
+    {
+      id: "email",
+      titulo: "E-mail & Alertas",
+      status: emailStatus,
+      badge: emailBadge,
+      detalhe: emailDetalhe,
+    },
+    {
+      id: "drive",
+      titulo: "Google Drive (GED)",
+      status: driveStatus,
+      badge: driveBadge,
+      detalhe: driveDetalhe,
+    },
+    {
+      id: "pncp",
+      titulo: "Portal PNCP",
+      status: pncpStatus,
+      badge: pncpBadge,
+      detalhe: pncpDetalhe,
+    },
+    {
+      id: "govbr",
+      titulo: "Assinatura Gov.br",
+      status: govbrStatus,
+      badge: govbrBadge,
+      detalhe: govbrDetalhe,
+    },
+    {
+      id: "agu",
+      titulo: "Assistente AGU",
+      status: aguStatus,
+      badge: aguBadge,
+      detalhe: aguDetalhe,
+    },
+    {
+      id: "lgpd",
+      titulo: "Conformidade LGPD",
+      status: lgpdStatus,
+      badge: lgpdBadge,
+      detalhe: lgpdDetalhe,
+    },
   ];
 }

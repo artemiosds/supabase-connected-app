@@ -43,7 +43,10 @@ export function ExecutivePipelineCard({ resumo }: Props) {
             </Badge>
           )}
           {resumo.semResponsavel > 0 && (
-            <Badge variant="outline" className="border-amber-500/40 text-amber-700 dark:text-amber-300">
+            <Badge
+              variant="outline"
+              className="border-amber-500/40 text-amber-700 dark:text-amber-300"
+            >
               <Users className="mr-1 h-3 w-3" />
               {resumo.semResponsavel} sem responsável
             </Badge>
@@ -67,9 +70,7 @@ export function ExecutivePipelineCard({ resumo }: Props) {
               }`}
             >
               <div className="flex items-center justify-between gap-1">
-                <span className="text-[10px] font-semibold text-muted-foreground">
-                  {idx + 1}
-                </span>
+                <span className="text-[10px] font-semibold text-muted-foreground">{idx + 1}</span>
                 {etapa.naMinhaMesa > 0 && (
                   <span className="rounded-full bg-primary px-1.5 py-0.5 text-[9px] font-bold text-primary-foreground">
                     {etapa.naMinhaMesa} meu
@@ -100,8 +101,7 @@ export function ExecutivePipelineCard({ resumo }: Props) {
             </div>
             <div className="grid gap-2 sm:grid-cols-2">
               {resumo.processosNaMinhaMesa.slice(0, 4).map((proc) => {
-                const etapaNome =
-                  ETAPAS.find((e) => e.id === proc.stage)?.nome ?? proc.stage;
+                const etapaNome = ETAPAS.find((e) => e.id === proc.stage)?.nome ?? proc.stage;
                 return (
                   <Link
                     key={proc.id}
@@ -111,16 +111,12 @@ export function ExecutivePipelineCard({ resumo }: Props) {
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className="text-sm font-semibold">
-                          Nº {proc.number}
-                        </span>
+                        <span className="text-sm font-semibold">Nº {proc.number}</span>
                         <Badge variant="outline" className="text-[10px]">
                           {etapaNome}
                         </Badge>
                       </div>
-                      <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                        {proc.title}
-                      </p>
+                      <p className="mt-0.5 truncate text-xs text-muted-foreground">{proc.title}</p>
                       <p className="mt-1 text-[11px] text-muted-foreground">
                         {proc.due_date ? `Prazo: ${formatarData(proc.due_date)}` : "Sem prazo"}
                         {typeof proc.estimated_value === "number" && proc.estimated_value > 0

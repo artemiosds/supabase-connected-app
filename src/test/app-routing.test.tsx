@@ -40,7 +40,9 @@ describe("App routing", () => {
   it("ignora parâmetros operacionais malformados", () => {
     expect(validateSearch(ProcessRoute.options.validateSearch, { novo: true })).toEqual({});
     expect(validateSearch(SupplierRoute.options.validateSearch, { consulta: "outro" })).toEqual({});
-    expect(validateSearch(ContractRoute.options.validateSearch, { saldo: 2, renovacao: false })).toEqual({});
+    expect(
+      validateSearch(ContractRoute.options.validateSearch, { saldo: 2, renovacao: false }),
+    ).toEqual({});
     expect(
       validateSearch(DocumentRoute.options.validateSearch, { processo: 123, modelo: [] }),
     ).toEqual({});

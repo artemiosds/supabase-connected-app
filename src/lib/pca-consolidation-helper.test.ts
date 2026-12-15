@@ -54,7 +54,9 @@ describe("consolidarDemandasPCA", () => {
     expect(resumo.demandasConvertidas).toBe(0);
 
     // Dipirona foi consolidada: 100 + 200 = 300
-    const dipirona = resumo.itensConsolidados.find((i) => i.descricaoNormalizada.includes("dipirona"));
+    const dipirona = resumo.itensConsolidados.find((i) =>
+      i.descricaoNormalizada.includes("dipirona"),
+    );
     expect(dipirona).toBeDefined();
     expect(dipirona?.quantidadeTotal).toBe(300);
     expect(dipirona?.totalDemandasOrigem).toBe(2);
@@ -85,7 +87,9 @@ describe("consolidarDemandasPCA", () => {
         process_id: null,
         submitted_at: "2026-03-11",
         review_status: "cancelled",
-        items: [{ description: "Dipirona 500mg", unit: "CX", quantity: 100, estimated_unit_price: 5 }],
+        items: [
+          { description: "Dipirona 500mg", unit: "CX", quantity: 100, estimated_unit_price: 5 },
+        ],
       },
     ];
 

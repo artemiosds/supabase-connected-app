@@ -145,11 +145,7 @@ Deno.serve(async (request: Request) => {
   const typedTenant = tenantRow as TenantAccessRecord;
   if (
     !isTenantInGoodStanding(typedTenant) ||
-    !hasAnyEnabledModule(typedTenant.enabled_modules, [
-      "processos",
-      "contratos",
-      "fornecedores",
-    ])
+    !hasAnyEnabledModule(typedTenant.enabled_modules, ["processos", "contratos", "fornecedores"])
   ) {
     return response(
       { error: "Assinatura suspensa ou módulos habilitados insuficientes." },
@@ -165,11 +161,7 @@ Deno.serve(async (request: Request) => {
   const supRow = Array.isArray(supCaps) ? supCaps[0] : supCaps;
   const docRow = Array.isArray(docCaps) ? docCaps[0] : docCaps;
   if (!supRow?.can_view && !docRow?.can_view) {
-    return response(
-      { error: "Sem permissão funcional de leitura nesta Secretaria." },
-      403,
-      origin,
-    );
+    return response({ error: "Sem permissão funcional de leitura nesta Secretaria." }, 403, origin);
   }
 
   if (mode === "tcu_acordaos") {

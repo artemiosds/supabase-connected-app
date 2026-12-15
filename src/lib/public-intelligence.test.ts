@@ -24,7 +24,14 @@ describe("integrações de redação oficial e conferência documental", () => {
         serie: "1",
         dataEmissao: "2026-12-01",
         naturezaOperacao: "VENDA",
-        emitente: { nome: "EMPRESA X", cnpj: "11222333000181", cpf: null, ie: null, municipio: null, uf: "PA" },
+        emitente: {
+          nome: "EMPRESA X",
+          cnpj: "11222333000181",
+          cpf: null,
+          ie: null,
+          municipio: null,
+          uf: "PA",
+        },
         destinatario: null,
         itens: [
           {
@@ -61,7 +68,14 @@ describe("integrações de redação oficial e conferência documental", () => {
         serie: "1",
         dataEmissao: "2026-12-01",
         naturezaOperacao: "VENDA",
-        emitente: { nome: "EMPRESA X", cnpj: "11222333000181", cpf: null, ie: null, municipio: null, uf: "PA" },
+        emitente: {
+          nome: "EMPRESA X",
+          cnpj: "11222333000181",
+          cpf: null,
+          ie: null,
+          municipio: null,
+          uf: "PA",
+        },
         destinatario: null,
         itens: [],
         valorProdutos: 100,

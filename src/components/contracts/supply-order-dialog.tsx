@@ -170,7 +170,8 @@ export function SupplyOrderDialog({
       });
       if (response.error || !response.data || response.data.length !== order.length) {
         throw new Error(
-          response.error?.message ?? "Não foi possível confirmar a gravação da ordem de fornecimento.",
+          response.error?.message ??
+            "Não foi possível confirmar a gravação da ordem de fornecimento.",
         );
       }
       setAttempted(true);

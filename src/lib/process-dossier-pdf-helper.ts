@@ -58,14 +58,15 @@ export function roundMoney(value: number): number {
 
 export function calcularResumoDossieProcesso(
   items: ProcessDossierItemData[],
-  contractsCount: number
+  contractsCount: number,
 ): ProcessDossierSummary {
   let totalEstimated = 0;
   let totalHomologated = 0;
 
   for (const item of items) {
     const estimatedSubtotal = roundMoney(item.quantity * item.estimatedPrice);
-    const approvedPriceEffective = item.approvedPrice > 0 ? item.approvedPrice : item.estimatedPrice;
+    const approvedPriceEffective =
+      item.approvedPrice > 0 ? item.approvedPrice : item.estimatedPrice;
     const homologatedSubtotal = roundMoney(item.quantity * approvedPriceEffective);
 
     totalEstimated = roundMoney(totalEstimated + estimatedSubtotal);
@@ -102,7 +103,10 @@ export function buildProcessDossierDocumentText(payload: {
     maximumFractionDigits: 2,
   });
 
-  const clean = (val?: string | null) => String(val || "Não informado").replace(/[\t\r\n]/g, " ").trim();
+  const clean = (val?: string | null) =>
+    String(val || "Não informado")
+      .replace(/[\t\r\n]/g, " ")
+      .trim();
   const dateFormatted = (payload.generatedAt ?? new Date()).toLocaleDateString("pt-BR", {
     day: "2-digit",
     month: "2-digit",
@@ -116,7 +120,9 @@ export function buildProcessDossierDocumentText(payload: {
   lines.push("DOSSIÊ CONSOLIDADO DE PRESTAÇÃO DE CONTAS DO PROCESSO LICITATÓRIO");
   lines.push("TRIBUNAL DE CONTAS / ÓRGÃOS DE CONTROLE INTERNO E EXTERNO");
   lines.push(`Processo Administrativo nº ${clean(payload.process.number)}`);
-  lines.push(`Documento emitido eletronicamente em ${dateFormatted} por ${clean(payload.generatedBy)}`);
+  lines.push(
+    `Documento emitido eletronicamente em ${dateFormatted} por ${clean(payload.generatedBy)}`,
+  );
   lines.push("");
 
   lines.push("1. IDENTIFICAÇÃO E ENQUADRAMENTO NORMATIVO DO PROCESSO");
@@ -126,35 +132,60 @@ export function buildProcessDossierDocumentText(payload: {
   lines.push(`Status Atual:\t${clean(payload.process.status)}`);
   lines.push(`Data de Abertura:\t${clean(payload.process.createdAt)}`);
   lines.push(`Responsável / Condutor:\t${clean(payload.process.responsibleName)}`);
-  lines.push(`Fundamentação Legal:\t${clean(payload.process.legalBasis ?? "Lei Federal nº 14.133/2021")}`);
-  lines.push(`Origem dos Recursos:\t${clean(payload.process.fundingSource ?? "Recursos Ordinários de Saúde")}`);
+  lines.push(
+    `Fundamentação Legal:\t${clean(payload.process.legalBasis ?? "Lei Federal nº 14.133/2021")}`,
+  );
+  lines.push(
+    `Origem dos Recursos:\t${clean(payload.process.fundingSource ?? "Recursos Ordinários de Saúde")}`,
+  );
   lines.push("");
 
   lines.push("2. RESUMO FINANCEIRO E ECONOMIA GERADA");
-  lines.push(`Valor Global Estimado (Referência):\t${currency.format(payload.summary.totalEstimated)}`);
-  lines.push(`Valor Global Homologado (Adjudicado):\t${currency.format(payload.summary.totalHomologated)}`);
-  lines.push(`Economia Pública Obtida:\t${currency.format(payload.summary.totalEconomy)} (${percentFormat.format(payload.summary.economyPercentage)}% de desconto)`);
+  lines.push(
+    `Valor Global Estimado (Referência):\t${currency.format(payload.summary.totalEstimated)}`,
+  );
+  lines.push(
+    `Valor Global Homologado (Adjudicado):\t${currency.format(payload.summary.totalHomologated)}`,
+  );
+  lines.push(
+    `Economia Pública Obtida:\t${currency.format(payload.summary.totalEconomy)} (${percentFormat.format(payload.summary.economyPercentage)}% de desconto)`,
+  );
   lines.push(`Total de Itens Licitados:\t${payload.summary.totalItems}`);
   lines.push(`Contratos / Atas Formalizados:\t${payload.summary.totalContracts}`);
   lines.push("");
 
   lines.push("3. DEMONSTRATIVO ANALÍTICO DOS ITENS E PREÇOS HOMOLOGADOS");
-  lines.push(["Item", "Descrição", "Unid.", "Qtd.", "Preço Est.", "Preço Homolog.", "Total Homolog.", "Vencedor Adjudicado"].join("\t"));
+  lines.push(
+    [
+      "Item",
+      "Descrição",
+      "Unid.",
+      "Qtd.",
+      "Preço Est.",
+      "Preço Homolog.",
+      "Total Homolog.",
+      "Vencedor Adjudicado",
+    ].join("\t"),
+  );
   for (const item of payload.items) {
-    const totalItem = roundMoney(item.quantity * (item.approvedPrice > 0 ? item.approvedPrice : item.estimatedPrice));
+    const totalItem = roundMoney(
+      item.quantity * (item.approvedPrice > 0 ? item.approvedPrice : item.estimatedPrice),
+    );
     const winnerLabel = item.winnerSupplierName
       ? `${clean(item.winnerSupplierName)} (${clean(item.winnerSupplierCnpj)})`
       : "Aguardando adjudicação";
-    lines.push([
-      String(item.itemNumber),
-      clean(item.description),
-      clean(item.unit),
-      numberFormat.format(item.quantity),
-      currency.format(item.estimatedPrice),
-      currency.format(item.approvedPrice),
-      currency.format(totalItem),
-      winnerLabel,
-    ].join("\t"));
+    lines.push(
+      [
+        String(item.itemNumber),
+        clean(item.description),
+        clean(item.unit),
+        numberFormat.format(item.quantity),
+        currency.format(item.estimatedPrice),
+        currency.format(item.approvedPrice),
+        currency.format(totalItem),
+        winnerLabel,
+      ].join("\t"),
+    );
   }
   lines.push("");
 
@@ -164,12 +195,14 @@ export function buildProcessDossierDocumentText(payload: {
   } else {
     lines.push(["Fornecedor", "CNPJ", "Itens Cotados", "Valor Global Ofertado"].join("\t"));
     for (const q of payload.quotes) {
-      lines.push([
-        clean(q.supplierName),
-        clean(q.supplierCnpj),
-        String(q.quotedItemsCount),
-        currency.format(q.totalQuotedValue),
-      ].join("\t"));
+      lines.push(
+        [
+          clean(q.supplierName),
+          clean(q.supplierCnpj),
+          String(q.quotedItemsCount),
+          currency.format(q.totalQuotedValue),
+        ].join("\t"),
+      );
     }
   }
   lines.push("");
@@ -178,23 +211,34 @@ export function buildProcessDossierDocumentText(payload: {
   if (payload.contracts.length === 0) {
     lines.push("Nenhum contrato ou ata vinculado até a presente data.");
   } else {
-    lines.push(["Nº Instrumento", "Fornecedor Contratado", "CNPJ", "Vigência", "Valor Contratado", "Status"].join("\t"));
+    lines.push(
+      [
+        "Nº Instrumento",
+        "Fornecedor Contratado",
+        "CNPJ",
+        "Vigência",
+        "Valor Contratado",
+        "Status",
+      ].join("\t"),
+    );
     for (const c of payload.contracts) {
-      lines.push([
-        clean(c.number),
-        clean(c.supplierName),
-        clean(c.supplierCnpj),
-        `${clean(c.startDate)} a ${clean(c.endDate)}`,
-        currency.format(c.totalValue),
-        clean(c.status),
-      ].join("\t"));
+      lines.push(
+        [
+          clean(c.number),
+          clean(c.supplierName),
+          clean(c.supplierCnpj),
+          `${clean(c.startDate)} a ${clean(c.endDate)}`,
+          currency.format(c.totalValue),
+          clean(c.status),
+        ].join("\t"),
+      );
     }
   }
   lines.push("");
 
   lines.push("6. TERMO DE AUTESTAÇÃO E CONFORMIDADE PARA O TRIBUNAL DE CONTAS");
   lines.push(
-    "Atesto, na qualidade de responsável pela condução e instrução dos autos deste processo administrativo de contratação pública de saúde, que os atos processuais atenderam rigorosamente aos preceitos da Lei Federal nº 14.133/2021, aos princípios da impessoalidade, moralidade, economicidade e eficiência, bem como às normas do Tribunal de Contas competente. Os documentos e mapas originais encontram-se autuados sob custódia digital inviolável."
+    "Atesto, na qualidade de responsável pela condução e instrução dos autos deste processo administrativo de contratação pública de saúde, que os atos processuais atenderam rigorosamente aos preceitos da Lei Federal nº 14.133/2021, aos princípios da impessoalidade, moralidade, economicidade e eficiência, bem como às normas do Tribunal de Contas competente. Os documentos e mapas originais encontram-se autuados sob custódia digital inviolável.",
   );
   lines.push("");
   lines.push(`Local e Data:\tEmitido eletronicamente em ${dateFormatted}`);

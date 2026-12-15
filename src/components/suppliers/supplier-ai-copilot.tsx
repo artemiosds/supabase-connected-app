@@ -164,7 +164,8 @@ export function SupplierAiCopilot({
                 Copiloto Inteligente Primus · {supplierName}
               </CardTitle>
               <CardDescription className="text-xs">
-                Assistência contextual em conformidade, análise documental e minutas para a Secretaria.
+                Assistência contextual em conformidade, análise documental e minutas para a
+                Secretaria.
               </CardDescription>
             </div>
           </div>
@@ -219,10 +220,12 @@ export function SupplierAiCopilot({
           {messages.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-10 text-center text-xs text-muted-foreground">
               <Bot className="h-8 w-8 text-muted-foreground/40 mb-2" />
-              <p className="font-medium text-foreground">Como o Copiloto pode ajudar neste cadastro?</p>
+              <p className="font-medium text-foreground">
+                Como o Copiloto pode ajudar neste cadastro?
+              </p>
               <p className="text-[11px] max-w-sm mt-0.5">
-                Clique em uma das ações rápidas acima para gerar um diagnóstico de certidões, minutar um
-                parecer de habilitação ou redigir uma notificação de saneamento.
+                Clique em uma das ações rápidas acima para gerar um diagnóstico de certidões,
+                minutar um parecer de habilitação ou redigir uma notificação de saneamento.
               </p>
             </div>
           ) : (
@@ -314,7 +317,12 @@ export function SupplierAiCopilot({
             rows={1}
             disabled={loading}
           />
-          <Button type="submit" size="sm" className="h-auto px-3" disabled={loading || !input.trim()}>
+          <Button
+            type="submit"
+            size="sm"
+            className="h-auto px-3"
+            disabled={loading || !input.trim()}
+          >
             {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
           </Button>
         </form>

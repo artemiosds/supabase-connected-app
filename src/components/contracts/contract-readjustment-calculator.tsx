@@ -218,8 +218,8 @@ export function ContractReadjustmentCalculator({ valorBase, onApply }: Props) {
               </strong>
             </span>
             <span>
-              Reajuste: <strong className="text-primary">{formatarMoeda(resultado.valorReajuste)}</strong>{" "}
-              → Novo total: <strong>{formatarMoeda(resultado.valorAtualizado)}</strong>
+              Reajuste:{" "}
+              <strong className="text-primary">{formatarMoeda(resultado.valorReajuste)}</strong> → Novo total: <strong>{formatarMoeda(resultado.valorAtualizado)}</strong>
             </span>
           </div>
           <p className="text-[11px] text-muted-foreground">{resultado.memorialCalculo}</p>

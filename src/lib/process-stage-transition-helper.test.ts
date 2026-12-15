@@ -7,9 +7,7 @@ import {
   type ProcessoTransicao,
 } from "@/lib/process-stage-transition-helper";
 
-function criarProcessoBase(
-  overrides: Partial<ProcessoTransicao> = {},
-): ProcessoTransicao {
+function criarProcessoBase(overrides: Partial<ProcessoTransicao> = {}): ProcessoTransicao {
   return {
     id: "proc-1",
     stage: "planejamento",
@@ -48,11 +46,7 @@ describe("validarTransicaoEtapa", () => {
   });
 
   it("bloqueia saída da etapa objeto sem nenhum item cadastrado", () => {
-    const res = validarTransicaoEtapa(
-      criarProcessoBase({ stage: "objeto" }),
-      [],
-      0,
-    );
+    const res = validarTransicaoEtapa(criarProcessoBase({ stage: "objeto" }), [], 0);
 
     expect(res.podeAvancar).toBe(false);
     expect(res.pendenciasBloqueantes[0]).toContain("Cadastre ao menos 1 item");
@@ -84,12 +78,10 @@ describe("validarTransicaoEtapa", () => {
   });
 
   it("emite aviso quando há itens sem preço aprovado ou ausência de dotação ao avançar", () => {
-    const res = validarTransicaoEtapa(
-      criarProcessoBase({ stage: "parecer" }),
-      [],
-      2,
-      { itensSemPrecoAprovado: 2, totalDotacoes: 0 },
-    );
+    const res = validarTransicaoEtapa(criarProcessoBase({ stage: "parecer" }), [], 2, {
+      itensSemPrecoAprovado: 2,
+      totalDotacoes: 0,
+    });
 
     expect(res.podeAvancar).toBe(true);
     expect(res.avisos.some((a) => a.includes("2 item(ns) sem preço"))).toBe(true);

@@ -530,7 +530,8 @@ function Painel() {
                   className="h-2 w-full accent-primary"
                   aria-label="Progresso da configuração cadastral"
                   value={
-                    indicadores.prontidao.requisitos.length - indicadores.prontidao.pendencias.length
+                    indicadores.prontidao.requisitos.length -
+                    indicadores.prontidao.pendencias.length
                   }
                   max={indicadores.prontidao.requisitos.length}
                 />
@@ -540,7 +541,10 @@ function Painel() {
                       {item.preenchido ? (
                         <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
                       ) : (
-                        <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden />
+                        <AlertTriangle
+                          className="mt-0.5 size-4 shrink-0 text-amber-600"
+                          aria-hidden
+                        />
                       )}
                       <span>
                         {item.label}

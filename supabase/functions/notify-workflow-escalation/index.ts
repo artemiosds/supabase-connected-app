@@ -46,7 +46,10 @@ function normalizeAppOrigin(rawUrl: string): string {
     if (parsed.username || parsed.password) return "";
     if (
       parsed.protocol !== "https:" &&
-      !(parsed.protocol === "http:" && (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1"))
+      !(
+        parsed.protocol === "http:" &&
+        (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1")
+      )
     ) {
       return "";
     }
@@ -95,8 +98,7 @@ async function resolveSender(settings: TenantEmailSettings): Promise<Sender> {
   const from = settings.email_from_name
     ? `${String(settings.email_from_name).replace(/[<>\r\n]/g, "")} <${settings.email_from_address}>`
     : settings.email_from_address;
-  const replyTo =
-    typeof settings.email_reply_to === "string" ? settings.email_reply_to : undefined;
+  const replyTo = typeof settings.email_reply_to === "string" ? settings.email_reply_to : undefined;
   return async (message) => sendResendEmail({ ...message, apiKey, from, replyTo });
 }
 
@@ -254,9 +256,7 @@ Deno.serve(async (request: Request) => {
     fields: [
       { label: "Fluxo", value: instance.title },
       { label: "Modelo", value: instance.template_name },
-      ...(instance.entity_label
-        ? [{ label: "Vínculo", value: instance.entity_label }]
-        : []),
+      ...(instance.entity_label ? [{ label: "Vínculo", value: instance.entity_label }] : []),
     ],
     action: appUrl ? { label: "Abrir acompanhamento", url: `${appUrl}/fluxos` } : undefined,
     guidance:

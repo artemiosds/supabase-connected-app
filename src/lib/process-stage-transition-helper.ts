@@ -86,9 +86,7 @@ export function calcularProgressoFluxoProcesso(
   );
   const concluidoGeral = status === "concluido";
   const etapaAtualNumero = idxAtual + 1;
-  const percentualFluxo = concluidoGeral
-    ? 100
-    : Math.round(((idxAtual + 1) / totalEtapas) * 100);
+  const percentualFluxo = concluidoGeral ? 100 : Math.round(((idxAtual + 1) / totalEtapas) * 100);
 
   const itensAtual = itensChecklist.filter((i) => i.stage === stage);
   const etapaAtualTotal = itensAtual.length;
@@ -186,9 +184,7 @@ export function validarTransicaoEtapa(
   const avisos: string[] = [];
 
   const itensAtual = itensChecklist.filter((i) => i.stage === processo.stage);
-  const itensPendentesEtapaAtual = itensAtual
-    .filter((i) => !i.is_done)
-    .map((i) => i.title);
+  const itensPendentesEtapaAtual = itensAtual.filter((i) => !i.is_done).map((i) => i.title);
 
   if (itensPendentesEtapaAtual.length > 0) {
     pendenciasBloqueantes.push(
@@ -196,10 +192,7 @@ export function validarTransicaoEtapa(
     );
   }
 
-  if (
-    processo.stage === "objeto" &&
-    totalItensProcesso === 0
-  ) {
+  if (processo.stage === "objeto" && totalItensProcesso === 0) {
     pendenciasBloqueantes.push(
       "Cadastre ao menos 1 item/lote no objeto da contratação antes de avançar para a pesquisa de preços.",
     );

@@ -82,7 +82,11 @@ export function TenantManualBackupCard({ tenantId, tenantName }: Props) {
         auditEvents,
       ] = await Promise.all([
         db.from("tenants").select("*").eq("id", tenantId).maybeSingle(),
-        db.from("tenant_procurement_compliance").select("*").eq("tenant_id", tenantId).maybeSingle(),
+        db
+          .from("tenant_procurement_compliance")
+          .select("*")
+          .eq("tenant_id", tenantId)
+          .maybeSingle(),
         fetchTenantTable("suppliers", tenantId),
         fetchTenantTable("annual_procurement_demands", tenantId),
         fetchTenantTable("procurement_processes", tenantId),
@@ -98,9 +102,7 @@ export function TenantManualBackupCard({ tenantId, tenantName }: Props) {
         throw new Error(`Falha ao consultar dados da organização: ${tenantRes.error.message}`);
       }
       if (complianceRes.error) {
-        throw new Error(
-          `Falha ao consultar regulamento municipal: ${complianceRes.error.message}`,
-        );
+        throw new Error(`Falha ao consultar regulamento municipal: ${complianceRes.error.message}`);
       }
 
       const JSZip = (await import("jszip")).default;
@@ -222,9 +224,12 @@ export function TenantManualBackupCard({ tenantId, tenantName }: Props) {
       <CardContent className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/20 p-3.5">
           <div className="space-y-0.5 text-xs text-muted-foreground">
-            <p className="font-medium text-foreground">Pacote completo pronto para guarda local ou TCE</p>
+            <p className="font-medium text-foreground">
+              Pacote completo pronto para guarda local ou TCE
+            </p>
             <p>
-              Inclui ficha cadastral, regulamento municipal e 6 pastas temáticas com arquivos abertos.
+              Inclui ficha cadastral, regulamento municipal e 6 pastas temáticas com arquivos
+              abertos.
             </p>
           </div>
           <Button type="button" onClick={() => void handleExportarBackup()} disabled={exportando}>

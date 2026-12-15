@@ -12,7 +12,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const RESEND_COOLDOWN_MS = 30_000;
 
 function sanitizeSubject(value: string): string {
-  return value.replace(/[\r\n]+/g, " ").trim().slice(0, 180);
+  return value
+    .replace(/[\r\n]+/g, " ")
+    .trim()
+    .slice(0, 180);
 }
 
 function formatDatePtBr(isoDate: string | null | undefined): string {
@@ -97,7 +100,11 @@ Deno.serve(async (request: Request) => {
     return response({ error: "Identificadores da solicitação de cotação inválidos." }, 400, origin);
   }
   if (!recipientEmail) {
-    return response({ error: "Informe um único endereço de e-mail válido do fornecedor." }, 400, origin);
+    return response(
+      { error: "Informe um único endereço de e-mail válido do fornecedor." },
+      400,
+      origin,
+    );
   }
 
   const userClient = createClient(supabaseUrl, anonKey, {
@@ -106,7 +113,11 @@ Deno.serve(async (request: Request) => {
   });
   const { data: auth, error: authError } = await userClient.auth.getUser(token);
   if (authError || !auth.user || auth.user.is_anonymous || !auth.user.email_confirmed_at) {
-    return response({ error: "Entre com uma conta confirmada para disparar cotações." }, 401, origin);
+    return response(
+      { error: "Entre com uma conta confirmada para disparar cotações." },
+      401,
+      origin,
+    );
   }
 
   const { data: canDispatch, error: permissionError } = await userClient.rpc(
@@ -166,32 +177,37 @@ Deno.serve(async (request: Request) => {
     }
   }
 
-  const [{ data: tenantRow }, { data: brandingRow }, { data: processRow }, { data: supplierRow }, { count: itemsCount }] =
-    await Promise.all([
-      admin.from("tenants").select("name").eq("id", tenantId).maybeSingle(),
-      admin
-        .from("tenant_document_branding")
-        .select("header_title")
-        .eq("tenant_id", tenantId)
-        .maybeSingle(),
-      admin
-        .from("procurement_processes")
-        .select("number,title")
-        .eq("id", quoteRequest.process_id)
-        .eq("tenant_id", tenantId)
-        .maybeSingle(),
-      admin
-        .from("suppliers")
-        .select("legal_name,trade_name,cnpj,contact_name")
-        .eq("id", quoteRequest.supplier_id)
-        .eq("tenant_id", tenantId)
-        .maybeSingle(),
-      admin
-        .from("procurement_items")
-        .select("id", { count: "exact", head: true })
-        .eq("process_id", quoteRequest.process_id)
-        .eq("tenant_id", tenantId),
-    ]);
+  const [
+    { data: tenantRow },
+    { data: brandingRow },
+    { data: processRow },
+    { data: supplierRow },
+    { count: itemsCount },
+  ] = await Promise.all([
+    admin.from("tenants").select("name").eq("id", tenantId).maybeSingle(),
+    admin
+      .from("tenant_document_branding")
+      .select("header_title")
+      .eq("tenant_id", tenantId)
+      .maybeSingle(),
+    admin
+      .from("procurement_processes")
+      .select("number,title")
+      .eq("id", quoteRequest.process_id)
+      .eq("tenant_id", tenantId)
+      .maybeSingle(),
+    admin
+      .from("suppliers")
+      .select("legal_name,trade_name,cnpj,contact_name")
+      .eq("id", quoteRequest.supplier_id)
+      .eq("tenant_id", tenantId)
+      .maybeSingle(),
+    admin
+      .from("procurement_items")
+      .select("id", { count: "exact", head: true })
+      .eq("process_id", quoteRequest.process_id)
+      .eq("tenant_id", tenantId),
+  ]);
 
   if (!processRow || !supplierRow) {
     return response({ error: "Dados do processo ou do fornecedor indisponíveis." }, 404, origin);
@@ -232,7 +248,11 @@ Deno.serve(async (request: Request) => {
         origin,
       );
     }
-    return response({ error: "Não foi possível preparar o canal de envio institucional." }, 500, origin);
+    return response(
+      { error: "Não foi possível preparar o canal de envio institucional." },
+      500,
+      origin,
+    );
   }
 
   const issuerName =
@@ -258,7 +278,10 @@ Deno.serve(async (request: Request) => {
     fields: [
       { label: "Órgão solicitante", value: issuerName },
       { label: "Processo administrativo", value: `Nº ${processRow.number} — ${processRow.title}` },
-      { label: "Fornecedor convidado", value: `${supplierName}${supplierRow.cnpj ? ` (${supplierRow.cnpj})` : ""}` },
+      {
+        label: "Fornecedor convidado",
+        value: `${supplierName}${supplierRow.cnpj ? ` (${supplierRow.cnpj})` : ""}`,
+      },
       { label: "Quantidade de itens", value: `${itemsCount ?? 0} item(ns) especificados` },
       { label: "Prazo limite de resposta", value: formatDatePtBr(quoteRequest.response_deadline) },
       ...(quoteRequest.notes?.trim()

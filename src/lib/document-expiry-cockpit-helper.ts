@@ -6,11 +6,11 @@
 export type TipoItemVencimento = "certidao_fornecedor" | "contrato_ata";
 
 export type NivelUrgenciaVencimento =
-  | "critico"      // Já vencido (< 0 dias)
-  | "urgente"      // 0 a 30 dias (Lei 14.133: ação imediata de aditivo ou renovação)
-  | "atencao"      // 31 a 60 dias (abertura de processo de prorrogação ou notificação)
+  | "critico" // Já vencido (< 0 dias)
+  | "urgente" // 0 a 30 dias (Lei 14.133: ação imediata de aditivo ou renovação)
+  | "atencao" // 31 a 60 dias (abertura de processo de prorrogação ou notificação)
   | "planejamento" // 61 a 120 dias (preparação documental)
-  | "regular"      // > 120 dias ou sem prazo crítico
+  | "regular" // > 120 dias ou sem prazo crítico
   | "indeterminado";
 
 export type ItemVencimentoUnificado = {
@@ -63,7 +63,10 @@ const STATUS_CONTRATO_INATIVOS = new Set(["encerrado", "cancelado", "rescindido"
  * Calcula a diferença em dias inteiros entre a data de vencimento (YYYY-MM-DD ou ISO)
  * e a data de referência `hoje`, normalizadas para 00:00:00 UTC.
  */
-export function calcularDiasAteData(dataIso: string | null | undefined, hoje = new Date()): number | null {
+export function calcularDiasAteData(
+  dataIso: string | null | undefined,
+  hoje = new Date(),
+): number | null {
   if (!dataIso || typeof dataIso !== "string") return null;
   const trimmed = dataIso.trim();
   if (!trimmed) return null;

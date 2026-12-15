@@ -87,10 +87,13 @@ export function consolidarDemandasPCA(
   > = {};
 
   for (const d of demandas) {
-    const status = d.review_status ?? (d.process_id ? "converted" : d.approved_at ? "approved" : "submitted");
+    const status =
+      d.review_status ?? (d.process_id ? "converted" : d.approved_at ? "approved" : "submitted");
     const estaCancelada = status === "cancelled";
     const estaDevolvida = status === "rejected";
-    const estaAprovadaOuConvertida = Boolean(d.process_id || d.approved_at || status === "approved" || status === "converted");
+    const estaAprovadaOuConvertida = Boolean(
+      d.process_id || d.approved_at || status === "approved" || status === "converted",
+    );
 
     if (d.process_id || status === "converted") {
       convertidas++;
@@ -156,9 +159,11 @@ export function consolidarDemandasPCA(
         : Math.round(somaItensValor * 100) / 100;
 
     if (!estaCancelada && Number.isFinite(demandaValor) && demandaValor > 0) {
-      valorTotalEstimado = Math.round((valorTotalEstimado + demandaValor + Number.EPSILON) * 100) / 100;
+      valorTotalEstimado =
+        Math.round((valorTotalEstimado + demandaValor + Number.EPSILON) * 100) / 100;
       if (estaAprovadaOuConvertida) {
-        valorTotalAprovado = Math.round((valorTotalAprovado + demandaValor + Number.EPSILON) * 100) / 100;
+        valorTotalAprovado =
+          Math.round((valorTotalAprovado + demandaValor + Number.EPSILON) * 100) / 100;
       }
     }
   }

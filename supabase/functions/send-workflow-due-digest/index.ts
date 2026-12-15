@@ -64,8 +64,7 @@ async function resolveSender(settings: TenantEmailSettings): Promise<Sender> {
   const from = settings.email_from_name
     ? `${String(settings.email_from_name).replace(/[<>\r\n]/g, "")} <${settings.email_from_address}>`
     : settings.email_from_address;
-  const replyTo =
-    typeof settings.email_reply_to === "string" ? settings.email_reply_to : undefined;
+  const replyTo = typeof settings.email_reply_to === "string" ? settings.email_reply_to : undefined;
   return async (message) =>
     sendResendEmail({ ...message, apiKey, from, replyTo }) as Promise<{ status: string }>;
 }

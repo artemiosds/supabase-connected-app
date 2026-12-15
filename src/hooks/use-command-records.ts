@@ -128,10 +128,13 @@ export function useCommandRecords({
       }
     }
 
-    const timer = window.setTimeout(() => {
-      setResultado(null);
-      void carregar(tenantId, chave);
-    }, consulta ? 250 : 0);
+    const timer = window.setTimeout(
+      () => {
+        setResultado(null);
+        void carregar(tenantId, chave);
+      },
+      consulta ? 250 : 0,
+    );
 
     return () => {
       window.clearTimeout(timer);

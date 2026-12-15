@@ -3,57 +3,59 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SinoAlertas } from "./sino-alertas";
 
-const { mockExtensionOpen, mockReplenishmentOpen, mockDbState, mockMovementError } = vi.hoisted(() => ({
-  mockExtensionOpen: vi.fn(),
-  mockReplenishmentOpen: vi.fn(),
-  mockMovementError: { active: false },
-  mockDbState: {
-    contracts: [
-      {
-        id: "ctr-1",
-        number: "012/2026",
-        object: "Fornecimento de medicamentos",
-        start_date: "2026-01-01",
-        end_date: "2026-12-01",
-        total_value: 15000,
-        status: "vigente",
-        instrument_type: "contrato",
-        suppliers: { legal_name: "Med Distribuidora Ltda", trade_name: "Med Dist" },
-      },
-    ],
-    documents: [] as unknown[],
-    followups: [] as Array<{ contract_id: string }>,
-    items: [
-      {
-        id: "item-1",
-        contract_id: "ctr-1",
-        line_number: 1,
-        description: "Dipirona 500mg",
-        specification: null,
-        unit: "AMPOLA",
-        quantity_total: 100,
-        unit_value: 2,
-      },
-    ],
-    movements: [
-      {
-        contract_item_id: "item-1",
-        movement_type: "consumption",
-        quantity: 90,
-      },
-    ],
-    amendments: [
-      {
-        id: "ad-1",
-        number: "1º Termo Aditivo",
-        kind: "prazo",
-        signed_at: "2026-06-01",
-        new_end_date: "2026-12-01",
-      },
-    ],
-    quoteRequests: [] as unknown[],
-  },
-}));
+const { mockExtensionOpen, mockReplenishmentOpen, mockDbState, mockMovementError } = vi.hoisted(
+  () => ({
+    mockExtensionOpen: vi.fn(),
+    mockReplenishmentOpen: vi.fn(),
+    mockMovementError: { active: false },
+    mockDbState: {
+      contracts: [
+        {
+          id: "ctr-1",
+          number: "012/2026",
+          object: "Fornecimento de medicamentos",
+          start_date: "2026-01-01",
+          end_date: "2026-12-01",
+          total_value: 15000,
+          status: "vigente",
+          instrument_type: "contrato",
+          suppliers: { legal_name: "Med Distribuidora Ltda", trade_name: "Med Dist" },
+        },
+      ],
+      documents: [] as unknown[],
+      followups: [] as Array<{ contract_id: string }>,
+      items: [
+        {
+          id: "item-1",
+          contract_id: "ctr-1",
+          line_number: 1,
+          description: "Dipirona 500mg",
+          specification: null,
+          unit: "AMPOLA",
+          quantity_total: 100,
+          unit_value: 2,
+        },
+      ],
+      movements: [
+        {
+          contract_item_id: "item-1",
+          movement_type: "consumption",
+          quantity: 90,
+        },
+      ],
+      amendments: [
+        {
+          id: "ad-1",
+          number: "1º Termo Aditivo",
+          kind: "prazo",
+          signed_at: "2026-06-01",
+          new_end_date: "2026-12-01",
+        },
+      ],
+      quoteRequests: [] as unknown[],
+    },
+  }),
+);
 
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
@@ -223,7 +225,17 @@ describe("SinoAlertas: ações diretas de prorrogação e reposição", () => {
       if (table === "procurement_quote_requests") {
         const payload = { data: quoteRequests, error: null };
         const chain: Record<string, unknown> = {};
-        for (const method of ["select", "eq", "not", "lte", "in", "order", "range", "insert", "limit"]) {
+        for (const method of [
+          "select",
+          "eq",
+          "not",
+          "lte",
+          "in",
+          "order",
+          "range",
+          "insert",
+          "limit",
+        ]) {
           chain[method] = vi.fn(() => chain);
         }
         chain["then"] = (resolve: (val: unknown) => unknown) =>

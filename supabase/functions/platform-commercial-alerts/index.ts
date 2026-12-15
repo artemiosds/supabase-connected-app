@@ -127,7 +127,9 @@ Deno.serve(async (request: Request) => {
     }
     if (!hasJwtAal2(bearer)) {
       return json(
-        { error: "Autenticação em duas etapas (MFA/AAL2) obrigatória para o Administrador Master." },
+        {
+          error: "Autenticação em duas etapas (MFA/AAL2) obrigatória para o Administrador Master.",
+        },
         403,
         origin || undefined,
       );

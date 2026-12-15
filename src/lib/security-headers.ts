@@ -40,10 +40,7 @@ export function isHttpsRequest(request: Request): boolean {
   }
 }
 
-export function buildContentSecurityPolicy(
-  hostname: string,
-  allowLocalSupabase = false,
-): string {
+export function buildContentSecurityPolicy(hostname: string, allowLocalSupabase = false): string {
   const frameAncestors = isLovablePreviewHost(hostname)
     ? "'self' https://lovable.dev https://*.lovable.dev https://*.lovable.app https://*.lovableproject.com https://*.gptengineer.app"
     : "'none'";

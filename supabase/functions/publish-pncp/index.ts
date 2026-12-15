@@ -117,7 +117,11 @@ Deno.serve(async (req: Request) => {
     return json({ error: "Sessão inválida ou expirada." }, 401, origin);
   }
   if (authData.user.is_anonymous || !authData.user.email_confirmed_at) {
-    return json({ error: "Conta sem confirmação de e-mail não pode publicar no PNCP." }, 403, origin);
+    return json(
+      { error: "Conta sem confirmação de e-mail não pode publicar no PNCP." },
+      403,
+      origin,
+    );
   }
 
   let body: JsonObject;
@@ -236,15 +240,28 @@ Deno.serve(async (req: Request) => {
         pncp_last_test_status: `Autenticação confirmada (${env}).`,
       })
       .eq("tenant_id", tenantId);
-    return json({ ok: true, environment: env, message: `Conexão PNCP (${env}) validada com sucesso!` }, 200, origin);
+    return json(
+      { ok: true, environment: env, message: `Conexão PNCP (${env}) validada com sucesso!` },
+      200,
+      origin,
+    );
   }
 
   const kind = typeof body.kind === "string" ? body.kind : "";
   const recordId = typeof body.record_id === "string" ? body.record_id : "";
   const payload = body.payload;
   const orgaoCnpj = typeof body.orgao_cnpj === "string" ? body.orgao_cnpj.replace(/\D/g, "") : "";
-  if (!["contract", "process", "pca"].includes(kind) || !payload || typeof payload !== "object" || orgaoCnpj.length !== 14) {
-    return json({ error: "Informe tipo (contract/process/pca), CNPJ do órgão e payload válido." }, 400, origin);
+  if (
+    !["contract", "process", "pca"].includes(kind) ||
+    !payload ||
+    typeof payload !== "object" ||
+    orgaoCnpj.length !== 14
+  ) {
+    return json(
+      { error: "Informe tipo (contract/process/pca), CNPJ do órgão e payload válido." },
+      400,
+      origin,
+    );
   }
 
   const tenantCnpj = (typedTenant.cnpj ?? "").replace(/\D/g, "");

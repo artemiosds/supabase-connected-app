@@ -47,7 +47,13 @@ const unitPriceFormat = new Intl.NumberFormat("pt-BR", {
   maximumFractionDigits: 4,
 });
 
-export function BatchItemsDialog({ tenantId, processId, userId, canCreate = true, onSaved }: Props) {
+export function BatchItemsDialog({
+  tenantId,
+  processId,
+  userId,
+  canCreate = true,
+  onSaved,
+}: Props) {
   const { selecionado } = useTenant();
   const { session } = useAuth();
   const [open, setOpen] = useState(false);
@@ -396,13 +402,22 @@ export function BatchItemsDialog({ tenantId, processId, userId, canCreate = true
           </p>
         )}
         <DialogFooter>
-          <Button type="button" variant="outline" disabled={saving || readingFile} onClick={() => setOpen(false)}>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={saving || readingFile}
+            onClick={() => setOpen(false)}
+          >
             Cancelar
           </Button>
           <Button
             type="button"
             disabled={
-              saving || readingFile || !canCreate || !valid.length || valid.length !== previews.length
+              saving ||
+              readingFile ||
+              !canCreate ||
+              !valid.length ||
+              valid.length !== previews.length
             }
             onClick={() => void save()}
           >

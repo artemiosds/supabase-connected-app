@@ -161,7 +161,8 @@ export function SupplierHomologationTab({
 
   // Form Conferência de Item
   const [itemEmEdicao, setItemEmEdicao] = useState<HomologationChecklistItem | null>(null);
-  const [statusConferencia, setStatusConferencia] = useState<ChecklistVerificationStatus>("verified");
+  const [statusConferencia, setStatusConferencia] =
+    useState<ChecklistVerificationStatus>("verified");
   const [notasConferencia, setNotasConferencia] = useState("");
   const [salvandoItem, setSalvandoItem] = useState(false);
 
@@ -344,8 +345,8 @@ export function SupplierHomologationTab({
             <div>
               <p className="font-medium">Nenhuma análise de homologação iniciada</p>
               <p className="text-xs text-muted-foreground">
-                Inicie uma análise para aplicar o checklist documental inteligente, registrar conferências
-                e emitir parecer de regularidade.
+                Inicie uma análise para aplicar o checklist documental inteligente, registrar
+                conferências e emitir parecer de regularidade.
               </p>
             </div>
             {canEdit && (
@@ -382,9 +383,7 @@ export function SupplierHomologationTab({
                     }`}
                   >
                     <div className="flex items-center justify-between gap-1 mb-1">
-                      <span className="font-semibold capitalize text-foreground">
-                        {h.category}
-                      </span>
+                      <span className="font-semibold capitalize text-foreground">{h.category}</span>
                       <Badge variant={statusMeta.variant} className="text-[10px] px-1.5 py-0">
                         {statusMeta.label}
                       </Badge>
@@ -478,7 +477,9 @@ export function SupplierHomologationTab({
                           )}
                           Parecer: {rotuloConclusao(analiseAtiva.conclusion_status).label}
                         </div>
-                        <p>{analiseAtiva.conclusion_notes || "Nenhum parecer textual registrado."}</p>
+                        <p>
+                          {analiseAtiva.conclusion_notes || "Nenhum parecer textual registrado."}
+                        </p>
                         {analiseAtiva.concluded_at && (
                           <p className="mt-1 text-[10px] opacity-80">
                             Concluído em: {formatarData(analiseAtiva.concluded_at)}
@@ -495,7 +496,9 @@ export function SupplierHomologationTab({
                         <FileCheck2 className="h-3.5 w-3.5" /> Checklist Documental Aplicado
                       </h4>
                       {loadingDetalhes ? (
-                        <p className="text-xs text-muted-foreground py-2">Carregando checklist...</p>
+                        <p className="text-xs text-muted-foreground py-2">
+                          Carregando checklist...
+                        </p>
                       ) : checklist.length === 0 ? (
                         <p className="text-xs text-muted-foreground py-2">Nenhum item carregado.</p>
                       ) : (
@@ -582,7 +585,8 @@ export function SupplierHomologationTab({
                               <div className="flex items-center justify-between text-[11px] text-muted-foreground">
                                 <span className="font-medium text-foreground">
                                   {ev.event_type === "opened" && "Análise Aberta"}
-                                  {ev.event_type === "checklist_verified" && "Conferência Realizada"}
+                                  {ev.event_type === "checklist_verified" &&
+                                    "Conferência Realizada"}
                                   {ev.event_type === "completion_requested" &&
                                     "Complementação Solicitada"}
                                   {(ev.event_type === "completion_received" ||
@@ -902,7 +906,8 @@ export function SupplierHomologationTab({
               Link de Autoatendimento do Fornecedor
             </DialogTitle>
             <DialogDescription>
-              Envie este link seguro para o fornecedor acompanhar a homologação e anexar documentos pendentes.
+              Envie este link seguro para o fornecedor acompanhar a homologação e anexar documentos
+              pendentes.
             </DialogDescription>
           </DialogHeader>
 
@@ -910,7 +915,9 @@ export function SupplierHomologationTab({
             <div className="p-3 bg-muted rounded-md text-xs space-y-1">
               <p className="font-semibold text-foreground">Como funciona:</p>
               <p className="text-muted-foreground">
-                O fornecedor acessa o portal sem necessidade de senha, visualiza apenas as certidões solicitadas pela Secretaria e envia os comprovantes diretamente para a fila de conferência.
+                O fornecedor acessa o portal sem necessidade de senha, visualiza apenas as certidões
+                solicitadas pela Secretaria e envia os comprovantes diretamente para a fila de
+                conferência.
               </p>
             </div>
 

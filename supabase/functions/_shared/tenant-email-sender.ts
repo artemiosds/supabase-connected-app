@@ -1,5 +1,9 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.57.4";
-import { sendResendEmail, type ResendDeliveryResult, type ResendEmailInput } from "./expiry-notification-provider.ts";
+import {
+  sendResendEmail,
+  type ResendDeliveryResult,
+  type ResendEmailInput,
+} from "./expiry-notification-provider.ts";
 import { smtpSender } from "./tenant-smtp.ts";
 
 export type InstitutionalMessage = Omit<ResendEmailInput, "apiKey" | "from" | "replyTo">;

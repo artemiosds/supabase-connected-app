@@ -202,10 +202,10 @@ export function buildFormalQuotePdfText(params: {
   for (const item of quotedItems) {
     lines.push(
       `Item ${item.line_number}: ${item.description} (${item.quantity} ${item.unit})` +
-      ` | Unitário: ${formatarMoeda(Number(item.unit_price))}` +
-      ` | Frete: ${formatarMoeda(Number(item.delivery_cost))}` +
-      ` | Subtotal: ${formatarMoeda(Number(item.total_price))}` +
-      (item.brand_model ? ` | Marca/Modelo: ${item.brand_model}` : ""),
+        ` | Unitário: ${formatarMoeda(Number(item.unit_price))}` +
+        ` | Frete: ${formatarMoeda(Number(item.delivery_cost))}` +
+        ` | Subtotal: ${formatarMoeda(Number(item.total_price))}` +
+        (item.brand_model ? ` | Marca/Modelo: ${item.brand_model}` : ""),
     );
   }
 
@@ -293,9 +293,7 @@ export async function enviarConviteCotacaoEmail(params: {
       quote_request_id: params.quoteRequestId,
       recipient_email: params.recipientEmail,
     },
-    ...(params.accessToken
-      ? { headers: { Authorization: `Bearer ${params.accessToken}` } }
-      : {}),
+    ...(params.accessToken ? { headers: { Authorization: `Bearer ${params.accessToken}` } } : {}),
   });
 
   if (error) {

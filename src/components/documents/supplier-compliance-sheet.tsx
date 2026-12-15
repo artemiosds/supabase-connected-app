@@ -31,7 +31,10 @@ interface Props {
 function renderStatusPill(status: StatusCertidaoHabilitacao, expiresAt: string | null) {
   if (status === "regular") {
     return (
-      <Badge variant="outline" className="border-emerald-500/40 bg-emerald-500/10 text-[10px] text-emerald-700 dark:text-emerald-300">
+      <Badge
+        variant="outline"
+        className="border-emerald-500/40 bg-emerald-500/10 text-[10px] text-emerald-700 dark:text-emerald-300"
+      >
         <CheckCircle2 className="mr-1 h-3 w-3" />
         {expiresAt ? formatarData(expiresAt) : "Regular"}
       </Badge>
@@ -39,7 +42,10 @@ function renderStatusPill(status: StatusCertidaoHabilitacao, expiresAt: string |
   }
   if (status === "a_vencer") {
     return (
-      <Badge variant="secondary" className="bg-amber-500/15 text-[10px] text-amber-800 dark:text-amber-300">
+      <Badge
+        variant="secondary"
+        className="bg-amber-500/15 text-[10px] text-amber-800 dark:text-amber-300"
+      >
         <AlertTriangle className="mr-1 h-3 w-3" />
         {expiresAt ? formatarData(expiresAt) : "Vence ≤30d"}
       </Badge>
@@ -111,7 +117,10 @@ export function SupplierComplianceSheet(props: Props) {
             </CardDescription>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="outline" className="border-emerald-500/40 text-emerald-700 dark:text-emerald-300">
+            <Badge
+              variant="outline"
+              className="border-emerald-500/40 text-emerald-700 dark:text-emerald-300"
+            >
               Aptos: {totalAptos}
             </Badge>
             <Badge variant={totalComPendencia > 0 ? "destructive" : "secondary"}>

@@ -15,8 +15,12 @@ describe("contract-inspections-helper (Art. 117 Lei 14.133/2021)", () => {
       { record_number: "NOTIF-001/2026", record_type: "notificacao" },
     ];
     expect(sugerirProximoNumeroFiscalizacao(existentes, "ocorrencia", 2026)).toBe("REG-003/2026");
-    expect(sugerirProximoNumeroFiscalizacao(existentes, "notificacao", 2026)).toBe("NOTIF-002/2026");
-    expect(sugerirProximoNumeroFiscalizacao(existentes, "notificacao", 2027)).toBe("NOTIF-001/2027");
+    expect(sugerirProximoNumeroFiscalizacao(existentes, "notificacao", 2026)).toBe(
+      "NOTIF-002/2026",
+    );
+    expect(sugerirProximoNumeroFiscalizacao(existentes, "notificacao", 2027)).toBe(
+      "NOTIF-001/2027",
+    );
   });
 
   it("calcula prazo em dias úteis pulando sábados e domingos", () => {

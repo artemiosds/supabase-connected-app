@@ -122,12 +122,7 @@ describe("document-expiry-cockpit-helper (Frente 2 - Parte 1)", () => {
     // Contrato encerrado deve ser ignorado
     expect(itens).toHaveLength(4);
     // Ordenação: crítico (-7d) -> urgente (+15d) -> atenção (+49d) -> regular (+186d)
-    expect(itens.map((i) => i.id)).toEqual([
-      "cert:doc-2",
-      "cert:doc-1",
-      "ctr:ctr-1",
-      "ctr:ctr-3",
-    ]);
+    expect(itens.map((i) => i.id)).toEqual(["cert:doc-2", "cert:doc-1", "ctr:ctr-1", "ctr:ctr-3"]);
     expect(itens[0]?.fornecedorNome).toBe("Clinica Norte S/A");
     expect(itens[1]?.fornecedorNome).toBe("MedFar Saúde");
     expect(itens[2]?.identificador).toBe("Contrato nº 012/2026");
@@ -154,12 +149,32 @@ describe("document-expiry-cockpit-helper (Frente 2 - Parte 1)", () => {
         { id: "f-pendente", legal_name: "Pendente S/A", cnpj: "22222222000122" },
       ],
       documentosFornecedor: [
-        { id: "1", supplier_id: "f-apto", document_type: "certidao_federal", expires_at: "2027-02-01" },
-        { id: "2", supplier_id: "f-apto", document_type: "certidao_estadual", expires_at: "2027-02-01" },
-        { id: "3", supplier_id: "f-apto", document_type: "certidao_municipal", expires_at: "2027-02-01" },
+        {
+          id: "1",
+          supplier_id: "f-apto",
+          document_type: "certidao_federal",
+          expires_at: "2027-02-01",
+        },
+        {
+          id: "2",
+          supplier_id: "f-apto",
+          document_type: "certidao_estadual",
+          expires_at: "2027-02-01",
+        },
+        {
+          id: "3",
+          supplier_id: "f-apto",
+          document_type: "certidao_municipal",
+          expires_at: "2027-02-01",
+        },
         { id: "4", supplier_id: "f-apto", document_type: "fgts", expires_at: "2026-12-10" }, // a_vencer, ainda válido
         { id: "5", supplier_id: "f-apto", document_type: "trabalhista", expires_at: "2027-02-01" },
-        { id: "6", supplier_id: "f-pendente", document_type: "certidao_federal", expires_at: "2026-11-01" }, // vencida
+        {
+          id: "6",
+          supplier_id: "f-pendente",
+          document_type: "certidao_federal",
+          expires_at: "2026-11-01",
+        }, // vencida
       ],
     });
 

@@ -73,9 +73,7 @@ export function formatarInscricaoEstadual(valor: string, uf: string): string {
         ? `${digits.slice(0, 3)}.${digits.slice(3, 8)}-${digits.slice(8, 10)}`
         : digits;
     case "DF":
-      return digits.length === 13
-        ? `${digits.slice(0, 11)}-${digits.slice(11, 13)}`
-        : digits;
+      return digits.length === 13 ? `${digits.slice(0, 11)}-${digits.slice(11, 13)}` : digits;
     case "BA":
       return digits.length === 8
         ? `${digits.slice(0, 6)}-${digits.slice(6, 8)}`

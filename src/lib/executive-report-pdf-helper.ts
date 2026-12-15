@@ -103,7 +103,8 @@ export function calcularMargemDispensa(
 ): DispensaMargemResumo {
   const consumido = Math.max(0, roundTwo(safeFinite(consumidoRaw)));
   const limite = Math.max(0, roundTwo(safeFinite(limiteRaw)));
-  const percentual = limite > 0 ? Math.round(((consumido / limite) * 100 + Number.EPSILON) * 10) / 10 : 0;
+  const percentual =
+    limite > 0 ? Math.round(((consumido / limite) * 100 + Number.EPSILON) * 10) / 10 : 0;
   const margemRestante = Math.max(0, roundTwo(limite - consumido));
   return {
     consumido,
@@ -184,7 +185,9 @@ export function buildExecutiveReportDocumentText(payload: ExecutiveReportPayload
   linhas.push("", "5. DEMONSTRATIVO SINTÉTICO DOS INSTRUMENTOS CONTRATUAIS");
 
   if (contratos.length === 0) {
-    linhas.push("Nenhum contrato ou ata de registro de preços localizado para o período selecionado.");
+    linhas.push(
+      "Nenhum contrato ou ata de registro de preços localizado para o período selecionado.",
+    );
   } else {
     linhas.push("Nº | Número | Tipo | Fornecedor | Total | Consumido | Saldo | % | Status");
     contratos.forEach((item, index) => {
@@ -209,4 +212,3 @@ export function buildExecutiveReportDocumentText(payload: ExecutiveReportPayload
 
   return linhas.join("\n");
 }
-

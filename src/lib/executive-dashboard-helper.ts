@@ -49,9 +49,7 @@ export function resumirEsteiraProcessos(
   processos: readonly ProcessoResumoPainel[],
   currentUserId: string | null | undefined,
 ): ResumoEsteiraPainel {
-  const ativos = processos.filter(
-    (p) => p.status !== "concluido" && p.status !== "arquivado",
-  );
+  const ativos = processos.filter((p) => p.status !== "concluido" && p.status !== "arquivado");
 
   const contagem = new Map<EtapaId, { total: number; naMinhaMesa: number }>();
   for (const etapa of ETAPAS) {
