@@ -102,3 +102,30 @@ export function preferredAiFeature(
   const preferred = getModuleGuide(pathname)?.feature;
   return preferred && allowed.includes(preferred) ? preferred : (allowed[0] ?? "");
 }
+
+/** A URL is a hint, not an authorization decision. Match only scoped query results. */
+export function contextualRecordId(
+  pathname: string,
+  search: string,
+  feature: AiFeatureKey,
+  allowedIds: readonly string[],
+): string {
+  const path = pathname.replace(/\/$/, "");
+  let parameter: string | undefined;
+  if (
+    (path === "/processos" || path === "/documentos") &&
+    (feature === "documents" || feature === "price_research")
+  ) {
+    parameter = "processo";
+  } else if (path === "/fornecedores" && feature === "supplier_documents") {
+    parameter = "fornecedor";
+  } else if (
+    path === "/contratos" &&
+    (feature === "contract_monitoring" || feature === "delivery_receiving")
+  ) {
+    parameter = "contrato";
+  }
+  if (!parameter) return "";
+  const candidate = new URLSearchParams(search).get(parameter);
+  return candidate && allowedIds.includes(candidate) ? candidate : "";
+}

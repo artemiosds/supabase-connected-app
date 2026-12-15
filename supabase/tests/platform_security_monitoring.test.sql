@@ -12,7 +12,7 @@ SELECT extensions.ok(
     FROM pg_catalog.pg_proc p
     WHERE p.oid = 'public.get_platform_security_signals()'::regprocedure
       AND p.prosecdef = true
-      AND '' = ANY (p.proconfig)
+      AND p.proconfig @> ARRAY['search_path=""']
   ),
   'get_platform_security_signals is SECURITY DEFINER with empty search_path'
 );

@@ -40,7 +40,7 @@ SELECT extensions.ok(
     FROM pg_catalog.pg_proc p
     WHERE p.oid = 'public.list_platform_commercial_alert_candidates(date)'::regprocedure
       AND p.prosecdef = true
-      AND '' = ANY (p.proconfig)
+      AND p.proconfig @> ARRAY['search_path=""']
   ),
   'list_platform_commercial_alert_candidates is SECURITY DEFINER with empty search_path'
 );

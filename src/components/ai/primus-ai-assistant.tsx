@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouterState } from "@tanstack/react-router";
-import { getModuleGuide, preferredAiFeature } from "@/lib/module-guide";
+import { contextualRecordId, getModuleGuide, preferredAiFeature } from "@/lib/module-guide";
 import { Download, FileText, Loader2, RefreshCw, Sparkles, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -33,6 +33,7 @@ const NEEDS_RECORD = new Set<AiFeatureKey>([
   "delivery_receiving",
 ]);
 
+const SUMMARY_RECORD = "__tenant_summary__";
 const ATALHOS_PROMPT: Record<AiFeatureKey, Array<{ label: string; prompt: string }>> = {
   assistant: [
     {
@@ -165,7 +166,12 @@ export function PrimusAiAssistant() {
   const { session } = useAuth();
   const { selecionado, loading: tenantLoading, supportAccess } = useTenant();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const searchStr = useRouterState({ select: (state) => state.location.searchStr });
   const openingPath = useRef(pathname);
+  const openingSearch = useRef("");
+  const openingScope = useRef("");
+  const activeScope = `${session?.user.id ?? ""}|${selecionado?.id ?? ""}`;
+  const [capabilityScope, setCapabilityScope] = useState("");
   const [open, setOpen] = useState(false);
   const [capabilities, setCapabilities] = useState<Capabilities | null>(null);
   const [capabilityError, setCapabilityError] = useState("");
@@ -216,6 +222,10 @@ export function PrimusAiAssistant() {
     setLoadingCapabilities(true);
     setCapabilityError("");
     setCapabilities(null);
+    setCapabilityScope("");
+    setPrompt("");
+    setSending(false);
+    requestGeneration.current += 1;
     setFeature("");
     setRecordId("");
     setChoices([]);
@@ -256,6 +266,7 @@ export function PrimusAiAssistant() {
             )
           : [];
         setCapabilities({ enabled: data?.enabled === true, features: safeFeatures });
+        setCapabilityScope(activeScope);
         setFeature(preferredAiFeature(openingPath.current, safeFeatures));
         if (!safeFeatures.length)
           setCapabilityError(
@@ -282,10 +293,17 @@ export function PrimusAiAssistant() {
     capabilityRevision,
     tenantLoading,
     isUnavailableDuringSupport,
+    activeScope,
   ]);
 
   useEffect(() => {
-    if (!open || !selecionado?.id || !feature || !NEEDS_RECORD.has(feature)) {
+    if (
+      !open ||
+      !selecionado?.id ||
+      !feature ||
+      capabilityScope !== activeScope ||
+      (!NEEDS_RECORD.has(feature) && feature !== "contract_monitoring")
+    ) {
       setChoices([]);
       setRecordId("");
       return;
@@ -333,7 +351,18 @@ export function PrimusAiAssistant() {
     };
     void loadChoices()
       .then((next) => {
-        if (!cancelled) setChoices(next);
+        if (cancelled) return;
+        setChoices(next);
+        if (openingScope.current === activeScope) {
+          setRecordId(
+            contextualRecordId(
+              openingPath.current,
+              openingSearch.current,
+              feature,
+              next.map((choice) => choice.id),
+            ),
+          );
+        }
       })
       .catch(() => {
         if (!cancelled)
@@ -345,7 +374,7 @@ export function PrimusAiAssistant() {
     return () => {
       cancelled = true;
     };
-  }, [open, selecionado?.id, feature]);
+  }, [open, selecionado?.id, feature, capabilityScope, activeScope]);
 
   async function sendMessage(rawText: string) {
     const text = rawText.trim();
@@ -355,13 +384,18 @@ export function PrimusAiAssistant() {
       !selecionado?.id ||
       sending ||
       !capabilities?.enabled ||
+      capabilityScope !== activeScope ||
+      loadingChoices ||
       loadingCapabilities ||
       tenantLoading ||
       isUnavailableDuringSupport ||
       !session?.access_token
     )
       return;
-    if (NEEDS_RECORD.has(feature) && !recordId) {
+    if (
+      (NEEDS_RECORD.has(feature) && !recordId) ||
+      (recordId && !choices.some((choice) => choice.id === recordId))
+    ) {
       toast.error("Selecione o registro que deseja analisar.");
       return;
     }
@@ -412,7 +446,8 @@ export function PrimusAiAssistant() {
   }
 
   async function downloadDocumentDraft(content: string, format: "docx" | "pdf") {
-    if (!selecionado) return;
+    if (!selecionado || capabilityScope !== activeScope) return;
+    const exportContext = currentContextKey.current;
     try {
       const [
         { assertPdfCompatible, buildDocxFromText, docxToModel, generateDocx, renderPdf },
@@ -436,6 +471,7 @@ export function PrimusAiAssistant() {
         });
         mime = "application/pdf";
       }
+      if (exportContext !== currentContextKey.current) return;
       const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: mime }));
       const link = document.createElement("a");
       link.href = url;
@@ -493,6 +529,8 @@ export function PrimusAiAssistant() {
       return;
     }
     openingPath.current = pathname;
+    openingSearch.current = searchStr;
+    openingScope.current = activeScope;
     setOpen(true);
   }
 
@@ -587,12 +625,12 @@ export function PrimusAiAssistant() {
                 </SelectContent>
               </Select>
             </div>
-            {feature && NEEDS_RECORD.has(feature) && (
+            {feature && (NEEDS_RECORD.has(feature) || feature === "contract_monitoring") && (
               <div className="space-y-2">
                 <Label>Registro</Label>
                 <Select
-                  value={recordId}
-                  onValueChange={changeRecord}
+                  value={recordId || (feature === "contract_monitoring" ? SUMMARY_RECORD : "")}
+                  onValueChange={(value) => changeRecord(value === SUMMARY_RECORD ? "" : value)}
                   disabled={loadingChoices || choices.length === 0}
                 >
                   <SelectTrigger>
@@ -607,6 +645,9 @@ export function PrimusAiAssistant() {
                     />
                   </SelectTrigger>
                   <SelectContent>
+                    {feature === "contract_monitoring" && (
+                      <SelectItem value={SUMMARY_RECORD}>Resumo geral da Secretaria</SelectItem>
+                    )}
                     {choices.map((choice) => (
                       <SelectItem value={choice.id} key={choice.id}>
                         {choice.label}
@@ -634,7 +675,7 @@ export function PrimusAiAssistant() {
                 </p>
               )}
           </div>
-          {loadingCapabilities ? (
+          {loadingCapabilities || (capabilityScope !== activeScope && !capabilityError) ? (
             <div className="flex min-h-64 items-center justify-center">
               <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
             </div>
@@ -743,7 +784,7 @@ export function PrimusAiAssistant() {
                     onChange={setPrompt}
                     onSend={(text) => void sendMessage(text)}
                     busy={sending}
-                    disabled={!feature}
+                    disabled={!feature || capabilityScope !== activeScope || loadingChoices}
                     blocked={feature !== "" && NEEDS_RECORD.has(feature) && !recordId}
                     blockedTitle="Selecione o registro que deseja analisar."
                     placeholder="Descreva o que precisa ou clique em um atalho acima…"
