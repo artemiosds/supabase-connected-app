@@ -104,11 +104,10 @@ export function preferredAiFeature(
 }
 
 /** A URL is a hint, not an authorization decision. Match only scoped query results. */
-export function contextualRecordId(
+export function contextualRecordCandidate(
   pathname: string,
   search: string,
   feature: AiFeatureKey,
-  allowedIds: readonly string[],
 ): string {
   const path = pathname.replace(/\/$/, "");
   let parameter: string | undefined;
@@ -126,6 +125,15 @@ export function contextualRecordId(
     parameter = "contrato";
   }
   if (!parameter) return "";
-  const candidate = new URLSearchParams(search).get(parameter);
+  return new URLSearchParams(search).get(parameter) ?? "";
+}
+
+export function contextualRecordId(
+  pathname: string,
+  search: string,
+  feature: AiFeatureKey,
+  allowedIds: readonly string[],
+): string {
+  const candidate = contextualRecordCandidate(pathname, search, feature);
   return candidate && allowedIds.includes(candidate) ? candidate : "";
 }

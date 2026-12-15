@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { db } from "@/lib/db";
 import { formatarCnpj, normalizarCnpj } from "@/lib/cnpj";
 import type { Tables } from "@/integrations/supabase/types";
+import { literalSearchPattern } from "@/lib/record-search";
 
 type Processo = Pick<
   Tables<"procurement_processes">,
@@ -26,11 +27,6 @@ interface Resultado {
 }
 
 const vazio: Registros = { processos: [], contratos: [], fornecedores: [] };
-
-// Aspas protegem a sintaxe dos filtros OR do PostgREST; os curingas digitados são escapados.
-function padrao(termo: string): string {
-  return JSON.stringify("%" + termo.replace(/[\\%_*]/g, "\\$&") + "%");
-}
 
 export function useCommandRecords({
   aberto,
@@ -62,7 +58,7 @@ export function useCommandRecords({
 
     async function carregar(id: string, chaveAtual: string) {
       try {
-        const filtro = padrao(consulta);
+        const filtro = literalSearchPattern(consulta);
         const cnpj = normalizarCnpj(consulta);
         const filtrosFornecedor = [
           "legal_name.ilike." + filtro,
@@ -70,8 +66,8 @@ export function useCommandRecords({
           "cnpj.ilike." + filtro,
         ];
         if (/^[A-Z0-9]{2,14}$/.test(cnpj)) {
-          filtrosFornecedor.push("cnpj.ilike." + padrao(cnpj));
-          filtrosFornecedor.push("cnpj.ilike." + padrao(formatarCnpj(cnpj)));
+          filtrosFornecedor.push("cnpj.ilike." + literalSearchPattern(cnpj));
+          filtrosFornecedor.push("cnpj.ilike." + literalSearchPattern(formatarCnpj(cnpj)));
         }
 
         const consultaProcessos = processos

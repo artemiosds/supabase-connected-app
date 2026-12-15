@@ -1,6 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouterState } from "@tanstack/react-router";
-import { contextualRecordId, getModuleGuide, preferredAiFeature } from "@/lib/module-guide";
+import {
+  contextualRecordCandidate,
+  contextualRecordId,
+  getModuleGuide,
+  preferredAiFeature,
+} from "@/lib/module-guide";
+import { literalSearchPattern, recordPageRange, RECORD_PAGE_SIZE } from "@/lib/record-search";
 import { Download, FileText, Loader2, RefreshCw, Sparkles, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -180,6 +186,15 @@ export function PrimusAiAssistant() {
   const [feature, setFeature] = useState<AiFeatureKey | "">("");
   const [choices, setChoices] = useState<Choice[]>([]);
   const [loadingChoices, setLoadingChoices] = useState(false);
+  const [recordSearch, setRecordSearch] = useState("");
+  const [recordPage, setRecordPage] = useState(1);
+  const [recordTotal, setRecordTotal] = useState(0);
+  const [choiceError, setChoiceError] = useState(false);
+  const [choiceRevision, setChoiceRevision] = useState(0);
+  const autoContext = useRef(true);
+  const choiceKey = JSON.stringify([activeScope, feature, recordSearch, recordPage, choiceRevision]);
+  const [loadedChoiceKey, setLoadedChoiceKey] = useState("");
+  const choicesReady = loadedChoiceKey === choiceKey;
   const [recordId, setRecordId] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
   const [prompt, setPrompt] = useState("");
@@ -229,6 +244,11 @@ export function PrimusAiAssistant() {
     setFeature("");
     setRecordId("");
     setChoices([]);
+    setRecordSearch("");
+    setRecordPage(1);
+    setRecordTotal(0);
+    setLoadedChoiceKey("");
+    autoContext.current = true;
     setMessages([]);
     void loadAiForActiveMembership({
       tenantId: selecionado.id,
@@ -309,73 +329,146 @@ export function PrimusAiAssistant() {
       setLoadingChoices(false);
       return;
     }
-    let cancelled = false;
+    const controller = new AbortController();
+    const signal = controller.signal;
+    const tenantId = selecionado.id;
+    const term = recordSearch.trim().slice(0, 160);
+    const pattern = literalSearchPattern(term);
+    const { start, end } = recordPageRange(recordPage);
+    const candidate =
+      autoContext.current && !term && recordPage === 1 && openingScope.current === activeScope
+        ? contextualRecordCandidate(openingPath.current, openingSearch.current, feature)
+        : "";
     setLoadingChoices(true);
+    setChoiceError(false);
+    setChoices([]);
     setRecordId("");
-    const loadChoices = async () => {
+    setLoadedChoiceKey("");
+    setRecordTotal(0);
+
+    async function loadChoices(exactId?: string): Promise<{ rows: Choice[]; total: number }> {
       if (feature === "documents" || feature === "price_research") {
-        const { data, error } = await db
+        const query = db
           .from("procurement_processes")
-          .select("id,number,title")
-          .eq("tenant_id", selecionado.id)
+          .select("id,number,title", { count: "exact" })
+          .eq("tenant_id", tenantId)
           .order("updated_at", { ascending: false })
-          .limit(100);
+          .order("id");
+        if (exactId) query.eq("id", exactId);
+        else if (term) query.or("number.ilike." + pattern + ",title.ilike." + pattern);
+        const { data, error, count } = await query
+          .range(exactId ? 0 : start, exactId ? 0 : end)
+          .abortSignal(signal);
         if (error) throw error;
-        return (data ?? []).map((row) => ({ id: row.id, label: `${row.number} — ${row.title}` }));
+        return {
+          rows: (data ?? []).map((row) => ({
+            id: row.id,
+            label: `${row.number} — ${row.title}`,
+          })),
+          total: count ?? 0,
+        };
       }
       if (feature === "supplier_documents") {
-        const { data, error } = await db
+        const query = db
           .from("suppliers")
-          .select("id,legal_name,trade_name,cnpj")
-          .eq("tenant_id", selecionado.id)
+          .select("id,legal_name,trade_name,cnpj", { count: "exact" })
+          .eq("tenant_id", tenantId)
           .order("legal_name")
-          .limit(100);
-        if (error) throw error;
-        return (data ?? []).map((row) => ({
-          id: row.id,
-          label: row.trade_name || row.legal_name,
-          secondary: row.cnpj ?? undefined,
-        }));
-      }
-      const { data, error } = await db
-        .from("contracts")
-        .select("id,number,object,status")
-        .eq("tenant_id", selecionado.id)
-        .order("end_date", { ascending: true })
-        .limit(100);
-      if (error) throw error;
-      return (data ?? []).map((row) => ({
-        id: row.id,
-        label: `${row.number} — ${row.object}`,
-        secondary: row.status,
-      }));
-    };
-    void loadChoices()
-      .then((next) => {
-        if (cancelled) return;
-        setChoices(next);
-        if (openingScope.current === activeScope) {
-          setRecordId(
-            contextualRecordId(
-              openingPath.current,
-              openingSearch.current,
-              feature,
-              next.map((choice) => choice.id),
-            ),
+          .order("id");
+        if (exactId) query.eq("id", exactId);
+        else if (term)
+          query.or(
+            "legal_name.ilike." + pattern + ",trade_name.ilike." + pattern + ",cnpj.ilike." + pattern,
           );
+        const { data, error, count } = await query
+          .range(exactId ? 0 : start, exactId ? 0 : end)
+          .abortSignal(signal);
+        if (error) throw error;
+        return {
+          rows: (data ?? []).map((row) => ({
+            id: row.id,
+            label: row.trade_name || row.legal_name,
+            secondary: row.cnpj ?? undefined,
+          })),
+          total: count ?? 0,
+        };
+      }
+      const query = db
+        .from("contracts")
+        .select("id,number,object,status", { count: "exact" })
+        .eq("tenant_id", tenantId)
+        .order("end_date", { ascending: true })
+        .order("id");
+      if (exactId) query.eq("id", exactId);
+      else if (term) query.or("number.ilike." + pattern + ",object.ilike." + pattern);
+      const { data, error, count } = await query
+        .range(exactId ? 0 : start, exactId ? 0 : end)
+        .abortSignal(signal);
+      if (error) throw error;
+      return {
+        rows: (data ?? []).map((row) => ({
+          id: row.id,
+          label: `${row.number} — ${row.object}`,
+          secondary: row.status,
+        })),
+        total: count ?? 0,
+      };
+    }
+
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const result = await loadChoices();
+          if (signal.aborted) return;
+          const lastPage = Math.max(1, Math.ceil(result.total / RECORD_PAGE_SIZE));
+          if (recordPage > lastPage) {
+            setRecordPage(lastPage);
+            return;
+          }
+          // A linked record may be older than the first page. Fetch it separately,
+          // always through the same tenant-scoped and RLS-protected query.
+          if (
+            /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(candidate) &&
+            !result.rows.some((row) => row.id === candidate)
+          ) {
+            const linked = await loadChoices(candidate);
+            if (signal.aborted) return;
+            result.rows.unshift(...linked.rows);
+          }
+          setChoices(result.rows);
+          setRecordTotal(result.total);
+          setLoadedChoiceKey(choiceKey);
+          if (candidate) {
+            setRecordId(
+              contextualRecordId(
+                openingPath.current,
+                openingSearch.current,
+                feature,
+                result.rows.map((choice) => choice.id),
+              ),
+            );
+          }
+        } catch {
+          if (!signal.aborted) setChoiceError(true);
+        } finally {
+          if (!signal.aborted) setLoadingChoices(false);
         }
-      })
-      .catch(() => {
-        if (!cancelled)
-          toast.error("Não foi possível carregar os registros disponíveis para esta Secretaria.");
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingChoices(false);
-      });
+      })();
+    }, term ? 250 : 0);
     return () => {
-      cancelled = true;
+      window.clearTimeout(timer);
+      controller.abort();
     };
-  }, [open, selecionado?.id, feature, capabilityScope, activeScope]);
+  }, [
+    open,
+    selecionado?.id,
+    feature,
+    capabilityScope,
+    activeScope,
+    recordSearch,
+    recordPage,
+    choiceKey,
+  ]);
 
   async function sendMessage(rawText: string) {
     const text = rawText.trim();
@@ -387,6 +480,7 @@ export function PrimusAiAssistant() {
       !capabilities?.enabled ||
       capabilityScope !== activeScope ||
       loadingChoices ||
+      ((NEEDS_RECORD.has(feature) || feature === "contract_monitoring") && !choicesReady) ||
       loadingCapabilities ||
       tenantLoading ||
       isUnavailableDuringSupport ||
@@ -494,10 +588,22 @@ export function PrimusAiAssistant() {
     requestGeneration.current += 1;
     setSending(false);
     setFeature(value);
+    setRecordSearch("");
+    setRecordPage(1);
+    setRecordTotal(0);
+    setLoadedChoiceKey("");
+    autoContext.current = true;
     setRecordId("");
     setChoices([]);
     setMessages([]);
     setPrompt("");
+  }
+
+  function changeRecordQuery(search: string, page: number) {
+    autoContext.current = false;
+    changeRecord("");
+    setRecordSearch(search);
+    setRecordPage(page);
   }
 
   function changeRecord(value: string) {
@@ -628,11 +734,24 @@ export function PrimusAiAssistant() {
             </div>
             {feature && (NEEDS_RECORD.has(feature) || feature === "contract_monitoring") && (
               <div className="space-y-2">
-                <Label>Registro</Label>
+                <Label htmlFor="primus-record-search">Buscar registro</Label>
+                <Input
+                  id="primus-record-search"
+                  placeholder="Número, nome ou objeto"
+                  value={recordSearch}
+                  maxLength={160}
+                  disabled={sending}
+                  onChange={(event) => changeRecordQuery(event.target.value, 1)}
+                />
                 <Select
                   value={recordId || (feature === "contract_monitoring" ? SUMMARY_RECORD : "")}
                   onValueChange={(value) => changeRecord(value === SUMMARY_RECORD ? "" : value)}
-                  disabled={loadingChoices || choices.length === 0}
+                  disabled={
+                    sending ||
+                    loadingChoices ||
+                    !choicesReady ||
+                    (choices.length === 0 && feature !== "contract_monitoring")
+                  }
                 >
                   <SelectTrigger>
                     <SelectValue
@@ -657,6 +776,40 @@ export function PrimusAiAssistant() {
                     ))}
                   </SelectContent>
                 </Select>
+                {choiceError ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setChoiceRevision((value) => value + 1)}
+                  >
+                    Tentar carregar registros novamente
+                  </Button>
+                ) : choicesReady && recordTotal > RECORD_PAGE_SIZE ? (
+                  <div className="flex flex-wrap items-center justify-between gap-1">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={sending || recordPage <= 1}
+                      onClick={() => changeRecordQuery(recordSearch, recordPage - 1)}
+                    >
+                      Anterior
+                    </Button>
+                    <span className="text-xs text-muted-foreground" aria-live="polite">
+                      {recordPage} de {Math.ceil(recordTotal / RECORD_PAGE_SIZE)}
+                    </span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={sending || recordPage * RECORD_PAGE_SIZE >= recordTotal}
+                      onClick={() => changeRecordQuery(recordSearch, recordPage + 1)}
+                    >
+                      Próxima
+                    </Button>
+                  </div>
+                ) : null}
               </div>
             )}
             {currentFeature && (
@@ -667,12 +820,13 @@ export function PrimusAiAssistant() {
             {feature &&
               NEEDS_RECORD.has(feature) &&
               !loadingChoices &&
+              choicesReady &&
               choices.length === 0 &&
               !capabilityError && (
                 <p className="text-xs text-amber-700 sm:col-span-2">
-                  Esta capacidade precisa de um registro cadastrado e acessível nesta Secretaria.
-                  Cadastre o processo, fornecedor ou contrato correspondente, ou selecione outro
-                  recurso.
+                  {recordSearch.trim()
+                    ? "Nenhum registro corresponde à busca."
+                    : "Esta capacidade precisa de um registro cadastrado e acessível nesta Secretaria."}
                 </p>
               )}
           </div>
@@ -785,7 +939,13 @@ export function PrimusAiAssistant() {
                     onChange={setPrompt}
                     onSend={(text) => void sendMessage(text)}
                     busy={sending}
-                    disabled={!feature || capabilityScope !== activeScope || loadingChoices}
+                    disabled={
+                      !feature ||
+                      capabilityScope !== activeScope ||
+                      loadingChoices ||
+                      ((NEEDS_RECORD.has(feature) || feature === "contract_monitoring") &&
+                        !choicesReady)
+                    }
                     blocked={feature !== "" && NEEDS_RECORD.has(feature) && !recordId}
                     blockedTitle="Selecione o registro que deseja analisar."
                     placeholder="Descreva o que precisa ou clique em um atalho acima…"
