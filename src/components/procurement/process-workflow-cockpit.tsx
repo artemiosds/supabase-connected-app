@@ -19,10 +19,18 @@ interface Props {
   docsSincronizaveisCount?: number;
   onAssumirProcesso?: () => void;
   onSincronizarDocs?: () => void;
+  onReviewPending?: (id: string) => void;
+  onReviewTransition?: () => void;
 }
 
 export function ProcessWorkflowCockpit(props: Props) {
   const prog = calcularProgressoFluxoProcesso(props.stage, props.itensChecklist, props.status);
+  const pendencias = props.itensChecklist.filter(
+    (item) => item.stage === props.stage && !item.is_done,
+  );
+  const primeiraPendencia = pendencias[0];
+  const primeiraPendenciaId = primeiraPendencia?.id;
+  const proxima = prog.etapasStatus[prog.etapaAtualNumero];
   const podeAssumir =
     props.canUpdate &&
     Boolean(props.currentUserId) &&
@@ -77,6 +85,43 @@ export function ProcessWorkflowCockpit(props: Props) {
           </div>
         ))}
       </div>
+
+      {props.status !== "concluido" && props.status !== "arquivado" && (
+        <div className="space-y-2 rounded-md border bg-background p-3">
+          <p className="text-xs font-semibold text-foreground">Próxima providência</p>
+          {primeiraPendencia ? (
+            <>
+              <p className="text-sm font-medium">{primeiraPendencia.title}</p>
+              <p className="text-xs text-muted-foreground">
+                {pendencias.length} item(ns) pendente(s) na etapa atual.
+              </p>
+              {primeiraPendenciaId && props.onReviewPending && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => props.onReviewPending?.(primeiraPendenciaId)}
+                >
+                  Localizar pendência
+                </Button>
+              )}
+            </>
+          ) : (
+            <>
+              <p className="text-sm text-muted-foreground">
+                {proxima
+                  ? `Revise os requisitos para avançar a ${proxima.nome}.`
+                  : "Revise o checklist completo e os requisitos antes de concluir o processo."}
+              </p>
+              {proxima && props.canUpdate && props.onReviewTransition && (
+                <Button type="button" size="sm" variant="outline" onClick={props.onReviewTransition}>
+                  Revisar requisitos de avanço
+                </Button>
+              )}
+            </>
+          )}
+        </div>
+      )}
 
       {/* Faixa colaborativa: Na mesa de quem está + ações rápidas de equipe */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2.5 text-xs">

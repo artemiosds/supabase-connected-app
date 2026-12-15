@@ -1006,6 +1006,12 @@ function Processos() {
                 }
                 onAssumirProcesso={() => void assumirProcesso(aberto)}
                 onSincronizarDocs={() => void sincronizarDocsComChecklist(aberto.id)}
+                onReviewPending={(id) => {
+                  const target = document.getElementById(`tarefa-${id}`);
+                  target?.focus({ preventScroll: true });
+                  target?.scrollIntoView({ block: "center" });
+                }}
+                onReviewTransition={() => setTransicaoAberta(true)}
               />
               <div className="grid gap-1 text-sm sm:grid-cols-2">
                 <span>Modalidade: {MODALIDADES[aberto.modality]}</span>
@@ -1061,11 +1067,12 @@ function Processos() {
                         <div
                           key={i.id}
                           id={`tarefa-${i.id}`}
+                          tabIndex={-1}
                           ref={(el) => {
                             if (el && window.location.hash === "#" + el.id)
                               el.scrollIntoView({ block: "center" });
                           }}
-                          className="space-y-2 rounded-md border p-3"
+                          className="space-y-2 rounded-md border p-3 focus-visible:ring-2 focus-visible:ring-ring"
                         >
                           <div className="flex items-start justify-between gap-2">
                             <label className="flex items-start gap-2 text-sm">
