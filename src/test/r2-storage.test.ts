@@ -69,9 +69,9 @@ describe("Cloudflare R2 presigned URLs (r2-client.server)", () => {
       CI: "true",
       NODE_ENV: "development",
       SUPABASE_URL: "http://127.0.0.1:54321",
-      R2_E2E_ENDPOINT: "http://127.0.0.1:9000",
+      R2_E2E_ENDPOINT: "http://127.0.0.1:54321/storage/v1/s3",
     };
-    expect(getR2Config((key) => env[key]).endpoint).toBe(env.R2_E2E_ENDPOINT);
+    expect(getR2Config((key) => env[key]).endpoint).toBe(env["R2_E2E_ENDPOINT"]);
 
     for (const invalid of [
       { NODE_ENV: "production" },
