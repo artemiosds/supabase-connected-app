@@ -400,10 +400,7 @@ function Fornecedores() {
   }, [fornecedorParam, fornecedores, selecionado?.id]);
 
   const filtrosAtivos =
-    !!busca.trim() ||
-    filtroStatus !== "todos" ||
-    filtroCategoria !== "todas" ||
-    somenteComContrato;
+    !!busca.trim() || filtroStatus !== "todos" || filtroCategoria !== "todas" || somenteComContrato;
 
   function limparFiltros() {
     setBusca("");
