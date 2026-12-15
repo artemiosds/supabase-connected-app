@@ -46,9 +46,6 @@ jobs:
       - name: Run unit tests
         run: bun run test
 
-      - name: Run native Bun unit tests
-        run: bun test
-
       - name: Build production bundle
         run: bun run build
 
@@ -71,6 +68,24 @@ jobs:
           for function in supabase/functions/*/index.ts; do
             deno check --config supabase/functions/deno.json "$function"
           done
+
+  native-bun-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install locked dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Run native Bun unit tests
+        run: bun test
 
   database-security:
     runs-on: ubuntu-latest
