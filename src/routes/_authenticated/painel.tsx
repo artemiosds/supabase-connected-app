@@ -210,7 +210,7 @@ function Painel() {
           .maybeSingle(),
         db
           .from("tenant_procurement_compliance")
-          .select("id")
+          .select("tenant_id")
           .eq("tenant_id", selecionado.id)
           .maybeSingle(),
       ]);
