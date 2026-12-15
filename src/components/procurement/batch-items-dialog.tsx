@@ -36,8 +36,9 @@ type Props = {
   canCreate?: boolean;
   onSaved: () => Promise<void>;
 };
-const example =
-  "Descrição\tUnidade\tQuantidade\tPreço\nAmoxicilina 500mg\tcp\t5000\t0,45\nDipirona 500mg/ml\tamp\t1200\t1,50\nSoro fisiológico 0,9% 500ml\tfr\t300\t5,20";
+const template =
+  "\uFEFFDescrição;Unidade;Quantidade;Preço;Especificação técnica;Local de entrega\n";
+const MAX_IMPORT_BYTES = 1024 * 1024;
 type Insert = TablesInsert<"procurement_items">;
 const unitPriceFormat = new Intl.NumberFormat("pt-BR", {
   style: "currency",
@@ -51,6 +52,8 @@ export function BatchItemsDialog({ tenantId, processId, userId, canCreate = true
   const { session } = useAuth();
   const [open, setOpen] = useState(false);
   const [raw, setRaw] = useState("");
+  const [readingFile, setReadingFile] = useState(false);
+  const fileRequest = useRef(0);
   const [delivery, setDelivery] = useState("");
   const [saving, setSaving] = useState(false);
   const [pending, setPending] = useState<Insert[] | null>(null);
@@ -66,9 +69,48 @@ export function BatchItemsDialog({ tenantId, processId, userId, canCreate = true
     scope.current.tenantId === tenantId &&
     scope.current.userId === userId &&
     scope.current.processId === processId;
+  async function importFile(file: File) {
+    if (!canCreate || !inScope() || lock.current || pending || readingFile) return;
+    if (!/\.(csv|tsv|txt)$/i.test(file.name) || file.size > MAX_IMPORT_BYTES) {
+      setMessage("Selecione um arquivo CSV, TSV ou TXT de até 1 MB.");
+      return;
+    }
+    if (raw.trim() && !window.confirm("Substituir as linhas atuais pelo arquivo selecionado?"))
+      return;
+    const request = ++fileRequest.current;
+    setReadingFile(true);
+    setMessage("");
+    try {
+      const bytes = await file.arrayBuffer();
+      const content = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+      if (request !== fileRequest.current || !inScope()) return;
+      if (!content.trim() || content.includes("\u0000")) {
+        throw new Error("Arquivo vazio ou inválido.");
+      }
+      setRaw(content);
+    } catch {
+      if (request === fileRequest.current && inScope()) {
+        setMessage("Não foi possível ler o arquivo. Exporte a planilha como CSV UTF-8.");
+      }
+    } finally {
+      if (request === fileRequest.current) setReadingFile(false);
+    }
+  }
+
+  function downloadTemplate() {
+    const url = URL.createObjectURL(new Blob([template], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "primus-modelo-itens.csv";
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+  }
+
   async function save() {
     if (
       lock.current ||
+      readingFile ||
+      !canCreate ||
       !inScope() ||
       (!pending && (!valid.length || valid.length !== previews.length))
     )
@@ -88,7 +130,8 @@ export function BatchItemsDialog({ tenantId, processId, userId, canCreate = true
         .eq("id", processId)
         .single();
       if (parent.error || !parent.data) throw new Error("Processo indisponível nesta Secretaria.");
-      if (parent.data.status === "concluido") throw new Error("O processo já está concluído.");
+      if (["concluido", "arquivado"].includes(parent.data.status))
+        throw new Error("O processo está concluído ou arquivado.");
       if (!inScope()) return;
       if (!rows)
         rows = valid.map((row) => ({
@@ -199,7 +242,7 @@ export function BatchItemsDialog({ tenantId, processId, userId, canCreate = true
     <Dialog
       open={open}
       onOpenChange={(value) => {
-        if (!saving) {
+        if (!saving && !readingFile) {
           setOpen(value);
           setMessage("");
         }
@@ -212,14 +255,14 @@ export function BatchItemsDialog({ tenantId, processId, userId, canCreate = true
       <DialogContent
         className="max-h-[90dvh] overflow-y-auto sm:max-w-5xl"
         onEscapeKeyDown={(event) => {
-          if (saving) event.preventDefault();
+          if (saving || readingFile) event.preventDefault();
         }}
         onInteractOutside={(event) => {
-          if (saving) event.preventDefault();
+          if (saving || readingFile) event.preventDefault();
         }}
       >
         <DialogHeader>
-          <DialogTitle>Colar da Planilha (Lote)</DialogTitle>
+          <DialogTitle>Importar itens em lote</DialogTitle>
           <DialogDescription>
             Confira as linhas antes de gravar. Ordem sem cabeçalho: Descrição, Unidade, Quantidade e
             Preço. Separe por TAB, ponto-e-vírgula ou CSV entre aspas.
@@ -230,7 +273,7 @@ export function BatchItemsDialog({ tenantId, processId, userId, canCreate = true
           <Input
             id="batch-delivery"
             value={delivery}
-            disabled={saving || !!pending}
+            disabled={saving || readingFile || !!pending}
             onChange={(e) => setDelivery(e.target.value)}
           />
         </div>
@@ -240,23 +283,32 @@ export function BatchItemsDialog({ tenantId, processId, userId, canCreate = true
             id="batch-paste"
             rows={7}
             value={raw}
-            disabled={saving || !!pending}
+            disabled={saving || readingFile || !!pending}
             onChange={(e) => setRaw(e.target.value)}
             placeholder="Cole aqui as linhas do Excel ou Google Sheets (Ex: Amoxicilina 500mg [TAB] COMPRIMIDO [TAB] 5000 [TAB] 0,45)"
           />
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          disabled={saving || !!pending}
-          onClick={() => setRaw(example)}
-        >
-          Preencher exemplo demonstrativo
-        </Button>
-        <p className="text-xs text-muted-foreground">
-          O exemplo serve para conferir o formato. Revise os itens, apresentações e preços antes de
-          salvar.
-        </p>
+        <div className="space-y-2">
+          <Label htmlFor="batch-file">Ou selecionar arquivo CSV, TSV ou TXT</Label>
+          <Input
+            id="batch-file"
+            type="file"
+            accept=".csv,.tsv,.txt"
+            disabled={saving || readingFile || !!pending || !canCreate}
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (file) void importFile(file);
+            }}
+          />
+          {readingFile && <p role="status">Lendo arquivo local…</p>}
+          <Button type="button" variant="outline" size="sm" onClick={downloadTemplate}>
+            Baixar modelo CSV vazio
+          </Button>
+          <p className="text-xs text-muted-foreground">
+            Exporte sua planilha como CSV UTF-8 (até 1 MB). Confira a prévia antes de gravar.
+          </p>
+        </div>
         {!!previews.length && (
           <div className="overflow-x-auto rounded border">
             <Table>
@@ -344,12 +396,14 @@ export function BatchItemsDialog({ tenantId, processId, userId, canCreate = true
           </p>
         )}
         <DialogFooter>
-          <Button type="button" variant="outline" disabled={saving} onClick={() => setOpen(false)}>
+          <Button type="button" variant="outline" disabled={saving || readingFile} onClick={() => setOpen(false)}>
             Cancelar
           </Button>
           <Button
             type="button"
-            disabled={saving || !valid.length || valid.length !== previews.length}
+            disabled={
+              saving || readingFile || !canCreate || !valid.length || valid.length !== previews.length
+            }
             onClick={() => void save()}
           >
             {saving && <Loader2 className="h-4 w-4 animate-spin" />}

@@ -37,6 +37,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { GlobalCommandPalette } from "@/components/global-command-palette";
 import { useGlobalCommandShortcut } from "@/hooks/use-global-command-shortcut";
 import { PrimusAiAssistant } from "@/components/ai/primus-ai-assistant";
+import { ModuleHelp } from "@/components/module-help";
 import { useAuth } from "@/hooks/use-auth";
 import { TenantProvider, useTenant } from "@/hooks/use-tenant";
 import { Button } from "@/components/ui/button";
@@ -842,6 +843,7 @@ function ConteudoPortal() {
           </span>
         </div>
       )}
+      {!supportOnly && <ModuleHelp pathname={pathname} />}
       <Outlet />
     </div>
   );

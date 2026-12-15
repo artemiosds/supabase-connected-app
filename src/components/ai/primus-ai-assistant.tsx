@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouterState } from "@tanstack/react-router";
+import { getModuleGuide, preferredAiFeature } from "@/lib/module-guide";
 import { Download, FileText, Loader2, RefreshCw, Sparkles, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -162,6 +164,8 @@ async function readFunctionError(
 export function PrimusAiAssistant() {
   const { session } = useAuth();
   const { selecionado, loading: tenantLoading, supportAccess } = useTenant();
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const openingPath = useRef(pathname);
   const [open, setOpen] = useState(false);
   const [capabilities, setCapabilities] = useState<Capabilities | null>(null);
   const [capabilityError, setCapabilityError] = useState("");
@@ -252,7 +256,7 @@ export function PrimusAiAssistant() {
             )
           : [];
         setCapabilities({ enabled: data?.enabled === true, features: safeFeatures });
-        setFeature(safeFeatures[0] ?? "");
+        setFeature(preferredAiFeature(openingPath.current, safeFeatures));
         if (!safeFeatures.length)
           setCapabilityError(
             typeof data?.reason === "string" && data.reason.trim()
@@ -488,6 +492,7 @@ export function PrimusAiAssistant() {
       setOpen(false);
       return;
     }
+    openingPath.current = pathname;
     setOpen(true);
   }
 
@@ -521,6 +526,11 @@ export function PrimusAiAssistant() {
               <p className="mt-1 truncate text-xs text-muted-foreground">
                 Secretaria: {selecionado.nome} · orientação e rascunhos para conferência.
               </p>
+              {getModuleGuide(openingPath.current) && (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Aberto em: {getModuleGuide(openingPath.current)?.title}
+                </p>
+              )}
             </div>
             <div className="flex shrink-0 items-center gap-1">
               <PublicIntelligenceDialog
