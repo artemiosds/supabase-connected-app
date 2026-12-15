@@ -14,8 +14,9 @@ describe("reaproveitamento de dados do processo no contrato", () => {
   });
 
   it("utiliza o título quando a descrição está vazia", () => {
-    expect(sugerirDadosContrato({ title: "Compra de insumos", description: " " }, modalidades))
-      .toEqual({ object: "COMPRA DE INSUMOS" });
+    expect(
+      sugerirDadosContrato({ title: "Compra de insumos", description: " " }, modalidades),
+    ).toEqual({ object: "COMPRA DE INSUMOS" });
   });
 
   it("não trunca objeto longo nem aceita modalidade desconhecida", () => {

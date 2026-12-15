@@ -509,19 +509,54 @@ function Painel() {
           )}
 
           {indicadores.prontidao && !indicadores.prontidao.pronta && (
-            <Alert className="border-amber-500/35 bg-amber-500/10">
-              <AlertTriangle className="h-4 w-4 text-amber-600" />
-              <AlertTitle>Ficha da Secretaria pendente para a Lei nº 14.133/2021</AlertTitle>
-              <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-                <span>Faltando: {indicadores.prontidao.pendencias.join(", ")}.</span>
-                <Link
-                  to="/configuracoes"
-                  className="inline-flex items-center gap-1 font-semibold text-primary hover:underline"
-                >
-                  Completar em Configurações <ArrowUpRight className="size-3.5" />
-                </Link>
-              </AlertDescription>
-            </Alert>
+            <Card>
+              <CardContent className="space-y-3 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-semibold">Configuração inicial da Secretaria</h2>
+                    <p className="text-sm text-muted-foreground">
+                      {indicadores.prontidao.requisitos.length -
+                        indicadores.prontidao.pendencias.length}{" "}
+                      de {indicadores.prontidao.requisitos.length} requisitos cadastrados.
+                    </p>
+                  </div>
+                  <Button asChild size="sm" variant="outline">
+                    <Link to="/configuracoes">
+                      Completar configuração <ArrowUpRight className="size-3.5" aria-hidden />
+                    </Link>
+                  </Button>
+                </div>
+                <progress
+                  className="h-2 w-full accent-primary"
+                  aria-label="Progresso da configuração cadastral"
+                  value={
+                    indicadores.prontidao.requisitos.length - indicadores.prontidao.pendencias.length
+                  }
+                  max={indicadores.prontidao.requisitos.length}
+                />
+                <ul className="grid gap-2 text-sm sm:grid-cols-2">
+                  {indicadores.prontidao.requisitos.map((item) => (
+                    <li key={item.label} className="flex items-start gap-2">
+                      {item.preenchido ? (
+                        <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+                      ) : (
+                        <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden />
+                      )}
+                      <span>
+                        {item.label}
+                        <span className="block text-xs text-muted-foreground">
+                          {item.preenchido ? "Cadastrado" : "Pendente"}
+                        </span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="text-xs text-muted-foreground">
+                  A conferência cadastral não substitui a validação jurídica nem os testes das
+                  integrações.
+                </p>
+              </CardContent>
+            </Card>
           )}
 
           {radarGestor && <ManagerRadarCard radar={radarGestor} loading={loading} />}

@@ -88,5 +88,7 @@ describe("avaliarProntidaoSecretaria", () => {
     );
     expect(res.pronta).toBe(false);
     expect(res.pendencias).toHaveLength(3);
+    expect(res.requisitos).toHaveLength(4);
+    expect(res.requisitos.filter((item) => item.preenchido)).toHaveLength(1);
   });
 });

@@ -17,15 +17,21 @@ function validateSearch(validator: unknown, input: Record<string, unknown>): unk
 
 describe("App routing", () => {
   it("preserva atalhos operacionais válidos na navegação entre módulos", () => {
-    expect(validateSearch(ProcessRoute.options.validateSearch, { novo: "dfd" })).toEqual({ novo: "dfd" });
+    expect(validateSearch(ProcessRoute.options.validateSearch, { novo: "dfd" })).toEqual({
+      novo: "dfd",
+    });
     expect(validateSearch(SupplierRoute.options.validateSearch, { consulta: "cnpj" })).toEqual({
       consulta: "cnpj",
     });
-    expect(validateSearch(ContractRoute.options.validateSearch, { contrato: "c1", renovacao: 1 })).toEqual({
+    expect(
+      validateSearch(ContractRoute.options.validateSearch, { contrato: "c1", renovacao: 1 }),
+    ).toEqual({
       contrato: "c1",
       renovacao: 1,
     });
-    expect(validateSearch(DocumentRoute.options.validateSearch, { processo: "p1", tipo: "dfd" })).toEqual({
+    expect(
+      validateSearch(DocumentRoute.options.validateSearch, { processo: "p1", tipo: "dfd" }),
+    ).toEqual({
       processo: "p1",
       tipo: "dfd",
     });

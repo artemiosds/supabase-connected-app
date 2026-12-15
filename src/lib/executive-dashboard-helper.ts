@@ -38,6 +38,7 @@ export interface DadosTenantProntidao {
 export interface ResultadoProntidaoSecretaria {
   pronta: boolean;
   pendencias: string[];
+  requisitos: { label: string; preenchido: boolean }[];
 }
 
 /**
@@ -112,30 +113,36 @@ export function resumirEsteiraProcessos(
 }
 
 /**
- * Avalia se a ficha cadastral e o regulamento municipal da Secretaria
- * estão preenchidos para atender aos requisitos da Lei nº 14.133/2021.
+ * Verifica preenchimento cadastral e existência do registro de conformidade.
+ * Não certifica a validade jurídica nem a homologação das integrações.
  */
 export function avaliarProntidaoSecretaria(
   tenant: DadosTenantProntidao | null | undefined,
   hasCompliance: boolean,
 ): ResultadoProntidaoSecretaria {
-  const pendencias: string[] = [];
-
-  if (!tenant?.manager_name?.trim()) {
-    pendencias.push("Ordenador(a) de Despesas / Secretário(a) Titular");
-  }
-  if (!tenant?.ibge_code?.trim()) {
-    pendencias.push("Código IBGE do município");
-  }
-  if (!tenant?.trade_name?.trim()) {
-    pendencias.push("Nome Fantasia / FMS");
-  }
-  if (!hasCompliance) {
-    pendencias.push("Regulamento Municipal (Lei nº 14.133/2021)");
-  }
+  const requisitos = [
+    {
+      label: "Ordenador(a) de Despesas / Secretário(a) Titular",
+      preenchido: !!tenant?.manager_name?.trim(),
+    },
+    {
+      label: "Código IBGE do município",
+      preenchido: !!tenant?.ibge_code?.trim(),
+    },
+    {
+      label: "Nome Fantasia / FMS",
+      preenchido: !!tenant?.trade_name?.trim(),
+    },
+    {
+      label: "Regulamento Municipal (Lei nº 14.133/2021)",
+      preenchido: hasCompliance,
+    },
+  ];
+  const pendencias = requisitos.filter((item) => !item.preenchido).map((item) => item.label);
 
   return {
     pronta: pendencias.length === 0,
     pendencias,
+    requisitos,
   };
 }
