@@ -88,8 +88,7 @@ export function BatchItemsDialog({
     scope.current.userId === userId &&
     scope.current.processId === processId;
   async function suggestDelivery() {
-    if (!canCreate || !inScope() || deliveryRef.current.trim() || loadingAddress || pending)
-      return;
+    if (!canCreate || !inScope() || deliveryRef.current.trim() || loadingAddress || pending) return;
     const revision = deliveryRevision.current;
     setLoadingAddress(true);
     try {
@@ -331,7 +330,12 @@ export function BatchItemsDialog({
             variant="outline"
             size="sm"
             disabled={
-              saving || readingFile || loadingAddress || !!pending || !canCreate || !!delivery.trim()
+              saving ||
+              readingFile ||
+              loadingAddress ||
+              !!pending ||
+              !canCreate ||
+              !!delivery.trim()
             }
             onClick={() => void suggestDelivery()}
           >
