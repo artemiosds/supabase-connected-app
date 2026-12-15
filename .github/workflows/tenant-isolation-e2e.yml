@@ -125,6 +125,45 @@ jobs:
           # remain byte-for-byte unchanged across repeated requests.
           DB_URL="$DB_URL" bash scripts/e2e/verify-expiry-dry-run.sh
 
+          # Real private S3-compatible storage for the browser flows, using only
+          # disposable credentials and a loopback endpoint. Legacy Supabase
+          # objects remain in the local bucket for migration/fallback tests.
+          export R2_ACCOUNT_ID="e2etest"
+          export R2_ACCESS_KEY_ID="primus-e2e-local"
+          export R2_SECRET_ACCESS_KEY="primus-e2e-local-disposable-secret"
+          export R2_BUCKET_NAME="primus-docs-e2e"
+          export R2_E2E_ENDPOINT="http://127.0.0.1:9000"
+          docker run -d --rm --name primus-e2e-s3 \
+            -p 127.0.0.1:9000:9000 \
+            -e MINIO_ROOT_USER="$R2_ACCESS_KEY_ID" \
+            -e MINIO_ROOT_PASSWORD="$R2_SECRET_ACCESS_KEY" \
+            -e MINIO_API_CORS_ALLOW_ORIGIN="http://127.0.0.1:4173" \
+            minio/minio:RELEASE.2025-04-22T22-12-26Z server /data
+          for attempt in $(seq 1 30); do
+            if curl --silent --fail "$R2_E2E_ENDPOINT/minio/health/ready" >/dev/null; then
+              break
+            fi
+            if [ "$attempt" -eq 30 ]; then
+              docker logs primus-e2e-s3
+              exit 1
+            fi
+            sleep 2
+          done
+          node --input-type=module <<'JS'
+          import { S3Client, CreateBucketCommand } from "@aws-sdk/client-s3";
+          const client = new S3Client({
+            region: "us-east-1",
+            endpoint: process.env.R2_E2E_ENDPOINT,
+            forcePathStyle: true,
+            credentials: {
+              accessKeyId: process.env.R2_ACCESS_KEY_ID,
+              secretAccessKey: process.env.R2_SECRET_ACCESS_KEY,
+            },
+          });
+          await client.send(new CreateBucketCommand({ Bucket: process.env.R2_BUCKET_NAME }));
+          client.destroy();
+          JS
+
           bun run dev -- --host 127.0.0.1 --port 4173 --strictPort > /tmp/gfs-vite.log 2>&1 &
           echo "$!" > /tmp/gfs-vite.pid
 
