@@ -1,3 +1,4 @@
+import { ListPagination, useListPagination } from "@/components/list-pagination";
 import { SupplierSelect, type SupplierOption } from "@/components/supplier-select";
 import { AssigneeSelect, useAssignees } from "@/components/assignee-select";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -603,6 +604,14 @@ function Contratos() {
       ? [{ item, contrato }]
       : [];
   });
+  const paginaContratos = useListPagination(
+    exibidos,
+    JSON.stringify([selecionado?.id, busca, filtro, somenteMeus, aba, saldoContratoId]),
+  );
+  const paginaAditivos = useListPagination(
+    aditivosFiltrados,
+    JSON.stringify([selecionado?.id, busca, tipoAditivo, aba]),
+  );
   const colunasAditivos: CsvColumn<(typeof aditivosFiltrados)[number]>[] = [
     { header: "Aditivo", value: ({ item }) => item.number },
     { header: "Contrato", value: ({ contrato }) => contrato.number },
@@ -977,7 +986,7 @@ function Contratos() {
             />
           ) : (
             <div className="grid gap-3">
-              {exibidos.map((c) => (
+              {paginaContratos.rows.map((c) => (
                 <Card key={c.id} id={`contrato-${c.id}`}>
                   <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-2 pb-2">
                     <div>
@@ -1247,6 +1256,7 @@ function Contratos() {
                   </CardContent>
                 </Card>
               ))}
+              <ListPagination pagination={paginaContratos} label="Contratos" />
             </div>
           )}
         </>
@@ -1320,7 +1330,7 @@ function Contratos() {
             />
           ) : (
             <div className="space-y-3">
-              {aditivosFiltrados.map(({ item, contrato }) => (
+              {paginaAditivos.rows.map(({ item, contrato }) => (
                 <Card key={item.id}>
                   <CardContent className="space-y-3 p-4">
                     <div className="flex flex-wrap items-start justify-between gap-2">
@@ -1359,6 +1369,7 @@ function Contratos() {
                   </CardContent>
                 </Card>
               ))}
+              <ListPagination pagination={paginaAditivos} label="Aditivos" />
             </div>
           )}
         </div>

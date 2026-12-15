@@ -4167,7 +4167,8 @@ function Documentos() {
               </div>
               <p className="text-xs text-muted-foreground" aria-live="polite">
                 Exibindo {paginaDocumentos.start}–{paginaDocumentos.end} de{" "}
-                {geradosFiltrados.length} documento(s) encontrado(s) · {gerados.length} cadastrado(s).
+                {geradosFiltrados.length} documento(s) encontrado(s) · {gerados.length}{" "}
+                cadastrado(s).
               </p>
               <div className="overflow-hidden rounded-lg border bg-card">
                 <div className="overflow-x-auto">

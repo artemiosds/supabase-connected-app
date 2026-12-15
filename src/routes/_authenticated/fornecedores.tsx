@@ -1,3 +1,4 @@
+import { ListPagination, useListPagination } from "@/components/list-pagination";
 import { SupplierStateCity } from "@/components/supplier-address";
 import { lookupCep, normalizeCep } from "@/lib/cep";
 import { classifySupplierCnae } from "@/lib/supplier-cnae-classifier";
@@ -420,7 +421,7 @@ function Fornecedores() {
         !termo ||
         fornecedor.legal_name.toLocaleLowerCase("pt-BR").includes(termo) ||
         (fornecedor.trade_name ?? "").toLocaleLowerCase("pt-BR").includes(termo) ||
-        fornecedor.cnpj.includes(cnpjTermo);
+        (!!cnpjTermo && fornecedor.cnpj.includes(cnpjTermo));
       const correspondeStatus = filtroStatus === "todos" || fornecedor.status === filtroStatus;
       const correspondeCategoria =
         filtroCategoria === "todas" || fornecedor.category === filtroCategoria;
@@ -436,6 +437,11 @@ function Fornecedores() {
     somenteComContrato,
     contratosPorFornecedor,
   ]);
+
+  const paginaFornecedores = useListPagination(
+    lista,
+    JSON.stringify([selecionado?.id, busca, filtroStatus, filtroCategoria, somenteComContrato]),
+  );
 
   function abrirNovo() {
     consultaCnpjRef.current += 1;
@@ -1284,7 +1290,7 @@ function Fornecedores() {
                     </TableCell>
                   </TableRow>
                 ) : (
-                  lista.map((fornecedor) => (
+                  paginaFornecedores.rows.map((fornecedor) => (
                     <TableRow key={fornecedor.id}>
                       <TableCell>
                         <button
@@ -1384,9 +1390,10 @@ function Fornecedores() {
               </TableBody>
             </Table>
           </div>
+          <ListPagination pagination={paginaFornecedores} label="Fornecedores" />
           <p className="text-xs text-muted-foreground">
-            Os fornecedores são consultados em páginas sucessivas para não ocultar registros após um
-            limite fixo. O acesso aos dados é validado no banco por Secretaria e permissão.
+            A pesquisa considera todos os fornecedores carregados. O acesso é validado no banco por
+            Secretaria e permissão.
           </p>
         </>
       )}

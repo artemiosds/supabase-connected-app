@@ -1,3 +1,4 @@
+import { ListPagination, useListPagination } from "@/components/list-pagination";
 import { PriceMatrixView } from "@/components/procurement/price-matrix-view";
 import { BatchPriceApprovalDialog } from "@/components/procurement/batch-price-approval-dialog";
 import { BatchQuoteDialog } from "@/components/procurement/batch-quote-dialog";
@@ -424,6 +425,10 @@ function Processos() {
       filtroModalidade === "todas" || processo.modality === filtroModalidade;
     return correspondeBusca && correspondeStatus && correspondeEtapa && correspondeModalidade;
   });
+  const paginaProcessos = useListPagination(
+    processosFiltrados,
+    JSON.stringify([selecionado?.id, busca, filtroStatus, filtroEtapa, filtroModalidade, visao]),
+  );
   const etapasVisiveis =
     filtroEtapa === "todas" ? ETAPAS : ETAPAS.filter((etapa) => etapa.id === filtroEtapa);
   const filtrosAtivos =
@@ -970,9 +975,10 @@ function Processos() {
         </div>
       ) : (
         <div className="grid gap-2">
-          {processosFiltrados.map((p) => (
+          {paginaProcessos.rows.map((p) => (
             <CartaoProcesso key={p.id} p={p} />
           ))}
+          <ListPagination pagination={paginaProcessos} label="Processos" />
         </div>
       )}
 
