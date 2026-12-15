@@ -483,10 +483,6 @@ function MenuLateral({
 
   const allowedItems = filtrarItensMenu(selecionado, supportAccess);
   const { preferences, update, ready, counts } = useSidebarNavigation();
-  const hash = useRouterState({ select: (state) => state.location.hash });
-  const contractTab = useRouterState({
-    select: (state) => new URLSearchParams(state.location.searchStr).get("aba"),
-  });
   const { loading: tenantLoading } = useTenant();
   const personalNavigation =
     !tenantLoading &&
@@ -536,8 +532,6 @@ function MenuLateral({
     const favorite = preferences.favorites.includes(para);
     const count = personalNavigation ? counts[para] : undefined;
     const label = shortcut ? `${shortcut}: ${rotulo}` : rotulo;
-    const hasSubmenu = !shortcut && ["/painel", "/contratos"].includes(para);
-    const expanded = hasSubmenu && !preferences.closedModules.includes(para);
     return (
       <div key={para} className="min-w-0 space-y-1">
         <div className="flex min-w-0 items-center gap-0.5">
@@ -606,85 +600,7 @@ function MenuLateral({
               <Star className={cn("size-3.5", favorite && "fill-current")} aria-hidden />
             </button>
           )}
-          {!compact && hasSubmenu && personalNavigation && (
-            <button
-              type="button"
-              aria-label={`${expanded ? "Recolher" : "Expandir"} opções de ${rotulo}`}
-              aria-expanded={expanded}
-              onClick={() =>
-                update((current) => ({
-                  ...current,
-                  closedModules: current.closedModules.includes(para)
-                    ? current.closedModules.filter((path) => path !== para)
-                    : [...current.closedModules, para],
-                }))
-              }
-              className="flex size-7 shrink-0 items-center justify-center rounded text-sidebar-foreground/70 hover:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-sidebar-ring"
-            >
-              {expanded ? (
-                <ChevronDown className="size-4" aria-hidden />
-              ) : (
-                <ChevronRight className="size-4" aria-hidden />
-              )}
-            </button>
-          )}
         </div>
-        {!compact && personalNavigation && expanded && (
-          <div className="ml-4 space-y-0.5 border-l border-sidebar-border pl-2">
-            {para === "/painel" &&
-              (
-                [
-                  ["minhas-tarefas-titulo", "Minhas tarefas"],
-                  ["indicadores-titulo", "Indicadores de gestão"],
-                  ["processos-parados-titulo", "Processos sem movimentação"],
-                ] as const
-              ).map(([anchor, title]) => (
-                <Link
-                  key={anchor}
-                  to="/painel"
-                  hash={anchor}
-                  onClick={onNavigate}
-                  aria-current={pathname === "/painel" && hash === anchor ? "location" : undefined}
-                  className={cn(
-                    "block rounded px-2 py-1.5 text-xs text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring",
-                    pathname === "/painel" &&
-                      hash === anchor &&
-                      "bg-sidebar-accent text-sidebar-foreground",
-                  )}
-                >
-                  {title}
-                </Link>
-              ))}
-            {para === "/contratos" &&
-              (
-                [
-                  ["contratos", "Contratos e atas"],
-                  ["aditivos", "Central de aditivos"],
-                  ["renovacoes", "Central de renovações"],
-                  ["fiscalizacao", "Livro de fiscalização"],
-                ] as const
-              ).map(([tab, title]) => (
-                <Link
-                  key={tab}
-                  to="/contratos"
-                  search={{ aba: tab }}
-                  onClick={onNavigate}
-                  aria-label={`Contratos: ${title}`}
-                  aria-current={
-                    pathname === "/contratos" && contractTab === tab ? "location" : undefined
-                  }
-                  className={cn(
-                    "block rounded px-2 py-1.5 text-xs text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring",
-                    pathname === "/contratos" &&
-                      contractTab === tab &&
-                      "bg-sidebar-accent text-sidebar-foreground",
-                  )}
-                >
-                  {title}
-                </Link>
-              ))}
-          </div>
-        )}
       </div>
     );
   }

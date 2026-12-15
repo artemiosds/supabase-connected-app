@@ -23,13 +23,12 @@ describe("preferências locais da navegação", () => {
       favorites: ["/contratos"],
       recent: ["/painel", "/fluxos"],
       closedGroups: ["operacao"],
-      closedModules: ["/painel"],
     });
   });
-  it("limita recentes a cinco e conserva submenus fechados por padrão", () => {
+  it("limita recentes a cinco e descarta preferências antigas de submenus", () => {
     const recent = ["/painel", "/relatorios", "/fornecedores", "/pca", "/processos", "/fluxos"];
-    const parsed = parseSidebarPreferences(JSON.stringify({ recent }));
+    const parsed = parseSidebarPreferences(JSON.stringify({ recent, closedModules: ["/painel"] }));
     expect(parsed.recent).toEqual(recent.slice(0, 5));
-    expect(parsed.closedModules).toEqual(["/painel", "/contratos"]);
+    expect(parsed).not.toHaveProperty("closedModules");
   });
 });

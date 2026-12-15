@@ -3,7 +3,6 @@ export type SidebarPreferences = {
   favorites: string[];
   recent: string[];
   closedGroups: string[];
-  closedModules: string[];
 };
 
 const ROUTES = new Set([
@@ -21,7 +20,6 @@ const ROUTES = new Set([
   "/configuracoes",
 ]);
 const GROUPS = new Set(["visao-geral", "operacao", "administracao"]);
-const MODULES = new Set(["/painel", "/contratos"]);
 
 export function defaultSidebarPreferences(): SidebarPreferences {
   return {
@@ -29,7 +27,6 @@ export function defaultSidebarPreferences(): SidebarPreferences {
     favorites: [],
     recent: [],
     closedGroups: [],
-    closedModules: ["/painel", "/contratos"],
   };
 }
 
@@ -55,9 +52,6 @@ export function parseSidebarPreferences(raw: string | null): SidebarPreferences 
       favorites: validList(value["favorites"], ROUTES, ROUTES.size),
       recent: validList(value["recent"], ROUTES, 5),
       closedGroups: validList(value["closedGroups"], GROUPS, GROUPS.size),
-      closedModules: Array.isArray(value["closedModules"])
-        ? validList(value["closedModules"], MODULES, MODULES.size)
-        : defaults.closedModules,
     };
   } catch {
     return defaults;
