@@ -192,7 +192,13 @@ export function PrimusAiAssistant() {
   const [choiceError, setChoiceError] = useState(false);
   const [choiceRevision, setChoiceRevision] = useState(0);
   const autoContext = useRef(true);
-  const choiceKey = JSON.stringify([activeScope, feature, recordSearch, recordPage, choiceRevision]);
+  const choiceKey = JSON.stringify([
+    activeScope,
+    feature,
+    recordSearch,
+    recordPage,
+    choiceRevision,
+  ]);
   const [loadedChoiceKey, setLoadedChoiceKey] = useState("");
   const choicesReady = loadedChoiceKey === choiceKey;
   const [recordId, setRecordId] = useState("");
@@ -378,7 +384,12 @@ export function PrimusAiAssistant() {
         if (exactId) query.eq("id", exactId);
         else if (term)
           query.or(
-            "legal_name.ilike." + pattern + ",trade_name.ilike." + pattern + ",cnpj.ilike." + pattern,
+            "legal_name.ilike." +
+              pattern +
+              ",trade_name.ilike." +
+              pattern +
+              ",cnpj.ilike." +
+              pattern,
           );
         const { data, error, count } = await query
           .range(exactId ? 0 : start, exactId ? 0 : end)
@@ -415,46 +426,49 @@ export function PrimusAiAssistant() {
       };
     }
 
-    const timer = window.setTimeout(() => {
-      void (async () => {
-        try {
-          const result = await loadChoices();
-          if (signal.aborted) return;
-          const lastPage = Math.max(1, Math.ceil(result.total / RECORD_PAGE_SIZE));
-          if (recordPage > lastPage) {
-            setRecordPage(lastPage);
-            return;
-          }
-          // A linked record may be older than the first page. Fetch it separately,
-          // always through the same tenant-scoped and RLS-protected query.
-          if (
-            /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(candidate) &&
-            !result.rows.some((row) => row.id === candidate)
-          ) {
-            const linked = await loadChoices(candidate);
+    const timer = window.setTimeout(
+      () => {
+        void (async () => {
+          try {
+            const result = await loadChoices();
             if (signal.aborted) return;
-            result.rows.unshift(...linked.rows);
+            const lastPage = Math.max(1, Math.ceil(result.total / RECORD_PAGE_SIZE));
+            if (recordPage > lastPage) {
+              setRecordPage(lastPage);
+              return;
+            }
+            // A linked record may be older than the first page. Fetch it separately,
+            // always through the same tenant-scoped and RLS-protected query.
+            if (
+              /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(candidate) &&
+              !result.rows.some((row) => row.id === candidate)
+            ) {
+              const linked = await loadChoices(candidate);
+              if (signal.aborted) return;
+              result.rows.unshift(...linked.rows);
+            }
+            setChoices(result.rows);
+            setRecordTotal(result.total);
+            setLoadedChoiceKey(choiceKey);
+            if (candidate) {
+              setRecordId(
+                contextualRecordId(
+                  openingPath.current,
+                  openingSearch.current,
+                  feature,
+                  result.rows.map((choice) => choice.id),
+                ),
+              );
+            }
+          } catch {
+            if (!signal.aborted) setChoiceError(true);
+          } finally {
+            if (!signal.aborted) setLoadingChoices(false);
           }
-          setChoices(result.rows);
-          setRecordTotal(result.total);
-          setLoadedChoiceKey(choiceKey);
-          if (candidate) {
-            setRecordId(
-              contextualRecordId(
-                openingPath.current,
-                openingSearch.current,
-                feature,
-                result.rows.map((choice) => choice.id),
-              ),
-            );
-          }
-        } catch {
-          if (!signal.aborted) setChoiceError(true);
-        } finally {
-          if (!signal.aborted) setLoadingChoices(false);
-        }
-      })();
-    }, term ? 250 : 0);
+        })();
+      },
+      term ? 250 : 0,
+    );
     return () => {
       window.clearTimeout(timer);
       controller.abort();

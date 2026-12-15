@@ -3399,7 +3399,7 @@ function DadosEstruturados(props: {
             <TabsContent value="items" className="space-y-4">
               <div className="flex flex-wrap justify-end gap-2">
                 <BatchItemsDialog
-                  key={props.tenantId + props.processId}
+                  key={JSON.stringify([props.tenantId, props.processId, props.userId])}
                   tenantId={props.tenantId}
                   processId={props.processId}
                   userId={props.userId}

@@ -23,3 +23,16 @@ export function sugerirDadosContrato(
   }
   return Object.keys(suggestion).length ? suggestion : null;
 }
+
+/** Return the fields whose existing nonempty values would be replaced. */
+export function camposContratoSubstituidos(
+  current: { object: string; modality: string },
+  suggestion: SugestaoContrato,
+): string[] {
+  const fields: string[] = [];
+  if (current.object.trim() && suggestion.object && current.object !== suggestion.object)
+    fields.push("objeto");
+  if (current.modality && suggestion.modality && current.modality !== suggestion.modality)
+    fields.push("modalidade");
+  return fields;
+}

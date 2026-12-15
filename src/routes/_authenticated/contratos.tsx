@@ -38,7 +38,7 @@ import { PncpPortfolioComplianceBanner } from "@/components/procurement/pncp-por
 import { diagnosticarConformidadeContratoPncp } from "@/lib/pncp-compliance-helper";
 import { carregarTodasAsPaginas, db, bancoNaoConfigurado } from "@/lib/db";
 import { syncContractQuotes } from "@/lib/contract-quote-sync";
-import { sugerirDadosContrato } from "@/lib/contract-process-prefill";
+import { camposContratoSubstituidos, sugerirDadosContrato } from "@/lib/contract-process-prefill";
 import { useTenant } from "@/hooks/use-tenant";
 import { useAuth } from "@/hooks/use-auth";
 import { useFormDraft } from "@/hooks/use-form-draft";
@@ -1848,11 +1848,10 @@ function NovoContrato(props: {
                   size="sm"
                   disabled={salvando || sincronizando}
                   onClick={() => {
+                    const fields = camposContratoSubstituidos(f, sugestaoProcesso);
                     if (
-                      f.object.trim() &&
-                      sugestaoProcesso.object &&
-                      f.object !== sugestaoProcesso.object &&
-                      !window.confirm("Substituir o objeto informado pelo texto do processo?")
+                      fields.length &&
+                      !window.confirm(`Substituir ${fields.join(" e ")} pelos dados do processo?`)
                     )
                       return;
                     setF((current) => ({ ...current, ...sugestaoProcesso }));

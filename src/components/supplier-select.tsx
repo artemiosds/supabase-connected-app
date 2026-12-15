@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { ChevronsUpDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -38,20 +38,26 @@ function searchable(text: string) {
 export function SupplierSelect({ suppliers, value, onValueChange, disabled, emptyOption }: Props) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
+  const [visibleCount, setVisibleCount] = useState(50);
   const listId = useId();
   const selected = suppliers.find((s) => s.id === value);
   const term = searchable(search);
   const document = normalizarCnpj(search);
-  const matches = suppliers.filter(
-    (s) =>
-      !term ||
-      searchable([s.legal_name, s.trade_name, s.city].join(" ")).includes(term) ||
-      (document.length > 0 && s.cnpj?.includes(document)),
+  const matches = useMemo(
+    () =>
+      suppliers.filter(
+        (s) =>
+          !term ||
+          searchable([s.legal_name, s.trade_name, s.city].join(" ")).includes(term) ||
+          (document.length > 0 && s.cnpj?.includes(document)),
+      ),
+    [suppliers, term, document],
   );
   function choose(id: string) {
     onValueChange(id);
     setOpen(false);
     setSearch("");
+    setVisibleCount(50);
   }
   return (
     <Popover
@@ -60,6 +66,7 @@ export function SupplierSelect({ suppliers, value, onValueChange, disabled, empt
       onOpenChange={(next) => {
         setOpen(next);
         setSearch("");
+        setVisibleCount(50);
       }}
     >
       <PopoverTrigger asChild>
@@ -79,13 +86,16 @@ export function SupplierSelect({ suppliers, value, onValueChange, disabled, empt
           <ChevronsUpDown className="h-4 w-4 shrink-0" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0">
+      <PopoverContent className="w-[var(--radix-popover-trigger-width)] max-w-[calc(100vw_-_1rem)] p-0">
         <Command shouldFilter={false}>
           <CommandInput
             aria-label="Buscar fornecedor"
             placeholder="Nome, CNPJ ou município"
             value={search}
-            onValueChange={setSearch}
+            onValueChange={(next) => {
+              setSearch(next);
+              setVisibleCount(50);
+            }}
           />
           <CommandList id={listId}>
             <CommandEmpty>Nenhum fornecedor encontrado.</CommandEmpty>
@@ -94,7 +104,7 @@ export function SupplierSelect({ suppliers, value, onValueChange, disabled, empt
                 {emptyOption.label}
               </CommandItem>
             )}
-            {matches.map((s) => (
+            {matches.slice(0, visibleCount).map((s) => (
               <CommandItem
                 key={s.id}
                 value={s.id}
@@ -112,6 +122,19 @@ export function SupplierSelect({ suppliers, value, onValueChange, disabled, empt
             ))}
           </CommandList>
         </Command>
+        {matches.length > visibleCount && (
+          <div className="border-t p-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="w-full"
+              onClick={() => setVisibleCount((count) => count + 50)}
+            >
+              Mostrar mais fornecedores ({visibleCount} de {matches.length})
+            </Button>
+          </div>
+        )}
       </PopoverContent>
     </Popover>
   );

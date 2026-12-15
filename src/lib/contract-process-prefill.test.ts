@@ -1,7 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { sugerirDadosContrato } from "./contract-process-prefill";
+import { camposContratoSubstituidos, sugerirDadosContrato } from "./contract-process-prefill";
 
 describe("reaproveitamento de dados do processo no contrato", () => {
+  it("identifica todas as substituições antes de reaproveitar os dados", () => {
+    expect(
+      camposContratoSubstituidos(
+        { object: "Objeto original", modality: "pregao" },
+        { object: "Novo objeto", modality: "dispensa" },
+      ),
+    ).toEqual(["objeto", "modalidade"]);
+    expect(
+      camposContratoSubstituidos(
+        { object: "", modality: "pregao" },
+        { object: "Novo objeto", modality: "pregao" },
+      ),
+    ).toEqual([]);
+  });
+
   const modalidades = { pregao: "Pregão", dispensa: "Dispensa" };
 
   it("sugere objeto e modalidade sem inventar valor, fornecedor ou vigência", () => {

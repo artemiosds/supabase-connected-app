@@ -1,4 +1,6 @@
 import { useMemo, useRef, useState } from "react";
+import { ListPagination, useListPagination } from "@/components/list-pagination";
+import { institutionalAddress } from "@/lib/institutional-address";
 import { FileSpreadsheet, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { useTenant } from "@/hooks/use-tenant";
@@ -61,6 +63,10 @@ export function BatchItemsDialog({
   const [readingFile, setReadingFile] = useState(false);
   const fileRequest = useRef(0);
   const [delivery, setDelivery] = useState("");
+  const [onlyInvalid, setOnlyInvalid] = useState(false);
+  const [loadingAddress, setLoadingAddress] = useState(false);
+  const deliveryRef = useRef(delivery);
+  deliveryRef.current = delivery;
   const [saving, setSaving] = useState(false);
   const [pending, setPending] = useState<Insert[] | null>(null);
   const [message, setMessage] = useState("");
@@ -69,12 +75,43 @@ export function BatchItemsDialog({
   scope.current = { tenantId: selecionado?.id, userId: session?.user.id, processId };
   const previews = useMemo(() => parsePastedItems(raw, delivery), [raw, delivery]);
   const valid = previews.filter((row) => row.isValid);
+  const displayed = onlyInvalid ? previews.filter((row) => !row.isValid) : previews;
+  const pagination = useListPagination(
+    displayed,
+    JSON.stringify([tenantId, userId, processId, raw, delivery, onlyInvalid]),
+  );
   const total = valid.reduce((sum, row) => sum + (row.estimated_total ?? 0), 0);
   const missingPrices = valid.filter((row) => row.estimated_total === null).length;
   const inScope = () =>
     scope.current.tenantId === tenantId &&
     scope.current.userId === userId &&
     scope.current.processId === processId;
+  async function suggestDelivery() {
+    if (!canCreate || !inScope() || deliveryRef.current.trim() || loadingAddress || pending)
+      return;
+    setLoadingAddress(true);
+    try {
+      const { data, error } = await db
+        .from("tenants")
+        .select("street,municipality,state")
+        .eq("id", tenantId)
+        .maybeSingle();
+      if (!inScope() || deliveryRef.current.trim()) return;
+      if (error) throw error;
+      const address = institutionalAddress(data);
+      if (!address) {
+        setMessage("O endereço institucional ainda não está completo.");
+        return;
+      }
+      setDelivery(address);
+      setMessage("");
+    } catch {
+      if (inScope()) setMessage("Não foi possível consultar o endereço institucional.");
+    } finally {
+      setLoadingAddress(false);
+    }
+  }
+
   async function importFile(file: File) {
     if (!canCreate || !inScope() || lock.current || pending || readingFile) return;
     if (!/\.(csv|tsv|txt)$/i.test(file.name) || file.size > MAX_IMPORT_BYTES) {
@@ -116,6 +153,7 @@ export function BatchItemsDialog({
     if (
       lock.current ||
       readingFile ||
+      loadingAddress ||
       !canCreate ||
       !inScope() ||
       (!pending && (!valid.length || valid.length !== previews.length))
@@ -248,7 +286,7 @@ export function BatchItemsDialog({
     <Dialog
       open={open}
       onOpenChange={(value) => {
-        if (!saving && !readingFile) {
+        if (!saving && !readingFile && !loadingAddress) {
           setOpen(value);
           setMessage("");
         }
@@ -261,10 +299,10 @@ export function BatchItemsDialog({
       <DialogContent
         className="max-h-[90dvh] overflow-y-auto sm:max-w-5xl"
         onEscapeKeyDown={(event) => {
-          if (saving || readingFile) event.preventDefault();
+          if (saving || readingFile || loadingAddress) event.preventDefault();
         }}
         onInteractOutside={(event) => {
-          if (saving || readingFile) event.preventDefault();
+          if (saving || readingFile || loadingAddress) event.preventDefault();
         }}
       >
         <DialogHeader>
@@ -280,8 +318,26 @@ export function BatchItemsDialog({
             id="batch-delivery"
             value={delivery}
             disabled={saving || readingFile || !!pending}
-            onChange={(e) => setDelivery(e.target.value)}
+            onChange={(e) => {
+              deliveryRef.current = e.target.value;
+              setDelivery(e.target.value);
+            }}
           />
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={
+              saving || readingFile || loadingAddress || !!pending || !canCreate || !!delivery.trim()
+            }
+            onClick={() => void suggestDelivery()}
+          >
+            {loadingAddress ? "Consultando endereço…" : "Sugerir endereço da Secretaria"}
+          </Button>
+          <p className="text-xs text-muted-foreground">
+            Confira se o endereço institucional corresponde ao local real de entrega. Endereços
+            específicos da planilha prevalecem.
+          </p>
         </div>
         <div className="space-y-2">
           <Label htmlFor="batch-paste">Itens da planilha</Label>
@@ -316,63 +372,83 @@ export function BatchItemsDialog({
           </p>
         </div>
         {!!previews.length && (
-          <div className="overflow-x-auto rounded border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  {[
-                    "Linha",
-                    "Descrição",
-                    "Unidade",
-                    "Qtd",
-                    "Preço unit. (R$)",
-                    "Subtotal (R$)",
-                  ].map((label) => (
-                    <TableHead key={label}>{label}</TableHead>
-                  ))}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {previews.map((row) => (
-                  <TableRow
-                    key={row.sourceLine}
-                    className={row.isValid ? "" : "bg-red-50 text-red-950"}
-                  >
-                    <TableCell>{row.sourceLine}</TableCell>
-                    <TableCell className="min-w-48 whitespace-normal">
-                      {row.description || "Descrição vazia"}
-                      {row.erros.map((error) => (
-                        <p key={error} className="text-xs" role="alert">
-                          {error}
-                        </p>
-                      ))}
-                    </TableCell>
-                    <TableCell>{row.unit}</TableCell>
-                    <TableCell>
-                      {Number.isFinite(row.quantity)
-                        ? row.quantity.toLocaleString("pt-BR", { maximumFractionDigits: 4 })
-                        : "Inválida"}
-                    </TableCell>
-                    <TableCell>
-                      {row.estimated_unit_price === null
-                        ? "Não informado"
-                        : Number.isFinite(row.estimated_unit_price)
-                          ? unitPriceFormat.format(row.estimated_unit_price)
-                          : "Inválido"}
-                    </TableCell>
-                    <TableCell>
-                      {row.estimated_total === null
-                        ? "Não informado"
-                        : Number.isFinite(row.estimated_total)
-                          ? formatarMoeda(row.estimated_total)
-                          : "Inválido"}
-                    </TableCell>
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm" aria-live="polite">
+                {previews.length} linhas · {previews.length - valid.length} inválidas
+              </p>
+              <Button
+                type="button"
+                size="sm"
+                variant={onlyInvalid ? "secondary" : "outline"}
+                aria-pressed={onlyInvalid}
+                onClick={() => setOnlyInvalid((value) => !value)}
+              >
+                {onlyInvalid ? "Mostrar todas as linhas" : "Mostrar somente inválidas"}
+              </Button>
+            </div>
+            {onlyInvalid && !displayed.length && (
+              <p className="text-sm text-muted-foreground">Nenhuma linha inválida.</p>
+            )}
+            <div className="overflow-x-auto rounded border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    {[
+                      "Linha",
+                      "Descrição",
+                      "Unidade",
+                      "Qtd",
+                      "Preço unit. (R$)",
+                      "Subtotal (R$)",
+                    ].map((label) => (
+                      <TableHead key={label}>{label}</TableHead>
+                    ))}
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {pagination.rows.map((row) => (
+                    <TableRow
+                      key={row.sourceLine}
+                      className={row.isValid ? "" : "bg-destructive/10 text-foreground"}
+                    >
+                      <TableCell>{row.sourceLine}</TableCell>
+                      <TableCell className="min-w-48 whitespace-normal">
+                        {row.description || "Descrição vazia"}
+                        {row.erros.map((error) => (
+                          <p key={error} className="text-xs" role="alert">
+                            {error}
+                          </p>
+                        ))}
+                      </TableCell>
+                      <TableCell>{row.unit}</TableCell>
+                      <TableCell>
+                        {Number.isFinite(row.quantity)
+                          ? row.quantity.toLocaleString("pt-BR", { maximumFractionDigits: 4 })
+                          : "Inválida"}
+                      </TableCell>
+                      <TableCell>
+                        {row.estimated_unit_price === null
+                          ? "Não informado"
+                          : Number.isFinite(row.estimated_unit_price)
+                            ? unitPriceFormat.format(row.estimated_unit_price)
+                            : "Inválido"}
+                      </TableCell>
+                      <TableCell>
+                        {row.estimated_total === null
+                          ? "Não informado"
+                          : Number.isFinite(row.estimated_total)
+                            ? formatarMoeda(row.estimated_total)
+                            : "Inválido"}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+            <ListPagination pagination={pagination} label="Prévia da importação" />
           </div>
-        )}
+        )
         <div className="flex flex-wrap justify-between gap-3 rounded border p-3">
           <Badge variant="outline">{valid.length} itens válidos</Badge>
           <p className="font-semibold">
@@ -405,7 +481,7 @@ export function BatchItemsDialog({
           <Button
             type="button"
             variant="outline"
-            disabled={saving || readingFile}
+            disabled={saving || readingFile || loadingAddress}
             onClick={() => setOpen(false)}
           >
             Cancelar
@@ -415,6 +491,7 @@ export function BatchItemsDialog({
             disabled={
               saving ||
               readingFile ||
+              loadingAddress ||
               !canCreate ||
               !valid.length ||
               valid.length !== previews.length
