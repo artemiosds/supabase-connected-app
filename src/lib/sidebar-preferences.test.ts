@@ -15,7 +15,7 @@ describe("preferências locais da navegação", () => {
           favorites: ["/contratos", "/admin-master", "/contratos", "https://example.com", 42],
           recent: ["/painel", "/painel", "/fluxos", "/suporte"],
           closedGroups: ["operacao", "fake", "operacao"],
-          closedModules: ["/painel", "/fornecedores"],
+          closedModules: ["/painel", "/fornecedores", "/processos"],
         }),
       ),
     ).toEqual({
@@ -30,6 +30,6 @@ describe("preferências locais da navegação", () => {
     const recent = ["/painel", "/relatorios", "/fornecedores", "/pca", "/processos", "/fluxos"];
     const parsed = parseSidebarPreferences(JSON.stringify({ recent }));
     expect(parsed.recent).toEqual(recent.slice(0, 5));
-    expect(parsed.closedModules).toEqual(["/painel", "/contratos", "/processos"]);
+    expect(parsed.closedModules).toEqual(["/painel", "/contratos"]);
   });
 });

@@ -21,7 +21,7 @@ const ROUTES = new Set([
   "/configuracoes",
 ]);
 const GROUPS = new Set(["visao-geral", "operacao", "administracao"]);
-const MODULES = new Set(["/painel", "/contratos", "/processos"]);
+const MODULES = new Set(["/painel", "/contratos"]);
 
 export function defaultSidebarPreferences(): SidebarPreferences {
   return {
@@ -29,7 +29,7 @@ export function defaultSidebarPreferences(): SidebarPreferences {
     favorites: [],
     recent: [],
     closedGroups: [],
-    closedModules: ["/painel", "/contratos", "/processos"],
+    closedModules: ["/painel", "/contratos"],
   };
 }
 

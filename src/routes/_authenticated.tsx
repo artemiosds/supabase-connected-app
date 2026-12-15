@@ -487,9 +487,6 @@ function MenuLateral({
   const contractTab = useRouterState({
     select: (state) => new URLSearchParams(state.location.searchStr).get("aba"),
   });
-  const processView = useRouterState({
-    select: (state) => new URLSearchParams(state.location.searchStr).get("visao"),
-  });
   const { loading: tenantLoading } = useTenant();
   const personalNavigation =
     !tenantLoading &&
@@ -539,7 +536,7 @@ function MenuLateral({
     const favorite = preferences.favorites.includes(para);
     const count = personalNavigation ? counts[para] : undefined;
     const label = shortcut ? `${shortcut}: ${rotulo}` : rotulo;
-    const hasSubmenu = !shortcut && ["/painel", "/contratos", "/processos"].includes(para);
+    const hasSubmenu = !shortcut && ["/painel", "/contratos"].includes(para);
     const expanded = hasSubmenu && !preferences.closedModules.includes(para);
     return (
       <div key={para} className="min-w-0 space-y-1">
@@ -652,32 +649,6 @@ function MenuLateral({
                     "block rounded px-2 py-1.5 text-xs text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring",
                     pathname === "/painel" &&
                       hash === anchor &&
-                      "bg-sidebar-accent text-sidebar-foreground",
-                  )}
-                >
-                  {title}
-                </Link>
-              ))}
-            {para === "/processos" &&
-              (
-                [
-                  ["kanban", "Quadro de processos"],
-                  ["lista", "Lista de processos"],
-                ] as const
-              ).map(([view, title]) => (
-                <Link
-                  key={view}
-                  to="/processos"
-                  search={{ visao: view }}
-                  onClick={onNavigate}
-                  aria-label={`Processos: ${title}`}
-                  aria-current={
-                    pathname === "/processos" && processView === view ? "location" : undefined
-                  }
-                  className={cn(
-                    "block rounded px-2 py-1.5 text-xs text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring",
-                    pathname === "/processos" &&
-                      processView === view &&
                       "bg-sidebar-accent text-sidebar-foreground",
                   )}
                 >
