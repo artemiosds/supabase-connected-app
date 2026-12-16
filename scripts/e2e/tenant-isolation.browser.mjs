@@ -1608,7 +1608,7 @@ async function verifyProcurementLifecycle() {
     await amendmentDialog.getByRole("button", { name: "Registrar", exact: true }).click();
     await page
       .getByText(
-        /A supressao nao pode reduzir o valor do contrato abaixo da soma dos itens cadastrados/,
+        /A supressão não pode reduzir o valor do contrato abaixo da soma dos itens cadastrados/,
       )
       .waitFor();
     amendmentContract = await readRows(
