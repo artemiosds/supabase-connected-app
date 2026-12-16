@@ -31,3 +31,13 @@ Base auditada: `7d5d1ca523ac388b8be37a129734d0de0bc60096`.
 Por definição do responsável, a recuperação do backup será manual. A entrega técnica da Fase 12 abrange a estrutura do aplicativo, migrations, integrações, segurança, testes e documentação de backup/restore; não inclui a execução de uma restauração real. Não confundir o restore operacional do banco com a restauração de versões Word dentro do aplicativo: essa funcionalidade continua sujeita aos testes E2E.
 
 A restauração real permanece um procedimento de operação, com a identidade privada age sob custódia externa. A conclusão técnica não autoriza declarar comprovada uma recuperação que não foi executada, nem equivale automaticamente a aceite da Secretaria ou GO comercial. Não relaxar RLS nem utilizar dados reais em testes.
+
+
+## Consolidação de engenharia e transição para a Fase 13
+
+- PR #74 integrado à main (`0891e1779ad70c9e0c9b3d7d4895c04e846d6cc9`): aplicação, Bun, banco descartável, formatação e monitoramento de segurança aprovados no head `4b2fc5a`. A versão contém migrations aditivas/restritivas, inventário de RPCs e ajustes de IA.
+- PR #75 integrado à main (`b4c2cb51f642882355fb0a81258ca6a02d5086c3`): estrutura de backup criptografado R2; testes do exportador aprovados antes dos ajustes de formatação.
+- E2E anterior falhou no download da imagem externa. O workflow foi alterado para usar fixture local de armazenamento, com preflight de leitura, escrita, exclusão, integridade e negação de URL sem assinatura ou adulterada. A nova execução deve ser comprovada; isso não constitui homologação do Cloudflare R2 real.
+- A recuperação real será manual, fora da entrega de código. As migrations ainda não foram aplicadas ao SMS2 e não houve deploy direto de Edge Functions.
+
+**Situação:** melhorias integradas na fonte oficial; homologação técnica integrada ainda requer resultado verde da revisão atual. A Fase 13 de preparação operacional pode avançar em paralelo sem declarar a versão pronta para operação comercial.
