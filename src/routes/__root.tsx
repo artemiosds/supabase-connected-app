@@ -8,7 +8,7 @@ import {
   Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { ThemeProvider } from "next-themes";
 
 import appCss from "../styles.css?url";
@@ -38,8 +38,38 @@ function NotFoundComponent() {
   );
 }
 
+function watchConnection(notify: () => void) {
+  window.addEventListener("offline", notify);
+  window.addEventListener("online", notify);
+  return () => {
+    window.removeEventListener("offline", notify);
+    window.removeEventListener("online", notify);
+  };
+}
+
+function useOffline() {
+  return useSyncExternalStore(
+    watchConnection,
+    () => navigator.onLine === false,
+    () => false,
+  );
+}
+
+function ConnectionNotice() {
+  const offline = useOffline();
+  if (!offline) return null;
+  return (
+    <div
+      role="status"
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-[100] bg-destructive px-4 py-2 text-center text-sm text-destructive-foreground"
+    >
+      Sem conexão. Mantenha a página aberta e confira os dados salvos quando a conexão voltar.
+    </div>
+  );
+}
+
 function ErrorComponent({ error, reset }: ErrorComponentProps) {
-  console.error(error);
+  const offline = useOffline();
   const router = useRouter();
   useEffect(() => {
     reportLovableError(error, { boundary: "tanstack_root_error_component" });
@@ -49,20 +79,30 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="max-w-md text-center">
         <h1 className="text-xl font-semibold tracking-tight text-foreground">
-          Esta página não carregou
+          {offline ? "Sem conexão" : "Esta página não carregou"}
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Ocorreu um erro inesperado. Você pode tentar novamente ou voltar ao início.
+          {offline
+            ? "Aguarde a conexão voltar e tente novamente."
+            : "Tente novamente. Se o problema persistir, recarregue a página."}
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <button
+            disabled={offline}
             onClick={() => {
-              router.invalidate();
+              void router.invalidate();
               reset();
             }}
             className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
           >
             Tentar novamente
+          </button>
+          <button
+            disabled={offline}
+            onClick={() => window.location.reload()}
+            className="rounded-md border border-input px-4 py-2 text-sm hover:bg-accent"
+          >
+            Recarregar página
           </button>
           <a
             href="/"
@@ -144,6 +184,7 @@ function RootComponent() {
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
           {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
+          <ConnectionNotice />
           <Outlet />
           <Toaster richColors position="top-right" />
         </AuthProvider>
