@@ -2177,13 +2177,11 @@ function DadosEstruturados(props: {
       const evidenceId = crypto.randomUUID();
       const storagePath = `${props.tenantId}/procurement-quotes/${quoteTarget}/${savedQuote.id}/${evidenceId}.${extensions[evidenceFile.type]}`;
       try {
-        await uploadFileToR2({
-          file: evidenceFile,
-          fileName: evidenceFile.name,
-          category: "procurement-quotes",
-          tenantId: props.tenantId,
-          objectPath: storagePath,
-        });
+        const storageProvider = await enviarComprovante(
+          evidenceFile,
+          storagePath,
+          quoteForm.source_type === "fornecedor",
+        );
         const { error: linkError } = await db
           .from("procurement_price_quotes")
           .update({
@@ -2199,13 +2197,13 @@ function DadosEstruturados(props: {
           await deleteFileFromR2({
             storagePath,
             tenantId: props.tenantId,
-            storageProvider: "r2",
+            storageProvider,
           }).catch(() => undefined);
           evidenceWarning = linkError.message;
         }
       } catch (uploadErr) {
         evidenceWarning =
-          uploadErr instanceof Error ? uploadErr.message : "Falha ao enviar comprovante para o R2.";
+          uploadErr instanceof Error ? uploadErr.message : "Falha ao enviar o comprovante.";
       }
     }
     setSaving(false);
@@ -2953,9 +2951,38 @@ function DadosEstruturados(props: {
       setGerandoDossieTce(false);
     }
   }
+  async function enviarComprovante(file: File, storagePath: string, fornecedor: boolean) {
+    // A aprovação de propostas diretas confere tamanho e MIME em storage.objects.
+    if (fornecedor) {
+      const { error } = await db.storage.from("gfs-private-documents").upload(storagePath, file, {
+        contentType: file.type,
+        upsert: false,
+      });
+      if (error) throw new Error(error.message);
+      return "supabase_storage" as const;
+    }
+    await uploadFileToR2({
+      file,
+      fileName: file.name,
+      category: "procurement-quotes",
+      tenantId: props.tenantId,
+      objectPath: storagePath,
+    });
+    return "r2" as const;
+  }
+
   async function abrirComprovanteCotacao(quote: CotacaoCompra) {
     if (!quote.evidence_storage_path) return;
     try {
+      if (quote.source_type === "fornecedor") {
+        const { data } = await db.storage
+          .from("gfs-private-documents")
+          .createSignedUrl(quote.evidence_storage_path, 60);
+        if (data?.signedUrl) {
+          window.open(data.signedUrl, "_blank", "noopener,noreferrer");
+          return;
+        }
+      }
       const signedUrl = await getSignedDownloadUrl({
         storagePath: quote.evidence_storage_path,
         tenantId: props.tenantId,
@@ -2990,13 +3017,11 @@ function DadosEstruturados(props: {
     try {
       const evidenceId = crypto.randomUUID();
       const storagePath = `${props.tenantId}/procurement-quotes/${quote.procurement_item_id}/${quote.id}/${evidenceId}.${ext}`;
-      await uploadFileToR2({
+      const storageProvider = await enviarComprovante(
         file,
-        fileName: file.name,
-        category: "procurement-quotes",
-        tenantId: props.tenantId,
-        objectPath: storagePath,
-      });
+        storagePath,
+        quote.source_type === "fornecedor",
+      );
       const { error: linkError } = await db
         .from("procurement_price_quotes")
         .update({
@@ -3012,7 +3037,7 @@ function DadosEstruturados(props: {
         await deleteFileFromR2({
           storagePath,
           tenantId: props.tenantId,
-          storageProvider: "r2",
+          storageProvider,
         }).catch(() => undefined);
         throw linkError;
       }
