@@ -45,9 +45,9 @@ export function buildContentSecurityPolicy(hostname: string, allowLocalSupabase 
     ? "'self' https://lovable.dev https://*.lovable.dev https://*.lovable.app https://*.lovableproject.com https://*.gptengineer.app"
     : "'none'";
 
-  const localSupabase =
+  const localServices =
     allowLocalSupabase && (hostname === "localhost" || hostname === "127.0.0.1")
-      ? " http://127.0.0.1:54321 ws://127.0.0.1:54321 http://localhost:54321 ws://localhost:54321"
+      ? " http://127.0.0.1:54321 ws://127.0.0.1:54321 http://localhost:54321 ws://localhost:54321 http://127.0.0.1:9000"
       : "";
 
   return [
@@ -56,7 +56,7 @@ export function buildContentSecurityPolicy(hostname: string, allowLocalSupabase 
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com data:",
     "img-src 'self' data: blob: https://*.supabase.co https://*.r2.cloudflarestorage.com",
-    `connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.r2.cloudflarestorage.com https://brasilapi.com.br https://minhareceita.org https://viacep.com.br https://servicodados.ibge.gov.br${localSupabase}`,
+    `connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.r2.cloudflarestorage.com https://brasilapi.com.br https://minhareceita.org https://viacep.com.br https://servicodados.ibge.gov.br${localServices}`,
     "frame-src 'self' blob:",
     "worker-src 'self' blob:",
     "object-src 'none'",
