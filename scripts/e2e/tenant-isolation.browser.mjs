@@ -1216,7 +1216,7 @@ async function verifyProcurementLifecycle() {
     await page.getByRole("button", { name: "Registrar aditivo formalizado", exact: true }).click();
     const renewalDialog = page
       .getByRole("dialog")
-      .filter({ hasText: "Termo aditivo — Contrato E2E-2026-A" });
+      .filter({ hasText: "Termo aditivo / Apostilamento — Contrato E2E-2026-A" });
     await renewalDialog.getByRole("button", { name: "Cancelar", exact: true }).click();
     await page.getByRole("button", { name: /Contratos e atas/ }).click();
     console.log(
@@ -1503,12 +1503,13 @@ async function verifyProcurementLifecycle() {
       .click();
     let amendmentDialog = page
       .getByRole("dialog")
-      .filter({ hasText: "Termo aditivo — Contrato " + contractNumber });
+      .filter({ hasText: "Termo aditivo / Apostilamento — Contrato " + contractNumber });
+    await amendmentDialog.locator("textarea").fill("Justificativa técnica sintética do processo E2E");
     await amendmentDialog.locator("input").nth(0).fill("Aditivo inválido E2E");
     await amendmentDialog.locator("input[type=date]").nth(0).fill(contractRows.body[0].end_date);
     await amendmentDialog.getByRole("button", { name: "Registrar", exact: true }).click();
     await page
-      .getByText("A nova data final deve ser posterior à vigência atual do contrato.")
+      .getByText("A nova data final deve ser posterior à vigência atual do instrumento.")
       .waitFor();
     const rejectedAmendments = await readRows(
       "contract_amendments",
@@ -1527,14 +1528,15 @@ async function verifyProcurementLifecycle() {
       .click();
     amendmentDialog = page
       .getByRole("dialog")
-      .filter({ hasText: "Termo aditivo — Contrato " + contractNumber });
+      .filter({ hasText: "Termo aditivo / Apostilamento — Contrato " + contractNumber });
+    await amendmentDialog.locator("textarea").fill("Justificativa técnica sintética do processo E2E");
     await amendmentDialog.locator("input").nth(0).fill("1º Aditivo E2E");
     await amendmentDialog.locator("input[type=date]").nth(0).fill("2028-11-15");
     await amendmentDialog.locator("input[type=date]").nth(1).fill("2026-11-16");
     await amendmentDialog.getByRole("button", { name: "Registrar", exact: true }).click();
     await amendmentDialog.waitFor({ state: "hidden" });
     await page
-      .getByText("Aditivo registrado e contrato atualizado.", { exact: true })
+      .getByText("Termo registrado e instrumento atualizado no ledger.", { exact: true })
       .first()
       .waitFor();
     let amendmentContract = await readRows(
@@ -1552,7 +1554,8 @@ async function verifyProcurementLifecycle() {
       .click();
     amendmentDialog = page
       .getByRole("dialog")
-      .filter({ hasText: "Termo aditivo — Contrato " + contractNumber });
+      .filter({ hasText: "Termo aditivo / Apostilamento — Contrato " + contractNumber });
+    await amendmentDialog.locator("textarea").fill("Justificativa técnica sintética do processo E2E");
     await amendmentDialog.locator("input").nth(0).fill("2º Aditivo E2E");
     await amendmentDialog.getByRole("combobox").click();
     await page.getByRole("option", { name: "Acréscimo de valor", exact: true }).click();
@@ -1561,7 +1564,7 @@ async function verifyProcurementLifecycle() {
     await amendmentDialog.getByRole("button", { name: "Registrar", exact: true }).click();
     await amendmentDialog.waitFor({ state: "hidden" });
     await page
-      .getByText("Aditivo registrado e contrato atualizado.", { exact: true })
+      .getByText("Termo registrado e instrumento atualizado no ledger.", { exact: true })
       .first()
       .waitFor();
     amendmentContract = await readRows(
@@ -1587,11 +1590,15 @@ async function verifyProcurementLifecycle() {
       .click();
     amendmentDialog = page
       .getByRole("dialog")
-      .filter({ hasText: "Termo aditivo — Contrato " + contractNumber });
+      .filter({ hasText: "Termo aditivo / Apostilamento — Contrato " + contractNumber });
+    await amendmentDialog.locator("textarea").fill("Justificativa técnica sintética do processo E2E");
     await amendmentDialog.locator("input").nth(0).fill("3º Aditivo inválido E2E");
     await amendmentDialog.getByRole("combobox").click();
     await page.getByRole("option", { name: "Supressão de valor", exact: true }).click();
     await amendmentDialog.locator("input").nth(1).fill("130");
+    await amendmentDialog.getByRole("button", { name: "Registrar", exact: true }).click();
+    await page.getByText(/Confirme que há acordo consensual formal/).first().waitFor();
+    await amendmentDialog.getByRole("checkbox", { name: /acordo consensual formal/ }).check();
     await amendmentDialog.getByRole("button", { name: "Registrar", exact: true }).click();
     await page
       .getByText(
@@ -1611,13 +1618,14 @@ async function verifyProcurementLifecycle() {
     );
     assert.equal(rejectedSuppression.body.length, 2);
 
+    await amendmentDialog.locator("textarea").fill("Justificativa técnica sintética do processo E2E");
     await amendmentDialog.locator("input").nth(0).fill("3º Aditivo E2E");
     await amendmentDialog.locator("input").nth(1).fill("3");
     await amendmentDialog.locator("input[type=date]").nth(0).fill("2026-11-16");
     await amendmentDialog.getByRole("button", { name: "Registrar", exact: true }).click();
     await amendmentDialog.waitFor({ state: "hidden" });
     await page
-      .getByText("Aditivo registrado e contrato atualizado.", { exact: true })
+      .getByText("Termo registrado e instrumento atualizado no ledger.", { exact: true })
       .first()
       .waitFor();
     amendmentContract = await readRows(
@@ -1635,7 +1643,8 @@ async function verifyProcurementLifecycle() {
       .click();
     amendmentDialog = page
       .getByRole("dialog")
-      .filter({ hasText: "Termo aditivo — Contrato " + contractNumber });
+      .filter({ hasText: "Termo aditivo / Apostilamento — Contrato " + contractNumber });
+    await amendmentDialog.locator("textarea").fill("Justificativa técnica sintética do processo E2E");
     await amendmentDialog.locator("input").nth(0).fill("4º Aditivo E2E");
     await amendmentDialog.getByRole("combobox").click();
     await page.getByRole("option", { name: "Outro", exact: true }).click();
@@ -1643,7 +1652,7 @@ async function verifyProcurementLifecycle() {
     await amendmentDialog.getByRole("button", { name: "Registrar", exact: true }).click();
     await amendmentDialog.waitFor({ state: "hidden" });
     await page
-      .getByText("Aditivo registrado e contrato atualizado.", { exact: true })
+      .getByText("Termo registrado e instrumento atualizado no ledger.", { exact: true })
       .first()
       .waitFor();
     const amendmentRows = await readRows(
