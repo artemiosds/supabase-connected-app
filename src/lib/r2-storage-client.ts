@@ -48,6 +48,37 @@ type PresignDownloadResponse = {
   error?: unknown;
 };
 
+async function storageRequest(url: string, init?: RequestInit) {
+  const controller = new AbortController();
+  const timeout = url === R2_API_ENDPOINT ? 30_000 : 300_000;
+  const timer = setTimeout(() => controller.abort(), timeout);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch {
+    throw new Error(
+      controller.signal.aborted
+        ? "O armazenamento demorou a responder. Confira o arquivo antes de repetir a operação."
+        : "Falha de conexão com o armazenamento. Confira a conexão e o estado do arquivo.",
+    );
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function readAuthorization(
+  response: Response,
+): Promise<PresignUploadResponse & PresignDownloadResponse> {
+  try {
+    const data: unknown = await response.json();
+    if (data && typeof data === "object" && !Array.isArray(data)) {
+      return data as PresignUploadResponse & PresignDownloadResponse;
+    }
+  } catch {
+    // Uma página de erro do provedor não deve aparecer como resposta da aplicação.
+  }
+  throw new Error("Resposta inválida do serviço de armazenamento. Tente novamente.");
+}
+
 async function resolveAccessToken(): Promise<string> {
   const { data, error } = await db.auth.getSession();
   const accessToken = data.session?.access_token?.trim();
@@ -145,7 +176,7 @@ export async function uploadFileToR2(params: UploadFileToR2Params): Promise<Uplo
 
   const accessToken = await resolveAccessToken();
 
-  const presignResponse = await fetch(R2_API_ENDPOINT, {
+  const presignResponse = await storageRequest(R2_API_ENDPOINT, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -166,7 +197,7 @@ export async function uploadFileToR2(params: UploadFileToR2Params): Promise<Uplo
     throw new Error(message);
   }
 
-  const presignPayload = (await presignResponse.json()) as PresignUploadResponse;
+  const presignPayload = await readAuthorization(presignResponse);
   const uploadUrl = assertSafePresignedUrl(presignPayload.uploadUrl, "upload");
   const storagePath =
     typeof presignPayload.storagePath === "string" ? presignPayload.storagePath.trim() : "";
@@ -174,7 +205,7 @@ export async function uploadFileToR2(params: UploadFileToR2Params): Promise<Uplo
     throw new Error("Caminho de destino não retornado pelo servidor de armazenamento.");
   }
 
-  const putResponse = await fetch(uploadUrl, {
+  const putResponse = await storageRequest(uploadUrl, {
     method: "PUT",
     headers: {
       "Content-Type": mimeType,
@@ -211,7 +242,7 @@ export async function getSignedDownloadUrl(params: GetSignedDownloadUrlParams): 
 
   const accessToken = await resolveAccessToken();
 
-  const presignResponse = await fetch(R2_API_ENDPOINT, {
+  const presignResponse = await storageRequest(R2_API_ENDPOINT, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -235,7 +266,7 @@ export async function getSignedDownloadUrl(params: GetSignedDownloadUrlParams): 
     throw new Error(message);
   }
 
-  const presignPayload = (await presignResponse.json()) as PresignDownloadResponse;
+  const presignPayload = await readAuthorization(presignResponse);
   return assertSafePresignedUrl(presignPayload.downloadUrl, "download");
 }
 
@@ -258,7 +289,7 @@ export async function downloadBlob(params: DownloadBlobParams): Promise<Blob> {
     ...params,
     ...(allowLegacyFallback ? { fallbackToLegacyOnMissing: true } : {}),
   });
-  const response = await fetch(signedUrl);
+  const response = await storageRequest(signedUrl);
   if (response.status === 404 && allowLegacyFallback) {
     const { data, error } = await db.storage.from(LEGACY_SUPABASE_BUCKET).download(storagePath);
     if (error || !data) {
@@ -269,7 +300,11 @@ export async function downloadBlob(params: DownloadBlobParams): Promise<Blob> {
   if (!response.ok) {
     throw new Error(`Falha ao baixar arquivo (HTTP ${response.status}).`);
   }
-  return await response.blob();
+  try {
+    return await response.blob();
+  } catch {
+    throw new Error("A transferência foi interrompida. Baixe o arquivo novamente.");
+  }
 }
 
 export async function deleteFileFromR2(params: DeleteFileFromR2Params): Promise<void> {
@@ -288,7 +323,7 @@ export async function deleteFileFromR2(params: DeleteFileFromR2Params): Promise<
   }
 
   const accessToken = await resolveAccessToken();
-  const response = await fetch(R2_API_ENDPOINT, {
+  const response = await storageRequest(R2_API_ENDPOINT, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
