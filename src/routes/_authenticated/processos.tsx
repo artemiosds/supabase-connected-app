@@ -2961,6 +2961,42 @@ function DadosEstruturados(props: {
     }
   }
 
+  function renderComprovante(quote: CotacaoCompra) {
+    if (quote.evidence_storage_path) {
+      return (
+        <button
+          type="button"
+          className="block text-xs text-primary underline"
+          onClick={() => void abrirComprovanteCotacao(quote)}
+        >
+          Comprovante: {quote.evidence_file_name}
+        </button>
+      );
+    }
+    if (!props.canUpdate && quote.source_type !== "fornecedor") return null;
+    return (
+      <div className="space-y-1 text-xs">
+        {quote.source_type === "fornecedor" && <p className="font-medium">Proposta pendente</p>}
+        {props.canUpdate && (
+          <label className="block">
+            Anexar comprovante (até 20 MB)
+            <Input
+              type="file"
+              disabled={saving}
+              aria-label={`Anexar comprovante de ${quote.source_name}`}
+              accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                if (file) void anexarComprovanteCotacao(quote, file);
+              }}
+            />
+          </label>
+        )}
+      </div>
+    );
+  }
+
   async function selecionarCotacao(quote: CotacaoCompra) {
     if (!props.canUpdate || saving) {
       toast.error("Operação indisponível ou sem permissão.");
@@ -4095,6 +4131,7 @@ function DadosEstruturados(props: {
                                         Unitário {formatarMoeda(quote.unit_price)} · Total{" "}
                                         {formatarMoeda(quote.total_price ?? 0)}
                                       </p>
+                                      {renderComprovante(quote)}
                                       {quote.reference_url && (
                                         <a
                                           href={quote.reference_url}
@@ -4851,38 +4888,7 @@ function DadosEstruturados(props: {
                                             Consultar fonte
                                           </a>
                                         )}
-                                        {q.evidence_storage_path ? (
-                                          <button
-                                            type="button"
-                                            className="text-xs text-primary underline"
-                                            onClick={() => void abrirComprovanteCotacao(q)}
-                                          >
-                                            Comprovante: {q.evidence_file_name}
-                                          </button>
-                                        ) : (
-                                          <div className="space-y-1 text-xs">
-                                            {q.source_type === "fornecedor" && (
-                                              <p className="font-medium">Proposta pendente</p>
-                                            )}
-                                            {props.canUpdate && (
-                                              <label className="block">
-                                                Anexar comprovante (até 20 MB)
-                                                <Input
-                                                  type="file"
-                                                  disabled={saving}
-                                                  aria-label={`Anexar comprovante de ${q.source_name}`}
-                                                  accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png"
-                                                  onChange={(event) => {
-                                                    const file = event.target.files?.[0];
-                                                    event.target.value = "";
-                                                    if (file)
-                                                      void anexarComprovanteCotacao(q, file);
-                                                  }}
-                                                />
-                                              </label>
-                                            )}
-                                          </div>
-                                        )}
+                                        {renderComprovante(q)}
                                       </div>
                                     </td>
                                   </tr>
