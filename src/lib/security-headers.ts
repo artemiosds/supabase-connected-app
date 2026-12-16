@@ -50,12 +50,16 @@ export function buildContentSecurityPolicy(hostname: string, allowLocalSupabase 
       ? " http://127.0.0.1:54321 ws://127.0.0.1:54321 http://localhost:54321 ws://localhost:54321 http://127.0.0.1:9000"
       : "";
 
+  const localImages = localServices
+    ? " http://127.0.0.1:54321 http://localhost:54321 http://127.0.0.1:9000"
+    : "";
+
   return [
     "default-src 'self'",
     "script-src 'self' 'unsafe-inline'",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com data:",
-    "img-src 'self' data: blob: https://*.supabase.co https://*.r2.cloudflarestorage.com",
+    `img-src 'self' data: blob: https://*.supabase.co https://*.r2.cloudflarestorage.com${localImages}`,
     `connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.r2.cloudflarestorage.com https://brasilapi.com.br https://minhareceita.org https://viacep.com.br https://servicodados.ibge.gov.br${localServices}`,
     "frame-src 'self' blob:",
     "worker-src 'self' blob:",
