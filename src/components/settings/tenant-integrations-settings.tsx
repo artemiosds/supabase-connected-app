@@ -1192,14 +1192,6 @@ export function TenantIntegrationsSettings() {
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                  <EmailNotificationsCockpit
-                    diagnostic={canalDiagnostico}
-                    simulacao={simulacaoAlertas}
-                    onTestarEmail={(destinatario) => void testEmail(destinatario)}
-                    isTestingEmail={testingEmail}
-                    testResult={testResult}
-                    canEdit={canEdit}
-                  />
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div className="space-y-2">
                       <Label htmlFor="retention-days">Prazo de retenção (dias)</Label>
