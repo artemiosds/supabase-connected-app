@@ -1413,7 +1413,8 @@ async function verifyProcurementLifecycle() {
         .getByRole("button", { name: "Confirmar Importação de 0 Itens", exact: true })
         .isDisabled(),
     );
-    await importDialog.getByRole("button", { name: "Fechar", exact: true }).click();
+    await importDialog.getByRole("button", { name: "Fechar", exact: true }).first().click();
+    await importDialog.waitFor({ state: "hidden" });
     console.log(
       "PASS contract item import: linked quote, continuous numbering, existing ledger and duplicate prevention",
     );
@@ -1449,7 +1450,8 @@ async function verifyProcurementLifecycle() {
     const orderPdf = await PDFDocument.load(await readFile(downloadedPath));
     assert.ok(orderPdf.getPageCount() > 0);
     assert.equal(orderPdf.getTitle(), "Ordem de Fornecimento OF nº 001/2026");
-    await supply.getByRole("button", { name: "Fechar", exact: true }).click();
+    await supply.getByRole("button", { name: "Fechar", exact: true }).first().click();
+    await supply.waitFor({ state: "hidden" });
     const ofRows = await readRows(
       "contract_item_movements",
       { tenant_id: tenantId, reference_number: "OF nº 001/2026" },
