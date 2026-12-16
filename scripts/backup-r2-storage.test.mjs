@@ -55,7 +55,10 @@ test("exports paginated objects, preserves original keys, and verifies SHA-256",
       assert.deepEqual(bytes, files.get(item.key));
       assert.equal(item.sha256, digest(bytes));
     }
-    assert.deepEqual(JSON.parse(await readFile(join(outputDir, "manifest.json"), "utf8")), manifest);
+    assert.deepEqual(
+      JSON.parse(await readFile(join(outputDir, "manifest.json"), "utf8")),
+      manifest,
+    );
   } finally {
     await rm(outputDir, { recursive: true, force: true });
   }
