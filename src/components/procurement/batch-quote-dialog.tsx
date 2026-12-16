@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { Receipt } from "lucide-react";
 import { toast } from "sonner";
 import { db } from "@/lib/db";
-import { deleteFileFromR2, uploadFileToR2 } from "@/lib/r2-storage-client";
+import { deleteFileFromR2 } from "@/lib/r2-storage-client";
 import { useTenant } from "@/hooks/use-tenant";
 import { useAuth } from "@/hooks/use-auth";
 import { formatarMoeda } from "@/lib/contratacao";
@@ -280,13 +280,12 @@ export function BatchQuoteDialog({
           "." +
           extension;
         try {
-          await uploadFileToR2({
-            file,
-            fileName: file.name,
-            category: "procurement-quotes",
-            tenantId,
-            objectPath: path,
+          // A aprovação exige o objeto privado e os metadados de cada proposta.
+          const { error } = await db.storage.from("gfs-private-documents").upload(path, file, {
+            contentType: file.type,
+            upsert: false,
           });
+          if (error) throw new Error(error.message);
         } catch (uploadErr) {
           throw new Error(
             "Cotações gravadas. Falta vincular comprovante: " +
@@ -310,7 +309,7 @@ export function BatchQuoteDialog({
           await deleteFileFromR2({
             storagePath: path,
             tenantId,
-            storageProvider: "r2",
+            storageProvider: "supabase_storage",
           }).catch(() => undefined);
           throw new Error("Cotações gravadas. Confira os comprovantes e tente concluir novamente.");
         }
