@@ -41,3 +41,11 @@ A restauração real permanece um procedimento de operação, com a identidade p
 - A recuperação real será manual, fora da entrega de código. As migrations ainda não foram aplicadas ao SMS2 e não houve deploy direto de Edge Functions.
 
 **Situação:** melhorias integradas na fonte oficial; homologação técnica integrada ainda requer resultado verde da revisão atual. A Fase 13 de preparação operacional pode avançar em paralelo sem declarar a versão pronta para operação comercial.
+
+## Implantação controlada — 16/12/2026
+
+- Validação de aplicação e banco aprovada no commit `0b611a3` ([run 49709449499](https://github.com/artemiosds/supabase-connected-app/actions/runs/49709449499)): 713 verificações pgTAP em 49 arquivos.
+- SMS2: migrations `20261216032203_phase_12_fk_indexes` e `20261216103136_phase_12_least_privilege` aplicadas e reconciliadas com a main. Dez índices válidos e prontos, nenhuma tabela pública sem RLS, nenhuma concessão de tabela a anon; quatro funções públicas intencionais por token. O worker de digest mantém SELECT/INSERT/DELETE e o serviço de IA mantém INSERT no histórico, sem UPDATE/DELETE/TRUNCATE. A migration de privilégios recebeu autorização explícita do responsável. Nenhum dado existente foi removido.
+- Entrypoints publicados de primus-ai v65, notify-workflow-escalation v18 e send-workflow-due-digest v22 conferidos contra o código da main; não equivale a um teste real de envio ou de provedor de IA.
+- [E2E 49709449416](https://github.com/artemiosds/supabase-connected-app/actions/runs/49709449416): aprovou restauração de Word com SHA-256, timbrado privado, isolamento de duas Secretarias, aprovação documental e perfil de fornecedor somente leitura. Interrompeu no ciclo de compras por dois botões Novo processo. A duplicidade foi removida em `9de59e1`. Também corrigido formulário de teste de e-mail aninhado em configurações (`efdfe58`), com asserção de regressão (`4ebd198`). O resultado integral do novo E2E ainda deve ser confirmado.
+- A recuperação operacional real permanece manual. Não declarar homologação integral ou GO comercial enquanto faltar evidência de E2E completo e aceite operacional.
