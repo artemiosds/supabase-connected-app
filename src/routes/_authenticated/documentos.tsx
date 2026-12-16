@@ -75,6 +75,7 @@ import {
   deleteFileFromR2,
   downloadBlob,
   getSignedDownloadUrl,
+  uploadDocumentTemplateSource,
   uploadFileToR2,
 } from "@/lib/r2-storage-client";
 import { useTenant } from "@/hooks/use-tenant";
@@ -2014,7 +2015,7 @@ function Documentos() {
         const original = await downloadBlob({
           storagePath: source.storage_path,
           tenantId,
-          fallbackToLegacyOnMissing: true,
+          storageProvider: "supabase_storage",
         });
         if (tenantIdRef.current !== tenantId) return;
         const file = new File([original], source.file_name, {
@@ -2109,7 +2110,7 @@ function Documentos() {
         const original = await downloadBlob({
           storagePath: source.storage_path,
           tenantId,
-          fallbackToLegacyOnMissing: true,
+          storageProvider: "supabase_storage",
         });
         if (tenantIdRef.current !== tenantId) return;
         arquivoOriginal = new File([original], source.file_name, {
@@ -2147,20 +2148,7 @@ function Documentos() {
           type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         });
         const sourceResult = await uploadAndLinkDocumentSource({
-          upload: async () => {
-            try {
-              await uploadFileToR2({
-                file: docxFile,
-                fileName: docxName,
-                category: "template-sources",
-                tenantId,
-                objectPath: path,
-              });
-              return { error: null };
-            } catch (err) {
-              return { error: { message: err instanceof Error ? err.message : String(err) } };
-            }
-          },
+          upload: () => uploadDocumentTemplateSource(path, docxFile),
           insertMetadata: async () =>
             await db.from("document_template_sources").insert({
               tenant_id: tenantId,
@@ -2175,7 +2163,7 @@ function Documentos() {
               await deleteFileFromR2({
                 storagePath: path,
                 tenantId,
-                storageProvider: "r2",
+                storageProvider: "supabase_storage",
               });
               return { error: null };
             } catch (err) {
@@ -2318,20 +2306,7 @@ function Documentos() {
         type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
       });
       const sourceResult = await uploadAndLinkDocumentSource({
-        upload: async () => {
-          try {
-            await uploadFileToR2({
-              file: docxFile,
-              fileName: docxName,
-              category: "template-sources",
-              tenantId,
-              objectPath: path,
-            });
-            return { error: null };
-          } catch (err) {
-            return { error: { message: err instanceof Error ? err.message : String(err) } };
-          }
-        },
+        upload: () => uploadDocumentTemplateSource(path, docxFile),
         insertMetadata: async () =>
           await db.from("document_template_sources").insert({
             tenant_id: tenantId,
@@ -2346,7 +2321,7 @@ function Documentos() {
             await deleteFileFromR2({
               storagePath: path,
               tenantId,
-              storageProvider: "r2",
+              storageProvider: "supabase_storage",
             });
             return { error: null };
           } catch (err) {
@@ -3057,7 +3032,7 @@ function Documentos() {
             const original = await downloadBlob({
               storagePath: source.storage_path,
               tenantId: selecionado.id,
-              fallbackToLegacyOnMissing: true,
+              storageProvider: "supabase_storage",
             });
             template = await original.arrayBuffer();
             values = snapshotValues;
