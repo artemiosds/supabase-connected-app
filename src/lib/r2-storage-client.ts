@@ -110,6 +110,22 @@ async function createLegacySignedUrl(
   return data.signedUrl;
 }
 
+/**
+ * Versioned Word originals must use the private GED bucket: the database
+ * requires a real storage.objects row before accepting immutable metadata.
+ * Other attachments continue to use R2.
+ */
+export async function uploadDocumentTemplateSource(
+  storagePath: string,
+  file: File,
+): Promise<{ error: { message: string } | null }> {
+  const { error } = await db.storage.from(LEGACY_SUPABASE_BUCKET).upload(storagePath, file, {
+    contentType: file.type,
+    upsert: false,
+  });
+  return { error };
+}
+
 export async function uploadFileToR2(params: UploadFileToR2Params): Promise<UploadFileToR2Result> {
   const tenantId = params.tenantId.trim();
   if (!tenantId) {
