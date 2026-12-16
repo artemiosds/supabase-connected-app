@@ -46,7 +46,8 @@ import { toast } from "sonner";
 import { ReportExportActions } from "@/components/reports/report-export-actions";
 import type { CsvColumn } from "@/lib/csv-export";
 import { carregarTodasAsPaginas, db, bancoNaoConfigurado } from "@/lib/db";
-import { deleteFileFromR2, getSignedDownloadUrl, uploadFileToR2 } from "@/lib/r2-storage-client";
+import { getSignedDownloadUrl } from "@/lib/r2-storage-client";
+import { attachQuoteEvidence, validQuoteEvidence } from "@/lib/quote-evidence";
 import { isCommercialModuleEnabled } from "@/lib/commercial-access";
 import { useTenant } from "@/hooks/use-tenant";
 import { useAuth } from "@/hooks/use-auth";
@@ -2065,15 +2066,6 @@ function DadosEstruturados(props: {
     }
     const item = items.find((entry) => entry.id === quoteTarget);
     const supplier = suppliers.find((entry) => entry.id === quoteForm.supplier_id);
-    const allowedEvidenceTypes = new Set([
-      "application/pdf",
-      "application/msword",
-      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-      "application/vnd.ms-excel",
-      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      "image/jpeg",
-      "image/png",
-    ]);
     if (
       quoteForm.source_type === "fornecedor" &&
       quoteForm.supplier_selection_justification.trim().length < 10
@@ -2094,11 +2086,8 @@ function DadosEstruturados(props: {
       toast.error("Anexe a proposta formal do fornecedor antes de registrar a cotação.");
       return;
     }
-    if (
-      evidenceFile &&
-      (!allowedEvidenceTypes.has(evidenceFile.type) || evidenceFile.size > 20 * 1024 * 1024)
-    ) {
-      toast.error("O comprovante deve ser PDF, DOC, DOCX, XLS, XLSX, JPG ou PNG de até 20 MB.");
+    if (evidenceFile && !validQuoteEvidence(evidenceFile)) {
+      toast.error("Envie um PDF, DOC, DOCX, XLS, XLSX, JPG ou PNG não vazio de até 20 MB.");
       return;
     }
     setSaving(true);
@@ -2165,42 +2154,15 @@ function DadosEstruturados(props: {
     }
     let evidenceWarning: string | null = null;
     if (evidenceFile) {
-      const extensions: Record<string, string> = {
-        "application/pdf": "pdf",
-        "application/msword": "doc",
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
-        "application/vnd.ms-excel": "xls",
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
-        "image/jpeg": "jpg",
-        "image/png": "png",
-      };
-      const evidenceId = crypto.randomUUID();
-      const storagePath = `${props.tenantId}/procurement-quotes/${quoteTarget}/${savedQuote.id}/${evidenceId}.${extensions[evidenceFile.type]}`;
       try {
-        const storageProvider = await enviarComprovante(
+        await attachQuoteEvidence(
+          props.tenantId,
+          props.userId,
+          quoteTarget,
+          savedQuote.id,
           evidenceFile,
-          storagePath,
           quoteForm.source_type === "fornecedor",
         );
-        const { error: linkError } = await db
-          .from("procurement_price_quotes")
-          .update({
-            evidence_storage_path: storagePath,
-            evidence_file_name: evidenceFile.name,
-            evidence_mime_type: evidenceFile.type,
-            evidence_file_size: evidenceFile.size,
-            updated_by: props.userId,
-          })
-          .eq("tenant_id", props.tenantId)
-          .eq("id", savedQuote.id);
-        if (linkError) {
-          await deleteFileFromR2({
-            storagePath,
-            tenantId: props.tenantId,
-            storageProvider,
-          }).catch(() => undefined);
-          evidenceWarning = linkError.message;
-        }
       } catch (uploadErr) {
         evidenceWarning =
           uploadErr instanceof Error ? uploadErr.message : "Falha ao enviar o comprovante.";
@@ -2237,9 +2199,11 @@ function DadosEstruturados(props: {
       payment_terms: "",
       warranty_terms: "",
     });
-    toast.success("Cotação registrada com rastreabilidade da fonte.");
-    if (evidenceWarning)
-      toast.warning(`Cotação salva, mas o comprovante não foi vinculado: ${evidenceWarning}`);
+    if (evidenceWarning) {
+      toast.warning(`Cotação salva. ${evidenceWarning}`);
+    } else {
+      toast.success("Cotação registrada com rastreabilidade da fonte.");
+    }
     await carregarDados();
   }
 
@@ -2951,26 +2915,6 @@ function DadosEstruturados(props: {
       setGerandoDossieTce(false);
     }
   }
-  async function enviarComprovante(file: File, storagePath: string, fornecedor: boolean) {
-    // A aprovação de propostas diretas confere tamanho e MIME em storage.objects.
-    if (fornecedor) {
-      const { error } = await db.storage.from("gfs-private-documents").upload(storagePath, file, {
-        contentType: file.type,
-        upsert: false,
-      });
-      if (error) throw new Error(error.message);
-      return "supabase_storage" as const;
-    }
-    await uploadFileToR2({
-      file,
-      fileName: file.name,
-      category: "procurement-quotes",
-      tenantId: props.tenantId,
-      objectPath: storagePath,
-    });
-    return "r2" as const;
-  }
-
   async function abrirComprovanteCotacao(quote: CotacaoCompra) {
     if (!quote.evidence_storage_path) return;
     try {
@@ -2995,60 +2939,25 @@ function DadosEstruturados(props: {
   }
 
   async function anexarComprovanteCotacao(quote: CotacaoCompra, file: File) {
-    if (!props.canUpdate) {
-      toast.error("Seu perfil não possui permissão para anexar comprovantes.");
-      return;
-    }
-    const extensions: Record<string, string> = {
-      "application/pdf": "pdf",
-      "application/msword": "doc",
-      "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
-      "application/vnd.ms-excel": "xls",
-      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
-      "image/jpeg": "jpg",
-      "image/png": "png",
-    };
-    const ext = extensions[file.type];
-    if (!ext || file.size <= 0 || file.size > 20 * 1024 * 1024) {
-      toast.error("O comprovante deve ser PDF, DOC, DOCX, XLS, XLSX, JPG ou PNG de até 20 MB.");
-      return;
-    }
+    if (!props.canUpdate || saving || !quote.is_active || quote.evidence_storage_path) return;
     setSaving(true);
     try {
-      const evidenceId = crypto.randomUUID();
-      const storagePath = `${props.tenantId}/procurement-quotes/${quote.procurement_item_id}/${quote.id}/${evidenceId}.${ext}`;
-      const storageProvider = await enviarComprovante(
+      await attachQuoteEvidence(
+        props.tenantId,
+        props.userId,
+        quote.procurement_item_id,
+        quote.id,
         file,
-        storagePath,
         quote.source_type === "fornecedor",
       );
-      const { error: linkError } = await db
-        .from("procurement_price_quotes")
-        .update({
-          evidence_storage_path: storagePath,
-          evidence_file_name: file.name,
-          evidence_mime_type: file.type,
-          evidence_file_size: file.size,
-          updated_by: props.userId,
-        })
-        .eq("tenant_id", props.tenantId)
-        .eq("id", quote.id);
-      if (linkError) {
-        await deleteFileFromR2({
-          storagePath,
-          tenantId: props.tenantId,
-          storageProvider,
-        }).catch(() => undefined);
-        throw linkError;
-      }
       toast.success("Comprovante anexado à cotação.");
-      await carregarDados();
     } catch (error) {
       toast.error(
         error instanceof Error ? error.message : "Não foi possível anexar o comprovante.",
       );
     } finally {
       setSaving(false);
+      await carregarDados();
     }
   }
 
@@ -4942,7 +4851,7 @@ function DadosEstruturados(props: {
                                             Consultar fonte
                                           </a>
                                         )}
-                                        {q.evidence_storage_path && (
+                                        {q.evidence_storage_path ? (
                                           <button
                                             type="button"
                                             className="text-xs text-primary underline"
@@ -4950,6 +4859,29 @@ function DadosEstruturados(props: {
                                           >
                                             Comprovante: {q.evidence_file_name}
                                           </button>
+                                        ) : (
+                                          <div className="space-y-1 text-xs">
+                                            {q.source_type === "fornecedor" && (
+                                              <p className="font-medium">Proposta pendente</p>
+                                            )}
+                                            {props.canUpdate && (
+                                              <label className="block">
+                                                Anexar comprovante (até 20 MB)
+                                                <Input
+                                                  type="file"
+                                                  disabled={saving}
+                                                  aria-label={`Anexar comprovante de ${q.source_name}`}
+                                                  accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png"
+                                                  onChange={(event) => {
+                                                    const file = event.target.files?.[0];
+                                                    event.target.value = "";
+                                                    if (file)
+                                                      void anexarComprovanteCotacao(q, file);
+                                                  }}
+                                                />
+                                              </label>
+                                            )}
+                                          </div>
                                         )}
                                       </div>
                                     </td>
