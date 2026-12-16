@@ -5362,8 +5362,9 @@ function NovoProcesso(props: {
         />
         <form onSubmit={salvar} className="grid gap-4 sm:grid-cols-2">
           <div className="grid gap-1.5">
-            <Label>Nº do processo *</Label>
+            <Label htmlFor="novo-processo-numero">Nº do processo *</Label>
             <Input
+              id="novo-processo-numero"
               required
               className="uppercase"
               value={f.number}
@@ -5386,8 +5387,9 @@ function NovoProcesso(props: {
             </Select>
           </div>
           <div className="grid gap-1.5 sm:col-span-2">
-            <Label>Objeto *</Label>
+            <Label htmlFor="novo-processo-objeto">Objeto *</Label>
             <Input
+              id="novo-processo-objeto"
               required
               minLength={3}
               className="uppercase"
@@ -5405,8 +5407,9 @@ function NovoProcesso(props: {
             />
           </div>
           <div className="grid gap-1.5">
-            <Label>Setor requisitante</Label>
+            <Label htmlFor="novo-processo-setor">Setor requisitante</Label>
             <Input
+              id="novo-processo-setor"
               list="unidades-saude-padrao-proc"
               className="uppercase"
               placeholder="ESCOLHA OU DIGITE O SETOR"
@@ -5446,8 +5449,9 @@ function NovoProcesso(props: {
             )}
           </div>
           <div className="grid gap-1.5">
-            <Label>Valor estimado (R$)</Label>
+            <Label htmlFor="novo-processo-valor">Valor estimado (R$)</Label>
             <Input
+              id="novo-processo-valor"
               inputMode="decimal"
               value={f.estimated_value}
               onChange={(e) => set("estimated_value")(e.target.value)}
@@ -5463,8 +5467,9 @@ function NovoProcesso(props: {
             )}
           </div>
           <div className="grid gap-1.5">
-            <Label>Prazo desejado</Label>
+            <Label htmlFor="novo-processo-prazo">Prazo desejado</Label>
             <Input
+              id="novo-processo-prazo"
               type="date"
               value={f.due_date}
               onChange={(e) => set("due_date")(e.target.value)}
