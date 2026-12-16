@@ -171,8 +171,13 @@ export function GlobalCommandPalette({
     if (!aberto) setBusca("");
   }, [aberto]);
 
+  const buscaCurta =
+    busca.trim().length === 1 &&
+    !loading &&
+    Boolean(selecionado) &&
+    (rotaPermitida("/processos") || rotaPermitida("/contratos") || rotaPermitida("/fornecedores"));
   const { registros, carregando, erro } = useCommandRecords({
-    aberto,
+    aberto: aberto && !buscaCurta,
     tenantId: loading ? undefined : selecionado?.id,
     busca,
     processos: rotaPermitida("/processos"),
@@ -245,13 +250,16 @@ export function GlobalCommandPalette({
       </DialogDescription>
       <CommandInput
         aria-label="Buscar telas ou ações"
-        placeholder="Digite um comando ou busque uma tela... (ex: Contratos, Processos, PCA)"
+        placeholder="Buscar telas, ações, processos, contratos ou fornecedores..."
         className="pr-8"
+        maxLength={160}
         value={busca}
         onValueChange={setBusca}
       />
       <CommandList className="max-h-[min(50vh,360px)]">
-        {!carregando && <CommandEmpty>Nenhum resultado encontrado.</CommandEmpty>}
+        {!carregando && !erro && !buscaCurta && (
+          <CommandEmpty>Nenhum resultado encontrado.</CommandEmpty>
+        )}
         {telasVisiveis.length > 0 && (
           <CommandGroup heading="Navegação rápida">
             {telasVisiveis.map((comando) => renderizarComando(comando))}
@@ -336,6 +344,11 @@ export function GlobalCommandPalette({
           </CommandGroup>
         )}
       </CommandList>
+      {buscaCurta && (
+        <p role="status" className="px-3 py-2 text-xs text-muted-foreground">
+          Digite mais um caractere para buscar registros da Secretaria.
+        </p>
+      )}
       {carregando && (
         <div
           role="status"
