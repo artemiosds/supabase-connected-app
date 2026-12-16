@@ -60,6 +60,25 @@ function response(payload: JsonObject, status: number, origin: string) {
   });
 }
 
+function isAiProviderConfig(value: unknown): value is AiProviderConfig {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const row = value as Record<string, unknown>;
+  const nullableString = (item: unknown) => item === null || typeof item === "string";
+  const optionalCost = (item: unknown) =>
+    item === undefined || item === null || typeof item === "number" || typeof item === "string";
+  return (
+    typeof row.id === "string" &&
+    typeof row.name === "string" &&
+    typeof row.model === "string" &&
+    typeof row.provider === "string" &&
+    ["openai", "gemini", "anthropic", "azure_openai", "openai_compatible"].includes(row.provider) &&
+    nullableString(row.api_base_url) &&
+    nullableString(row.api_version) &&
+    optionalCost(row.input_cost_per_million) &&
+    optionalCost(row.output_cost_per_million)
+  );
+}
+
 function safeMessages(value: unknown): ChatMessage[] | null {
   if (!Array.isArray(value) || value.length === 0 || value.length > MAX_HISTORY) return null;
   const messages: ChatMessage[] = [];
@@ -453,20 +472,7 @@ Deno.serve(async (request: Request) => {
     const { data: configuredProviders, error: providersError } = await adminClient
       .from("platform_ai_providers")
       .select(
-        [
-          "id",
-          "name",
-          "provider",
-          "model",
-          "api_base_url",
-          "api_version",
-          "is_enabled",
-          "is_primary",
-          "fallback_priority",
-          "status",
-          "input_cost_per_million",
-          "output_cost_per_million",
-        ].join(","),
+        "id,name,provider,model,api_base_url,api_version,is_enabled,is_primary,fallback_priority,status,input_cost_per_million,output_cost_per_million",
       )
       .in("id", allowedProviderIds)
       .eq("is_enabled", true)
@@ -480,7 +486,17 @@ Deno.serve(async (request: Request) => {
         503,
         origin,
       );
-    providerCandidates = (configuredProviders ?? []) as AiProviderConfig[];
+    const rows: unknown[] = configuredProviders ?? [];
+    providerCandidates = rows.filter(isAiProviderConfig);
+    if (providerCandidates.length !== rows.length)
+      return response(
+        {
+          error:
+            "Configuração inválida de provedor de IA autorizado. Solicite revisão ao Administrador Master.",
+        },
+        503,
+        origin,
+      );
   }
 
   if (body.action === "capabilities") {

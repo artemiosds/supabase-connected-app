@@ -17,7 +17,7 @@ Base auditada: `7d5d1ca523ac388b8be37a129734d0de0bc60096`.
 | Aplicação | Build, TypeScript, Vitest, Bun, lint e Deno verdes no mesmo SHA | Pendente |
 | Segurança | Revisão individual das RPCs adicionais, token inválido/expirado/revogado e isolamento; sem ampliar grants | Pendente |
 | Banco | Baseline de migrations e pgTAP verdes; ensaio de candidato não substitui baseline | Pendente |
-| Recuperação | Restore validado pelo custodiante, schema, usuários, storage e integridade | Pendente |
+| Recuperação operacional (manual) | Procedimento documentado; restore em destino separado pelo custodiante, fora da entrega de código | Execução manual |
 | Documentos | E2E de versão, arquivo original, hash, DOCX/PDF e assinatura | Pendente |
 | Cloudflare | Commit implantado, smoke autenticado e configuração de ambiente confirmados | Pendente |
 | Integrações | R2, SMTP, IA e integrações habilitadas testadas com credenciais autorizadas | Pendente |
@@ -25,3 +25,9 @@ Base auditada: `7d5d1ca523ac388b8be37a129734d0de0bc60096`.
 | Aceite | Secretaria piloto e responsáveis registram evidências e aprovação | Pendente |
 
 **Decisão:** não declarar GO público até fechar os gates. A evolução de código pode continuar sem relaxar RLS, alterar migrations históricas ou usar dados reais em testes. O checklist histórico permanece em GO-LIVE-CHECKLIST.md.
+
+## Delimitação da entrega técnica — 15/12/2026
+
+Por definição do responsável, a recuperação do backup será manual. A entrega técnica da Fase 12 abrange a estrutura do aplicativo, migrations, integrações, segurança, testes e documentação de backup/restore; não inclui a execução de uma restauração real. Não confundir o restore operacional do banco com a restauração de versões Word dentro do aplicativo: essa funcionalidade continua sujeita aos testes E2E.
+
+A restauração real permanece um procedimento de operação, com a identidade privada age sob custódia externa. A conclusão técnica não autoriza declarar comprovada uma recuperação que não foi executada, nem equivale automaticamente a aceite da Secretaria ou GO comercial. Não relaxar RLS nem utilizar dados reais em testes.

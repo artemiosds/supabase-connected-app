@@ -35,10 +35,15 @@ SELECT extensions.is(
    JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
    WHERE n.nspname = 'public'
      AND p.prosecdef
-     AND pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE')
-     AND pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE')),
+     AND pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE')
+     AND p.oid NOT IN (
+       'public.get_supplier_portal_data(text)'::regprocedure,
+       'public.submit_supplier_portal_document(text,uuid,text,text,text,text,text,date)'::regprocedure,
+       'public.get_procurement_quote_portal_data(text)'::regprocedure,
+       'public.submit_procurement_quote_portal(text,jsonb)'::regprocedure
+     )),
   0,
-  'no authenticated SECURITY DEFINER function is executable by anon'
+  'only the four individually named token portal SECURITY DEFINER functions can be executed by anon'
 );
 
 SELECT extensions.is(

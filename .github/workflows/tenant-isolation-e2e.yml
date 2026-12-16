@@ -125,6 +125,59 @@ jobs:
           # remain byte-for-byte unchanged across repeated requests.
           DB_URL="$DB_URL" bash scripts/e2e/verify-expiry-dry-run.sh
 
+          # Independent S3 fixture avoids gateway rewriting of SigV4 requests.
+          # No production credentials or data are used.
+          test "$API_URL" = "http://127.0.0.1:54321"
+          export R2_ACCOUNT_ID="e2etest"
+          export R2_ACCESS_KEY_ID="primus-e2e-local"
+          export R2_SECRET_ACCESS_KEY="primus-e2e-local-disposable-secret"
+          export R2_BUCKET_NAME="primus-docs-e2e"
+          export R2_E2E_ENDPOINT="http://127.0.0.1:9000"
+          docker run -d --rm --name primus-e2e-s3 \
+            -p 127.0.0.1:9000:9000 \
+            -e MINIO_ROOT_USER="$R2_ACCESS_KEY_ID" \
+            -e MINIO_ROOT_PASSWORD="$R2_SECRET_ACCESS_KEY" \
+            -e MINIO_API_CORS_ALLOW_ORIGIN="http://127.0.0.1:4173" \
+            quay.io/minio/minio:RELEASE.2025-04-22T22-12-26Z server /data
+          for attempt in $(seq 1 30); do
+            if curl --silent --fail "$R2_E2E_ENDPOINT/minio/health/ready" >/dev/null; then
+              break
+            fi
+            if [ "$attempt" -eq 30 ]; then
+              echo "::error::Disposable S3 service unavailable."
+              exit 1
+            fi
+            sleep 2
+          done
+          node --input-type=module <<'JS'
+          import assert from "node:assert/strict";
+          import { S3Client, CreateBucketCommand, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
+          import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+          const client = new S3Client({
+            region: "us-east-1",
+            endpoint: process.env.R2_E2E_ENDPOINT,
+            forcePathStyle: true,
+            requestChecksumCalculation: "WHEN_REQUIRED",
+            responseChecksumValidation: "WHEN_REQUIRED",
+            credentials: {
+              accessKeyId: process.env.R2_ACCESS_KEY_ID,
+              secretAccessKey: process.env.R2_SECRET_ACCESS_KEY,
+            },
+          });
+          const object = { Bucket: process.env.R2_BUCKET_NAME, Key: "ci-probe.txt" };
+          await client.send(new CreateBucketCommand({ Bucket: object.Bucket }));
+          const put = await getSignedUrl(client, new PutObjectCommand({ ...object, ContentType: "text/plain" }), { expiresIn: 60 });
+          const uploaded = await fetch(put, { method: "PUT", headers: { "Content-Type": "text/plain" }, body: "fixture" });
+          assert.ok(uploaded.ok, "S3 signed upload HTTP " + uploaded.status);
+          const get = await getSignedUrl(client, new GetObjectCommand(object), { expiresIn: 60 });
+          const downloaded = await fetch(get);
+          assert.ok(downloaded.ok, "S3 signed download HTTP " + downloaded.status);
+          assert.equal(await downloaded.text(), "fixture");
+          await client.send(new DeleteObjectCommand(object));
+          client.destroy();
+          console.log("PASS: disposable S3 signed upload, download and exact content.");
+          JS
+
           bun run dev -- --host 127.0.0.1 --port 4173 --strictPort > /tmp/gfs-vite.log 2>&1 &
           echo "$!" > /tmp/gfs-vite.pid
 

@@ -63,6 +63,29 @@ describe("Cloudflare R2 presigned URLs (r2-client.server)", () => {
     );
   });
 
+  it("permite o endpoint S3 local exclusivamente no CI descartável", () => {
+    const env: Record<string, string> = {
+      ...TEST_ENV,
+      CI: "true",
+      NODE_ENV: "development",
+      SUPABASE_URL: "http://127.0.0.1:54321",
+      R2_E2E_ENDPOINT: "http://127.0.0.1:9000",
+    };
+    expect(getR2Config((key) => env[key]).endpoint).toBe(env["R2_E2E_ENDPOINT"]);
+
+    for (const invalid of [
+      { NODE_ENV: "production" },
+      { CI: "false" },
+      { SUPABASE_URL: "https://remote.example.invalid" },
+      { R2_E2E_ENDPOINT: "https://remote.example.invalid" },
+    ]) {
+      const rejected: Record<string, string> = { ...env, ...invalid };
+      expect(() => getR2Config((key) => rejected[key])).toThrow(
+        "Endpoint de armazenamento de teste não autorizado.",
+      );
+    }
+  });
+
   it("rejeita chamadas sem token Bearer válido e sem vínculo no tenant", async () => {
     const unauthReq = new Request("https://primusgestao.pages.dev/api/public/r2-storage", {
       method: "POST",

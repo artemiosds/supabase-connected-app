@@ -1,6 +1,6 @@
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT extensions.plan(6);
+SELECT extensions.plan(8);
 
 -- 1. supplier_portal_tokens RLS
 SELECT extensions.ok(
@@ -53,6 +53,19 @@ SELECT extensions.ok(
     WHERE p.proname = 'get_supplier_portal_data'
   ),
   'function get_supplier_portal_data exists'
+);
+
+-- Both public supplier portal RPCs must reject a malformed token before data access.
+SELECT extensions.is(
+  (public.get_supplier_portal_data('invalid-short-token')->>'success')::boolean,
+  false,
+  'supplier portal refuses malformed read tokens'
+);
+
+SELECT extensions.is(
+  (public.submit_supplier_portal_document('invalid-short-token', NULL::uuid, 'fixture', 'certidao_federal', 'https://example.invalid/fixture', NULL::text, NULL::text, NULL::date)->>'success')::boolean,
+  false,
+  'supplier portal refuses malformed submission tokens'
 );
 
 SELECT * FROM extensions.finish();
