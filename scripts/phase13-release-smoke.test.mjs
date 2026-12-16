@@ -23,9 +23,12 @@ test("release smoke checks public pages and rejects unauthorized storage access"
 test("fails closed when a route fails or storage returns a signed URL", async () => {
   const result = await runReleaseSmoke("https://example.invalid", async (url) => {
     if (url.endsWith("/r2-storage")) {
-      return Response.json({ error: "Unauthorized", downloadUrl: "https://example.invalid/object" }, {
-        status: 401,
-      });
+      return Response.json(
+        { error: "Unauthorized", downloadUrl: "https://example.invalid/object" },
+        {
+          status: 401,
+        },
+      );
     }
     return new Response("bad", { status: 503 });
   });
