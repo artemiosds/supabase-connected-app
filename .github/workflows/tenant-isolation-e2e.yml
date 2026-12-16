@@ -133,25 +133,22 @@ jobs:
           export R2_SECRET_ACCESS_KEY="primus-e2e-local-disposable-secret"
           export R2_BUCKET_NAME="primus-docs-e2e"
           export R2_E2E_ENDPOINT="http://127.0.0.1:9000"
-          docker run -d --rm --name primus-e2e-s3 \
-            -p 127.0.0.1:9000:9000 \
-            -e MINIO_ROOT_USER="$R2_ACCESS_KEY_ID" \
-            -e MINIO_ROOT_PASSWORD="$R2_SECRET_ACCESS_KEY" \
-            -e MINIO_API_CORS_ALLOW_ORIGIN="http://127.0.0.1:4173" \
-            quay.io/minio/minio:RELEASE.2025-04-22T22-12-26Z server /data
+          node scripts/e2e/disposable-s3-fixture.mjs > /tmp/primus-e2e-s3.log 2>&1 &
+          echo "$!" > /tmp/primus-e2e-s3.pid
           for attempt in $(seq 1 30); do
-            if curl --silent --fail "$R2_E2E_ENDPOINT/minio/health/ready" >/dev/null; then
+            if curl --silent --fail "$R2_E2E_ENDPOINT/health" >/dev/null; then
               break
             fi
             if [ "$attempt" -eq 30 ]; then
-              echo "::error::Disposable S3 service unavailable."
+              cat /tmp/primus-e2e-s3.log
+              echo "::error::Disposable S3 fixture unavailable."
               exit 1
             fi
-            sleep 2
+            sleep 1
           done
           node --input-type=module <<'JS'
           import assert from "node:assert/strict";
-          import { S3Client, CreateBucketCommand, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
+          import { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
           import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
           const client = new S3Client({
             region: "us-east-1",
@@ -165,7 +162,6 @@ jobs:
             },
           });
           const object = { Bucket: process.env.R2_BUCKET_NAME, Key: "ci-probe.txt" };
-          await client.send(new CreateBucketCommand({ Bucket: object.Bucket }));
           const put = await getSignedUrl(client, new PutObjectCommand({ ...object, ContentType: "text/plain" }), { expiresIn: 60 });
           const uploaded = await fetch(put, { method: "PUT", headers: { "Content-Type": "text/plain" }, body: "fixture" });
           assert.ok(uploaded.ok, "S3 signed upload HTTP " + uploaded.status);
@@ -173,7 +169,15 @@ jobs:
           const downloaded = await fetch(get);
           assert.ok(downloaded.ok, "S3 signed download HTTP " + downloaded.status);
           assert.equal(await downloaded.text(), "fixture");
+          assert.equal((await client.send(new HeadObjectCommand(object))).ContentLength, 7);
+          const unsigned = new URL(get);
+          unsigned.search = "";
+          assert.equal((await fetch(unsigned)).status, 403);
+          const altered = new URL(get);
+          altered.searchParams.set("X-Amz-Signature", "0".repeat(64));
+          assert.equal((await fetch(altered)).status, 403);
           await client.send(new DeleteObjectCommand(object));
+          await assert.rejects(client.send(new HeadObjectCommand(object)), (error) => error.$metadata?.httpStatusCode === 404);
           client.destroy();
           console.log("PASS: disposable S3 signed upload, download and exact content.");
           JS
