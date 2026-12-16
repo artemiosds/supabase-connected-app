@@ -6,7 +6,14 @@
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 
+const revision = process.env["CF_PAGES_COMMIT_SHA"] ?? "";
+
 export default defineConfig({
+  vite: {
+    define: {
+      __PRIMUS_REVISION__: JSON.stringify(/^[a-f0-9]{40}$/i.test(revision) ? revision : ""),
+    },
+  },
   // Pages needs the full SSR worker bundle, not only the Vite client assets.
   ...(process.env["CF_PAGES"] === "1"
     ? {
