@@ -183,6 +183,19 @@ export function SinoAlertas() {
     const limite = dataLimiteAvisosISO(new Date());
 
     async function carregarAvisos() {
+      // Inicia a consulta independente antes de aguardar as demais.
+      const cotacoesFetch = db
+        .from("procurement_quote_requests")
+        .select(
+          "id,process_id,supplier_id,submission_protocol,submitted_at,suppliers(legal_name,trade_name),procurement_processes(number,title)",
+        )
+        .eq("tenant_id", tenantId)
+        .eq("status", "submitted")
+        .order("submitted_at", { ascending: false })
+        .limit(20)
+        .then(({ data, error }) => ({ data: data ?? [], falhou: !!error }))
+        .then(undefined, () => ({ data: [] as unknown[], falhou: true }));
+
       const [contratos, documentos, followups, capabilities] = await Promise.all([
         carregarTodasAsPaginas((inicio, fim) =>
           db
@@ -223,18 +236,7 @@ export function SinoAlertas() {
         db.rpc("get_document_capabilities", { p_tenant_id: tenantId }),
       ]);
 
-      // Carrega propostas eletrônicas recebidas (status = submitted) concorrentemente
-      const cotacoesFetch = db
-        .from("procurement_quote_requests")
-        .select(
-          "id,process_id,supplier_id,submission_protocol,submitted_at,suppliers(legal_name,trade_name),procurement_processes(number,title)",
-        )
-        .eq("tenant_id", tenantId)
-        .eq("status", "submitted")
-        .order("submitted_at", { ascending: false })
-        .limit(20)
-        .then(({ data, error }) => ({ data: data ?? [], falhou: !!error }))
-        .then(undefined, () => ({ data: [] as unknown[], falhou: true }));
+      if (!ativo || tenantRef.current !== tenantId) return;
 
       const contractIds = contratos.data.map((contract) => contract.id);
       const [itensContratos, movimentacoes] =
