@@ -526,7 +526,17 @@ export function TenantIntegrationsSettings() {
           retornam ao navegador.
         </p>
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-8">
+        {selecionado && !loading && !loadError && (
+          <EmailNotificationsCockpit
+            diagnostic={canalDiagnostico}
+            simulacao={simulacaoAlertas}
+            onTestarEmail={(destinatario) => void testEmail(destinatario)}
+            isTestingEmail={testingEmail}
+            testResult={testResult}
+            canEdit={canEdit}
+          />
+        )}
         {!selecionado ? (
           <Alert>
             <AlertTitle>Selecione uma Secretaria</AlertTitle>
@@ -627,14 +637,6 @@ export function TenantIntegrationsSettings() {
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                  <EmailNotificationsCockpit
-                    diagnostic={canalDiagnostico}
-                    simulacao={simulacaoAlertas}
-                    onTestarEmail={(destinatario) => void testEmail(destinatario)}
-                    isTestingEmail={testingEmail}
-                    testResult={testResult}
-                    canEdit={canEdit}
-                  />
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div className="space-y-2">
                       <Label htmlFor="integration-email-from-name">Nome do remetente</Label>
