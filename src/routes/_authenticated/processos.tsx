@@ -256,7 +256,8 @@ function Processos() {
         .eq("process_id", abertoId),
       db
         .from("procurement_price_approvals")
-        .select("item_id", { count: "exact", head: true })
+        .select("procurement_item_id", { count: "exact", head: true })
+        .eq("status", "approved")
         .eq("tenant_id", tenantId)
         .eq("process_id", abertoId),
       db
