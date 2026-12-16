@@ -50,8 +50,7 @@ export async function backupR2({ client, commands, bucket, outputDir }) {
           callback(null, chunk);
         },
       });
-      const source =
-        result.Body instanceof Readable ? result.Body : Readable.from(result.Body);
+      const source = result.Body instanceof Readable ? result.Body : Readable.from(result.Body);
       await pipeline(
         source,
         measure,
@@ -112,7 +111,9 @@ async function main() {
       bucket,
       outputDir: process.argv[2] ?? "backup/storage/r2",
     });
-    console.log("R2 backup: " + manifest.object_count + " objects; " + manifest.total_size_bytes + " bytes.");
+    console.log(
+      "R2 backup: " + manifest.object_count + " objects; " + manifest.total_size_bytes + " bytes.",
+    );
   } finally {
     client.destroy();
   }
