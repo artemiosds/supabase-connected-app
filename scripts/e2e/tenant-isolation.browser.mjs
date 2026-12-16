@@ -1241,7 +1241,8 @@ async function verifyProcurementLifecycle() {
     await contractInputs.nth(4).fill("Gestor sintético");
     await contractInputs.nth(5).fill("Fiscal sintético");
     await contractDialog.getByRole("button", { name: "Salvar contrato", exact: true }).click();
-    await page.getByText(/Contrato cadastrado e 1 cotaç.*vinculada/).waitFor();
+    await page.getByText("Contrato cadastrado.", { exact: true }).waitFor();
+    await contractDialog.waitFor({ state: "hidden" });
     await page.getByText(new RegExp(contractNumber)).waitFor();
 
     const contractRows = await readRows(
@@ -1504,7 +1505,7 @@ async function verifyProcurementLifecycle() {
     let amendmentDialog = page
       .getByRole("dialog")
       .filter({ hasText: "Termo aditivo / Apostilamento — Contrato " + contractNumber });
-    await amendmentDialog.locator("textarea").fill("Justificativa técnica sintética do processo E2E");
+    await amendmentDialog.locator("textarea").fill("Justificativa do processo E2E");
     await amendmentDialog.locator("input").nth(0).fill("Aditivo inválido E2E");
     await amendmentDialog.locator("input[type=date]").nth(0).fill(contractRows.body[0].end_date);
     await amendmentDialog.getByRole("button", { name: "Registrar", exact: true }).click();
@@ -1529,7 +1530,7 @@ async function verifyProcurementLifecycle() {
     amendmentDialog = page
       .getByRole("dialog")
       .filter({ hasText: "Termo aditivo / Apostilamento — Contrato " + contractNumber });
-    await amendmentDialog.locator("textarea").fill("Justificativa técnica sintética do processo E2E");
+    await amendmentDialog.locator("textarea").fill("Justificativa do processo E2E");
     await amendmentDialog.locator("input").nth(0).fill("1º Aditivo E2E");
     await amendmentDialog.locator("input[type=date]").nth(0).fill("2028-11-15");
     await amendmentDialog.locator("input[type=date]").nth(1).fill("2026-11-16");
@@ -1555,7 +1556,7 @@ async function verifyProcurementLifecycle() {
     amendmentDialog = page
       .getByRole("dialog")
       .filter({ hasText: "Termo aditivo / Apostilamento — Contrato " + contractNumber });
-    await amendmentDialog.locator("textarea").fill("Justificativa técnica sintética do processo E2E");
+    await amendmentDialog.locator("textarea").fill("Justificativa do processo E2E");
     await amendmentDialog.locator("input").nth(0).fill("2º Aditivo E2E");
     await amendmentDialog.getByRole("combobox").click();
     await page.getByRole("option", { name: "Acréscimo de valor", exact: true }).click();
@@ -1591,13 +1592,16 @@ async function verifyProcurementLifecycle() {
     amendmentDialog = page
       .getByRole("dialog")
       .filter({ hasText: "Termo aditivo / Apostilamento — Contrato " + contractNumber });
-    await amendmentDialog.locator("textarea").fill("Justificativa técnica sintética do processo E2E");
+    await amendmentDialog.locator("textarea").fill("Justificativa do processo E2E");
     await amendmentDialog.locator("input").nth(0).fill("3º Aditivo inválido E2E");
     await amendmentDialog.getByRole("combobox").click();
     await page.getByRole("option", { name: "Supressão de valor", exact: true }).click();
     await amendmentDialog.locator("input").nth(1).fill("130");
     await amendmentDialog.getByRole("button", { name: "Registrar", exact: true }).click();
-    await page.getByText(/Confirme que há acordo consensual formal/).first().waitFor();
+    await page
+      .getByText(/Confirme que há acordo consensual formal/)
+      .first()
+      .waitFor();
     await amendmentDialog.getByRole("checkbox", { name: /acordo consensual formal/ }).check();
     await amendmentDialog.getByRole("button", { name: "Registrar", exact: true }).click();
     await page
@@ -1618,7 +1622,7 @@ async function verifyProcurementLifecycle() {
     );
     assert.equal(rejectedSuppression.body.length, 2);
 
-    await amendmentDialog.locator("textarea").fill("Justificativa técnica sintética do processo E2E");
+    await amendmentDialog.locator("textarea").fill("Justificativa do processo E2E");
     await amendmentDialog.locator("input").nth(0).fill("3º Aditivo E2E");
     await amendmentDialog.locator("input").nth(1).fill("3");
     await amendmentDialog.locator("input[type=date]").nth(0).fill("2026-11-16");
@@ -1644,7 +1648,7 @@ async function verifyProcurementLifecycle() {
     amendmentDialog = page
       .getByRole("dialog")
       .filter({ hasText: "Termo aditivo / Apostilamento — Contrato " + contractNumber });
-    await amendmentDialog.locator("textarea").fill("Justificativa técnica sintética do processo E2E");
+    await amendmentDialog.locator("textarea").fill("Justificativa do processo E2E");
     await amendmentDialog.locator("input").nth(0).fill("4º Aditivo E2E");
     await amendmentDialog.getByRole("combobox").click();
     await page.getByRole("option", { name: "Outro", exact: true }).click();
