@@ -1,0 +1,27 @@
+name: Phase 13 release smoke
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/phase13-release-smoke*.mjs"
+      - ".github/workflows/phase13-release-smoke.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify smoke test logic
+        run: node --test scripts/phase13-release-smoke.test.mjs
+      - name: Check deployed public origin
+        if: github.event_name == 'workflow_dispatch'
+        run: node scripts/phase13-release-smoke.mjs
