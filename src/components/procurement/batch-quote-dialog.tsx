@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { Receipt } from "lucide-react";
 import { toast } from "sonner";
 import { db } from "@/lib/db";
-import { deleteFileFromR2 } from "@/lib/r2-storage-client";
+import { attachQuoteEvidence, validQuoteEvidence } from "@/lib/quote-evidence";
 import { useTenant } from "@/hooks/use-tenant";
 import { useAuth } from "@/hooks/use-auth";
 import { formatarMoeda } from "@/lib/contratacao";
@@ -48,15 +48,6 @@ type Props = {
   suppliers: Supplier[];
   canManage?: boolean;
   onSaved: () => Promise<void>;
-};
-const extensions: Record<string, string> = {
-  "application/pdf": "pdf",
-  "application/msword": "doc",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
-  "application/vnd.ms-excel": "xls",
-  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
-  "image/jpeg": "jpg",
-  "image/png": "png",
 };
 const today = () => new Date().toLocaleDateString("sv-SE");
 const emptyHeader = () => ({
@@ -156,11 +147,10 @@ export function BatchQuoteDialog({
   }
   async function save() {
     if (lock.current || !inScope() || invalid || !parsed.validInserts.length) return;
-    if (!file || !extensions[file.type] || file.size <= 0 || file.size > 20 * 1024 * 1024) {
+    if (!file || !validQuoteEvidence(file)) {
       setError("Anexe a proposta formal em PDF, DOC, DOCX, XLS, XLSX, JPG ou PNG de até 20 MB.");
       return;
     }
-    const extension = extensions[file.type];
     if (
       ![
         header.sourceName,
@@ -269,49 +259,11 @@ export function BatchQuoteDialog({
       for (const row of payload) {
         if (!inScope()) return;
         if (check.data.find((q) => q.id === row.id)?.evidence_storage_path) continue;
-        const path =
-          tenantId +
-          "/procurement-quotes/" +
-          row.procurement_item_id +
-          "/" +
-          row.id +
-          "/" +
-          crypto.randomUUID() +
-          "." +
-          extension;
         try {
-          // A aprovação exige o objeto privado e os metadados de cada proposta.
-          const { error } = await db.storage.from("gfs-private-documents").upload(path, file, {
-            contentType: file.type,
-            upsert: false,
-          });
-          if (error) throw new Error(error.message);
-        } catch (uploadErr) {
-          throw new Error(
-            "Cotações gravadas. Falta vincular comprovante: " +
-              (uploadErr instanceof Error ? uploadErr.message : String(uploadErr)),
-          );
-        }
-        const linked = await db
-          .from("procurement_price_quotes")
-          .update({
-            evidence_storage_path: path,
-            evidence_file_name: file.name,
-            evidence_mime_type: file.type,
-            evidence_file_size: file.size,
-            updated_by: userId,
-          })
-          .eq("tenant_id", tenantId)
-          .eq("id", row.id!)
-          .select("id")
-          .single();
-        if (linked.error) {
-          await deleteFileFromR2({
-            storagePath: path,
-            tenantId,
-            storageProvider: "supabase_storage",
-          }).catch(() => undefined);
-          throw new Error("Cotações gravadas. Confira os comprovantes e tente concluir novamente.");
+          await attachQuoteEvidence(tenantId, userId, row.procurement_item_id, row.id!, file, true);
+        } catch (error) {
+          const reason = error instanceof Error ? error.message : "Confira o comprovante.";
+          throw new Error("Cotações gravadas. " + reason);
         }
       }
       setPending(null);
