@@ -936,13 +936,10 @@ async function verifyProcurementLifecycle() {
     const createDialog = page
       .getByRole("dialog")
       .filter({ hasText: "Novo processo de contratação" });
-    const processForm = createDialog.locator("form");
-    const processInputs = processForm.locator("input");
-    await processInputs.nth(0).fill(processNumber);
-    await processInputs.nth(1).fill(processTitle);
-    await processInputs.nth(2).fill("Farmácia E2E");
-    await processInputs.nth(3).fill("Equipe sintética");
-    await processInputs.nth(4).fill("140");
+    await createDialog.getByLabel("Nº do processo *", { exact: true }).fill(processNumber);
+    await createDialog.getByLabel("Objeto *", { exact: true }).fill(processTitle);
+    await createDialog.getByLabel("Setor requisitante", { exact: true }).fill("Farmácia E2E");
+    await createDialog.getByLabel("Valor estimado (R$)", { exact: true }).fill("140");
     await createDialog.getByRole("button", { name: "Criar processo", exact: true }).click();
     await createDialog.waitFor({ state: "hidden" });
 
