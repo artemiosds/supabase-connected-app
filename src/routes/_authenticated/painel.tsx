@@ -441,7 +441,7 @@ function Painel() {
                   <p className="mt-1 text-xs leading-relaxed text-primary-foreground/80">
                     Itens vencidos
                   </p>
-                  <p className="text-[11px] text-primary-foreground/65">
+                  <p className="text-xs text-primary-foreground/90">
                     {indicadores.expired ?? 0} cert. · {indicadores.contractsExpired ?? 0} contr.
                   </p>
                 </div>
@@ -458,7 +458,7 @@ function Painel() {
                   <p className="mt-1 text-xs leading-relaxed text-primary-foreground/80">
                     Vencem em 30 dias
                   </p>
-                  <p className="text-[11px] text-primary-foreground/65">
+                  <p className="text-xs text-primary-foreground/90">
                     {indicadores.expiring ?? 0} cert. · {indicadores.contractsExpiring ?? 0} contr.
                   </p>
                 </div>
