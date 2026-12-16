@@ -23,10 +23,14 @@ if (
 const hash = (value) => createHash("sha256").update(value).digest("hex");
 const hmac = (key, value) => createHmac("sha256", key).update(value).digest();
 const encode = (value) =>
-  encodeURIComponent(value).replace(/[!'()*]/g, (character) =>
-    "%" + character.charCodeAt(0).toString(16).toUpperCase(),
+  encodeURIComponent(value).replace(
+    /[!'()*]/g,
+    (character) => "%" + character.charCodeAt(0).toString(16).toUpperCase(),
   );
-const normalizedHeader = (value) => String(value ?? "").trim().replace(/\s+/g, " ");
+const normalizedHeader = (value) =>
+  String(value ?? "")
+    .trim()
+    .replace(/\s+/g, " ");
 const objects = new Map();
 
 function verify(req, url, body) {
