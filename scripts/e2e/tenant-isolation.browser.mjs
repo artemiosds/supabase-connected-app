@@ -953,7 +953,16 @@ async function verifyProcurementLifecycle() {
     await detailDialog.getByText("Etapa atual:", { exact: false }).waitFor();
 
     await detailDialog.getByRole("button", { name: "Avançar etapa", exact: false }).click();
-    await page.getByText(/Conclua os 2 item\(ns\) pendente\(s\)/).waitFor();
+    const transitionDialog = page.getByRole("dialog", {
+      name: "Avançar etapa e passar o bastão",
+    });
+    await transitionDialog.getByText(/Conclua os 2 item\(ns\) pendente\(s\)/).waitFor();
+    assert.equal(
+      await transitionDialog.getByRole("button", { name: "Confirmar avanço" }).isDisabled(),
+      true,
+    );
+    await transitionDialog.getByRole("button", { name: "Cancelar", exact: true }).click();
+    await transitionDialog.waitFor({ state: "hidden" });
     const beforeAdvance = await readRows(
       "procurement_processes",
       {
@@ -966,11 +975,25 @@ async function verifyProcurementLifecycle() {
     assert.equal(beforeAdvance.body.length, 1);
     assert.equal(beforeAdvance.body[0].stage, "planejamento");
 
-    await detailDialog
-      .getByRole("checkbox", { name: "Concluir: DFD — Documento de Formalização da Demanda" })
-      .click();
-    await detailDialog.getByRole("checkbox", { name: "Concluir: Previsão no PCA" }).click();
+    for (const name of [
+      "Concluir: DFD — Documento de Formalização da Demanda",
+      "Concluir: Previsão no PCA",
+    ]) {
+      const checkbox = detailDialog.getByRole("checkbox", { name, exact: true });
+      await checkbox.click();
+      await page.waitForFunction(
+        (label) =>
+          Array.from(document.querySelectorAll('[role="checkbox"]')).some(
+            (element) =>
+              element.getAttribute("aria-label") === label &&
+              element.getAttribute("aria-checked") === "true",
+          ),
+        name,
+      );
+    }
     await detailDialog.getByRole("button", { name: "Avançar etapa", exact: false }).click();
+    await transitionDialog.getByRole("button", { name: "Confirmar avanço" }).click();
+    await transitionDialog.waitFor({ state: "hidden" });
 
     let transitioned = false;
     for (let attempt = 0; attempt < 20; attempt++) {
