@@ -1761,6 +1761,12 @@ async function verifyProcurementLifecycle() {
       .getByRole("button", { name: "Encaminhar mapa para aprovação e assinatura" })
       .click();
     const mapTitle = `Mapa comparativo — ${processNumber}`;
+    await page.waitForURL(/\/documentos\?documento=/);
+    const mapPreview = page.getByRole("dialog").filter({ hasText: mapTitle });
+    await mapPreview.waitFor();
+    await page.keyboard.press("Escape");
+    await mapPreview.waitFor({ state: "hidden" });
+    await page.getByRole("tab", { name: /Gerados/ }).click();
     const mapRow = page.getByRole("row").filter({ hasText: mapTitle });
     await mapRow.waitFor();
     const mapSnapshots = await readRows(
@@ -1810,7 +1816,7 @@ async function verifyProcurementLifecycle() {
     } finally {
       await reviewerContext.close();
     }
-    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.goto(`${appUrl}/documentos`, { waitUntil: "domcontentloaded" });
     await page.getByRole("tab", { name: /Gerados/ }).click();
     page.once("dialog", (dialog) => dialog.accept());
     await mapRow.getByRole("button", { name: "Assinar", exact: true }).click();
