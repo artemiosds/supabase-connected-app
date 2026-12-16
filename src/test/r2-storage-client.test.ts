@@ -164,6 +164,7 @@ describe("r2-storage-client", () => {
     expect(fetchMock).toHaveBeenNthCalledWith(
       2,
       "https://signed.r2.cloudflarestorage.com/get-object?X-Amz-Signature=dl",
+      { signal: expect.any(AbortSignal) },
     );
   });
 
