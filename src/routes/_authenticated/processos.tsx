@@ -1777,6 +1777,8 @@ function DadosEstruturados(props: {
   const [saving, setSaving] = useState(false);
   const [gerandoDossieTce, setGerandoDossieTce] = useState(false);
   const [itemFormOpen, setItemFormOpen] = useState(false);
+  const quoteLock = useRef(false);
+  const pendingQuote = useRef<{ id: string; scope: string; fingerprint: string } | null>(null);
   const [quoteTarget, setQuoteTarget] = useState<string | null>(null);
   const [budgetFormOpen, setBudgetFormOpen] = useState(false);
   const [mapaAberto, setMapaAberto] = useState(false);
@@ -2045,7 +2047,19 @@ function DadosEstruturados(props: {
 
   async function salvarCotacao(event: React.FormEvent) {
     event.preventDefault();
-    if (!quoteTarget) return;
+    if (!quoteTarget || saving || quoteLock.current) return;
+    quoteLock.current = true;
+    try {
+      await registrarCotacao(quoteTarget);
+    } catch {
+      toast.error("Não foi possível confirmar a cotação. Confira a conexão e tente novamente.");
+    } finally {
+      quoteLock.current = false;
+      setSaving(false);
+    }
+  }
+
+  async function registrarCotacao(itemId: string) {
     const quoteQuantity = numeroDecimal(quoteForm.quantity);
     const unitPrice = numeroDecimal(quoteForm.unit_price);
     const deliveryCost = numeroDecimal(quoteForm.delivery_cost || "0");
@@ -2064,7 +2078,7 @@ function DadosEstruturados(props: {
       toast.error("A referência da cotação deve usar HTTPS.");
       return;
     }
-    const item = items.find((entry) => entry.id === quoteTarget);
+    const item = items.find((entry) => entry.id === itemId);
     const supplier = suppliers.find((entry) => entry.id === quoteForm.supplier_id);
     if (
       quoteForm.source_type === "fornecedor" &&
@@ -2090,76 +2104,115 @@ function DadosEstruturados(props: {
       toast.error("Envie um PDF, DOC, DOCX, XLS, XLSX, JPG ou PNG não vazio de até 20 MB.");
       return;
     }
+    const payload = {
+      tenant_id: props.tenantId,
+      procurement_item_id: itemId,
+      supplier_id: quoteForm.supplier_id === "sem_fornecedor" ? null : quoteForm.supplier_id,
+      source_name: quoteForm.source_name.trim() || supplier?.legal_name || "",
+      source_type: quoteForm.source_type,
+      supplier_selection_justification:
+        quoteForm.source_type === "fornecedor"
+          ? quoteForm.supplier_selection_justification.trim()
+          : null,
+      reference_identifier: quoteForm.reference_identifier.trim() || null,
+      reference_url: quoteForm.reference_url.trim() || null,
+      quoted_at: quoteForm.quoted_at,
+      accessed_at: quoteForm.accessed_at ? new Date(quoteForm.accessed_at).toISOString() : null,
+      supplier_response_deadline: quoteForm.supplier_response_deadline || null,
+      supplier_consultation_sent_at:
+        quoteForm.source_type === "fornecedor" ? quoteForm.supplier_consultation_sent_at : null,
+      supplier_consultation_response_deadline:
+        quoteForm.source_type === "fornecedor"
+          ? quoteForm.supplier_consultation_response_deadline
+          : null,
+      source_tax_id: quoteForm.source_tax_id.trim() || supplier?.cnpj || null,
+      source_contact_name: quoteForm.source_contact_name.trim() || supplier?.contact_name || null,
+      source_contact_email:
+        quoteForm.source_contact_email.trim() || supplier?.contact_email || null,
+      source_contact_phone:
+        quoteForm.source_contact_phone.trim() || supplier?.contact_phone || null,
+      source_address:
+        quoteForm.source_address.trim() ||
+        [
+          supplier?.street,
+          supplier?.street_number,
+          supplier?.complement,
+          supplier?.neighborhood,
+          supplier?.city,
+          supplier?.state,
+          supplier?.postal_code,
+        ]
+          .filter(Boolean)
+          .join(", ") ||
+        null,
+      brand_model: quoteForm.brand_model.trim() || null,
+      delivery_term: quoteForm.delivery_term.trim() || null,
+      payment_terms: quoteForm.payment_terms.trim() || null,
+      warranty_terms: quoteForm.warranty_terms.trim() || null,
+      quantity: quoteQuantity,
+      unit_price: unitPrice,
+      delivery_cost: deliveryCost,
+      notes: quoteForm.notes.trim() || null,
+      created_by: props.userId,
+      updated_by: props.userId,
+    };
+    const scope = JSON.stringify([props.tenantId, props.userId, itemId]);
+    const fingerprint = JSON.stringify(payload);
+    const pending = pendingQuote.current;
+    const previous = pending?.scope === scope ? pending : null;
+    const id = previous?.id ?? crypto.randomUUID();
     setSaving(true);
-    const { data: savedQuote, error } = await db
-      .from("procurement_price_quotes")
-      .insert({
-        tenant_id: props.tenantId,
-        procurement_item_id: quoteTarget,
-        supplier_id: quoteForm.supplier_id === "sem_fornecedor" ? null : quoteForm.supplier_id,
-        source_name: quoteForm.source_name.trim() || supplier?.legal_name || "",
-        source_type: quoteForm.source_type,
-        supplier_selection_justification:
-          quoteForm.source_type === "fornecedor"
-            ? quoteForm.supplier_selection_justification.trim()
-            : null,
-        reference_identifier: quoteForm.reference_identifier.trim() || null,
-        reference_url: quoteForm.reference_url.trim() || null,
-        quoted_at: quoteForm.quoted_at,
-        accessed_at: quoteForm.accessed_at ? new Date(quoteForm.accessed_at).toISOString() : null,
-        supplier_response_deadline: quoteForm.supplier_response_deadline || null,
-        supplier_consultation_sent_at:
-          quoteForm.source_type === "fornecedor" ? quoteForm.supplier_consultation_sent_at : null,
-        supplier_consultation_response_deadline:
-          quoteForm.source_type === "fornecedor"
-            ? quoteForm.supplier_consultation_response_deadline
-            : null,
-        source_tax_id: quoteForm.source_tax_id.trim() || supplier?.cnpj || null,
-        source_contact_name: quoteForm.source_contact_name.trim() || supplier?.contact_name || null,
-        source_contact_email:
-          quoteForm.source_contact_email.trim() || supplier?.contact_email || null,
-        source_contact_phone:
-          quoteForm.source_contact_phone.trim() || supplier?.contact_phone || null,
-        source_address:
-          quoteForm.source_address.trim() ||
-          [
-            supplier?.street,
-            supplier?.street_number,
-            supplier?.complement,
-            supplier?.neighborhood,
-            supplier?.city,
-            supplier?.state,
-            supplier?.postal_code,
-          ]
-            .filter(Boolean)
-            .join(", ") ||
-          null,
-        brand_model: quoteForm.brand_model.trim() || null,
-        delivery_term: quoteForm.delivery_term.trim() || null,
-        payment_terms: quoteForm.payment_terms.trim() || null,
-        warranty_terms: quoteForm.warranty_terms.trim() || null,
-        quantity: quoteQuantity,
-        unit_price: unitPrice,
-        delivery_cost: deliveryCost,
-        notes: quoteForm.notes.trim() || null,
-        created_by: props.userId,
-        updated_by: props.userId,
-      })
-      .select("id")
-      .single();
-    if (error) {
-      setSaving(false);
-      toast.error(error.message);
-      return;
+    const findQuote = () =>
+      db
+        .from("procurement_price_quotes")
+        .select("id")
+        .eq("tenant_id", props.tenantId)
+        .eq("procurement_item_id", itemId)
+        .eq("created_by", props.userId)
+        .eq("id", id)
+        .maybeSingle();
+
+    // Uma tentativa sem confirmação conserva o UUID até a reconciliação.
+    let confirmed = false;
+    if (previous) {
+      const check = await findQuote();
+      if (check.error) throw check.error;
+      confirmed = Boolean(check.data);
+      if (confirmed && previous.fingerprint !== fingerprint) {
+        pendingQuote.current = null;
+        setQuoteTarget(null);
+        setEvidenceFile(null);
+        toast.warning("A cotação anterior foi salva. Confira os dados antes de incluir outra.");
+        await carregarDados();
+        return;
+      }
     }
+    if (!confirmed) {
+      pendingQuote.current = { id, scope, fingerprint };
+      const result = await db
+        .from("procurement_price_quotes")
+        .insert({ ...payload, id })
+        .select("id")
+        .single();
+      if (result.error) {
+        if (result.error.code !== "23505" && /^[A-Z0-9]{5}$/.test(result.error.code)) {
+          pendingQuote.current = null;
+          toast.error(result.error.message);
+          return;
+        }
+        const check = await findQuote();
+        if (!check.data) throw result.error;
+      }
+    }
+    pendingQuote.current = null;
     let evidenceWarning: string | null = null;
     if (evidenceFile) {
       try {
         await attachQuoteEvidence(
           props.tenantId,
           props.userId,
-          quoteTarget,
-          savedQuote.id,
+          itemId,
+          id,
           evidenceFile,
           quoteForm.source_type === "fornecedor",
         );
@@ -2168,7 +2221,6 @@ function DadosEstruturados(props: {
           uploadErr instanceof Error ? uploadErr.message : "Falha ao enviar o comprovante.";
       }
     }
-    setSaving(false);
     setQuoteTarget(null);
     setEvidenceFile(null);
     setQuoteForm({
