@@ -1329,7 +1329,7 @@ function Processos() {
               due_date,
               handoff_note,
             }) => {
-              const { error } = await db
+              const { data, error } = await db
                 .from("procurement_processes")
                 .update({
                   stage: destino,
@@ -1339,10 +1339,15 @@ function Processos() {
                   updated_by: userId,
                 })
                 .eq("id", aberto.id)
-                .eq("tenant_id", selecionado?.id ?? "");
-              if (error) {
-                toast.error(error.message);
-                return;
+                .eq("tenant_id", selecionado?.id ?? "")
+                .eq("stage", aberto.stage)
+                .select("id")
+                .maybeSingle();
+              if (error || !data) {
+                toast.error(
+                  error?.message ?? "A etapa mudou ou não está disponível. Atualize o processo.",
+                );
+                return false;
               }
               const nomeProxima = ETAPAS.find((e) => e.id === destino)?.nome ?? destino;
               toast.success(
@@ -1350,8 +1355,8 @@ function Processos() {
                   ? `Processo avançado para ${nomeProxima}. Nota: ${handoff_note}`
                   : `Processo avançado para ${nomeProxima} com sucesso.`,
               );
-              setTransicaoAberta(false);
               void carregar();
+              return true;
             }}
           />
         </>
