@@ -1,11 +1,13 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { PortalAuthShell } from "@/components/portal-auth-shell";
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+
+declare const __PRIMUS_REVISION__: string;
 
 type PortalEntrada = "master" | "secretaria" | "suporte";
 
@@ -61,6 +63,7 @@ function Entrar() {
   const [senha, setSenha] = useState("");
   const [mostrarSenha, setMostrarSenha] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  const envioEmCurso = useRef(false);
   const [enviando, setEnviando] = useState(false);
 
   useEffect(() => {
@@ -73,15 +76,23 @@ function Entrar() {
 
   async function aoEnviar(e: FormEvent) {
     e.preventDefault();
+    if (envioEmCurso.current) return;
+    envioEmCurso.current = true;
     setErro(null);
     setEnviando(true);
-    const erroLogin = await signIn(email.trim(), senha);
-    setEnviando(false);
-    if (erroLogin) {
-      setErro(erroLogin);
-      return;
+    try {
+      const erroLogin = await signIn(email.trim(), senha);
+      if (erroLogin) {
+        setErro(erroLogin);
+        return;
+      }
+      irParaPortal();
+    } catch {
+      setErro("Não foi possível concluir o acesso. Confira a conexão e tente novamente.");
+    } finally {
+      envioEmCurso.current = false;
+      setEnviando(false);
     }
-    irParaPortal();
   }
 
   return (
@@ -146,6 +157,11 @@ function Entrar() {
           Criar conta
         </Link>
       </div>
+      {typeof __PRIMUS_REVISION__ === "string" && __PRIMUS_REVISION__ && (
+        <p className="mt-4 text-center text-xs text-muted-foreground">
+          Versão {__PRIMUS_REVISION__.slice(0, 12)}
+        </p>
+      )}
     </PortalAuthShell>
   );
 }
