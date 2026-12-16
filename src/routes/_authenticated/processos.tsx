@@ -925,15 +925,6 @@ function Processos() {
             icon={FileText}
             title="Nenhum processo cadastrado"
             description="Esta Secretaria ainda não iniciou processos de contratação no sistema."
-            {...(docCaps.can_create
-              ? {
-                  action: {
-                    label: "Novo processo",
-                    onClick: () => setNovo(true),
-                    icon: Plus,
-                  },
-                }
-              : {})}
           />
         ) : (
           <EmptyState
