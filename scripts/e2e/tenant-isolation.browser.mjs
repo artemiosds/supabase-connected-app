@@ -867,6 +867,13 @@ async function verifyProcurementLifecycle() {
   try {
     await page.goto(`${appUrl}/entrar?portal=secretaria`, { waitUntil: "networkidle" });
     await page.getByLabel("E-mail").fill("e2e.secretaria.a@example.invalid");
+    const offlineNotice = page.getByText(/Sem conexão\. Mantenha a página aberta/);
+    await context.setOffline(true);
+    await offlineNotice.waitFor();
+    await context.setOffline(false);
+    await offlineNotice.waitFor({ state: "hidden" });
+    assert.equal(await page.getByLabel("E-mail").inputValue(), "e2e.secretaria.a@example.invalid");
+    console.log("PASS connectivity: offline notice cleared without losing form values");
     await page.locator("#senha").fill(password);
     await Promise.all([
       page.waitForURL(/\/painel(?:[/?#]|$)/),
@@ -1147,12 +1154,24 @@ async function verifyProcurementLifecycle() {
       "https://example.invalid/e2e-cotacao-a",
       "Fornecedor Sintético Exclusivo A",
     );
+    const quoteRoute = "**/rest/v1/procurement_price_quotes**";
+    let writes = 0;
+    await page.route(quoteRoute, async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      writes++;
+      const committed = await route.fetch();
+      assert.ok(committed.ok(), "quote must be persisted before dropping the response");
+      await route.abort("failed");
+    });
     await addQuote(
       "Fonte pública sintética B",
       "11",
       "20",
       "https://example.invalid/e2e-cotacao-b",
     );
+    await page.unroute(quoteRoute);
+    assert.equal(writes, 1, "lost response must not resubmit the quote");
+    console.log("PASS quote recovery: committed insert confirmed after lost response");
 
     await composition.getByRole("tab", { name: "Orçamento", exact: true }).click();
     await composition.getByRole("button", { name: "Adicionar dotação", exact: true }).click();
