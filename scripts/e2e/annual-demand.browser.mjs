@@ -16,7 +16,7 @@ export async function verifyAnnualDemand({ page, reviewer, appUrl, tenantId, rea
   const card = (tab) => tab.locator("article").filter({ hasText: title });
   await open(page);
   await page.getByLabel("Objeto da demanda").fill(title);
-  await page.getByLabel("Justificativa", { exact: true }).fill(justification);
+  await page.getByLabel("Justificativa *", { exact: true }).fill(justification);
   await page.getByRole("button", { name: "Adicionar item" }).click();
   for (const [index, item] of items.entries()) {
     const row = page.getByRole("group", { name: "Item " + (index + 1), exact: true });
