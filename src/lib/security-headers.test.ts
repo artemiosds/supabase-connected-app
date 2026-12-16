@@ -56,6 +56,9 @@ describe("security-headers", () => {
     expect(buildSecurityHeaders(local, true)["Content-Security-Policy"]).toContain(
       "http://127.0.0.1:9000",
     );
+    expect(buildSecurityHeaders(local, true)["Content-Security-Policy"]).toContain(
+      "img-src 'self' data: blob: https://*.supabase.co https://*.r2.cloudflarestorage.com http://127.0.0.1:54321 http://localhost:54321 http://127.0.0.1:9000",
+    );
     expect(buildSecurityHeaders(local)["Content-Security-Policy"]).not.toContain(
       "http://127.0.0.1:9000",
     );
