@@ -1742,13 +1742,11 @@ async function verifyProcurementLifecycle() {
       .getByPlaceholder("Explique por que o método é adequado à série de preços e ao objeto.")
       .fill("Mediana da série sintética de preços efetivos para comprovar o cálculo.");
     await mapDialog
-      .getByPlaceholder(
-        "Registre a impossibilidade de obter três preços e a fundamentação para prosseguir.",
-      )
+      .getByPlaceholder(/Registre a impossibilidade de obter três preços de fontes distintas/)
       .fill("Duas fontes sintéticas disponíveis exclusivamente neste cenário de CI.");
     await mapDialog.getByRole("button", { name: "Registrar aprovação do preço" }).click();
     await page.getByText(/Preço aprovado:/).waitFor();
-    await mapDialog.getByText("Preço estimado aprovado", { exact: true }).waitFor();
+    await mapDialog.getByText("Preço estimado aprovado", { exact: true }).first().waitFor();
     const [directMapDownload] = await Promise.all([
       page.waitForEvent("download"),
       mapDialog.getByRole("button", { name: "Gerar mapa PDF", exact: true }).click(),
