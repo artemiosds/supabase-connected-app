@@ -665,6 +665,12 @@ async function verifyAuthenticatedTenant(scenario) {
       timeout: 30_000,
     });
 
+    // Email test and configuration save must remain independent native forms.
+    await page
+      .getByText("Cockpit Operacional de E-mails & Régua de Notificações", { exact: true })
+      .waitFor({ state: "attached" });
+    assert.equal(await page.locator("form form").count(), 0, "settings must not nest forms");
+
     const otherBrandingPath = brandingPathsByTenant.get(scenario.otherTenantId) ?? null;
     const brandingChecks = await page.evaluate(
       async (input) => {
