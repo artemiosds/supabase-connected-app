@@ -37,7 +37,7 @@ interface StageTransitionDialogProps {
   totalItensProcesso?: number | undefined;
   members?: AssigneeMember[] | null | undefined;
   contextoExtra?: ContextoValidacaoExtra | undefined;
-  onConfirm: (dados: ConfirmacaoTransicaoEtapa) => Promise<void>;
+  onConfirm: (dados: ConfirmacaoTransicaoEtapa) => Promise<boolean>;
 }
 
 export function StageTransitionDialog({
@@ -100,14 +100,14 @@ export function StageTransitionDialog({
     submittingRef.current = true;
     setSubmitting(true);
     try {
-      await onConfirm({
+      const confirmed = await onConfirm({
         destino,
         responsible_name: responsibleName.trim() || null,
         responsible_user_id: responsibleUserId,
         due_date: dueDate || null,
         handoff_note: handoffNote.trim() || null,
       });
-      onOpenChange(false);
+      if (confirmed) onOpenChange(false);
     } finally {
       submittingRef.current = false;
       setSubmitting(false);
