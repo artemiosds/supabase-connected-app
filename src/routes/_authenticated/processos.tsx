@@ -402,29 +402,31 @@ function Processos() {
   const checklistDoProcesso = (id: string) => checklistIndex.get(id)?.items ?? [];
   const progresso = (id: string) => checklistIndex.get(id)?.progress ?? 0;
 
-  const termoBusca = busca.trim().toLocaleLowerCase("pt-BR");
-  const processosFiltrados = processos.filter((processo) => {
-    const correspondeBusca =
-      !termoBusca ||
-      [
-        processo.number,
-        processo.title,
-        processo.description,
-        processo.requesting_unit,
-        processo.responsible_name,
-      ]
-        .filter(Boolean)
-        .some((valor) => String(valor).toLocaleLowerCase("pt-BR").includes(termoBusca));
-    const correspondeStatus =
-      filtroStatus === "todos" ||
-      (filtroStatus === "concluido"
-        ? processo.status === "concluido"
-        : processo.status !== "concluido");
-    const correspondeEtapa = filtroEtapa === "todas" || processo.stage === filtroEtapa;
-    const correspondeModalidade =
-      filtroModalidade === "todas" || processo.modality === filtroModalidade;
-    return correspondeBusca && correspondeStatus && correspondeEtapa && correspondeModalidade;
-  });
+  const processosFiltrados = useMemo(() => {
+    const termoBusca = busca.trim().toLocaleLowerCase("pt-BR");
+    return processos.filter((processo) => {
+      const correspondeBusca =
+        !termoBusca ||
+        [
+          processo.number,
+          processo.title,
+          processo.description,
+          processo.requesting_unit,
+          processo.responsible_name,
+        ]
+          .filter(Boolean)
+          .some((valor) => String(valor).toLocaleLowerCase("pt-BR").includes(termoBusca));
+      const correspondeStatus =
+        filtroStatus === "todos" ||
+        (filtroStatus === "concluido"
+          ? processo.status === "concluido"
+          : processo.status !== "concluido");
+      const correspondeEtapa = filtroEtapa === "todas" || processo.stage === filtroEtapa;
+      const correspondeModalidade =
+        filtroModalidade === "todas" || processo.modality === filtroModalidade;
+      return correspondeBusca && correspondeStatus && correspondeEtapa && correspondeModalidade;
+    });
+  }, [processos, busca, filtroStatus, filtroEtapa, filtroModalidade]);
   const paginaProcessos = useListPagination(
     processosFiltrados,
     JSON.stringify([selecionado?.id, busca, filtroStatus, filtroEtapa, filtroModalidade, visao]),
