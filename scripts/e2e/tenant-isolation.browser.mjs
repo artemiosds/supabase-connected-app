@@ -591,19 +591,14 @@ async function verifyAuthenticatedTenant(scenario) {
             `UI restore metadata missing: template HTTP ${templateResponse.status}, source HTTP ${sourceResponse.status}`,
           );
         }
-        const signed = await fetch("/api/public/r2-storage", {
-          method: "POST",
-          headers: { ...headers, "Content-Type": "application/json" },
-          body: JSON.stringify({
-            action: "get_download_url",
-            storagePath: sources[0].storage_path,
-            tenantId,
-            checkExists: true,
-          }),
-        });
-        if (!signed.ok) throw new Error("R2 restore download authorization: HTTP " + signed.status);
-        const { downloadUrl } = await signed.json();
-        const download = await fetch(downloadUrl);
+        const path = sources[0].storage_path
+          .split("/")
+          .map((segment) => encodeURIComponent(segment))
+          .join("/");
+        const download = await fetch(
+          `${apiUrl}/storage/v1/object/authenticated/gfs-private-documents/${path}`,
+          { headers },
+        );
         const downloaded = await download.arrayBuffer();
         const expectedBinary = Uint8Array.from(atob(expectedBase64), (character) =>
           character.charCodeAt(0),
