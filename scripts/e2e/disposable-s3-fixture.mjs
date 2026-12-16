@@ -43,9 +43,10 @@ function verify(req, url, body) {
     date = q.get("X-Amz-Date");
     payloadHash = q.get("X-Amz-Content-Sha256") ?? "UNSIGNED-PAYLOAD";
   } else {
-    const match = /^AWS4-HMAC-SHA256 Credential=([^,]+),\s*SignedHeaders=([^,]+),\s*Signature=([a-f0-9]{64})$/.exec(
-      req.headers.authorization ?? "",
-    );
+    const match =
+      /^AWS4-HMAC-SHA256 Credential=([^,]+),\s*SignedHeaders=([^,]+),\s*Signature=([a-f0-9]{64})$/.exec(
+        req.headers.authorization ?? "",
+      );
     if (!match) return false;
     [, credential, signedHeaders, signature] = match;
     date = req.headers["x-amz-date"];
@@ -61,8 +62,7 @@ function verify(req, url, body) {
   const scope = date.slice(0, 8) + "/us-east-1/s3/aws4_request";
   if (credential !== access + "/" + scope) return false;
   const timestamp = Date.parse(
-    date.slice(0, 4) + "-" + date.slice(4, 6) + "-" + date.slice(6, 8) +
-      "T" + date.slice(9, 11) + ":" + date.slice(11, 13) + ":" + date.slice(13, 15) + "Z",
+    `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}T${date.slice(9, 11)}:${date.slice(11, 13)}:${date.slice(13, 15)}Z`,
   );
   const age = (Date.now() - timestamp) / 1000;
   const expiry = presigned ? Number(q.get("X-Amz-Expires")) : 900;
@@ -84,16 +84,17 @@ function verify(req, url, body) {
     .map(([key, value]) => encode(key) + "=" + encode(value))
     .sort()
     .join("&");
-  const path = url.pathname.split("/").map((part) => encode(decodeURIComponent(part))).join("/");
-  const canonical = [
-    req.method,
-    path,
-    query,
-    canonicalHeaders,
-    signedHeaders,
-    payloadHash,
-  ].join("\n");
-  const key = hmac(hmac(hmac(hmac("AWS4" + secret, date.slice(0, 8)), "us-east-1"), "s3"), "aws4_request");
+  const path = url.pathname
+    .split("/")
+    .map((part) => encode(decodeURIComponent(part)))
+    .join("/");
+  const canonical = [req.method, path, query, canonicalHeaders, signedHeaders, payloadHash].join(
+    "\n",
+  );
+  const dateKey = hmac("AWS4" + secret, date.slice(0, 8));
+  const regionKey = hmac(dateKey, "us-east-1");
+  const serviceKey = hmac(regionKey, "s3");
+  const key = hmac(serviceKey, "aws4_request");
   const expected = hmac(key, ["AWS4-HMAC-SHA256", date, scope, hash(canonical)].join("\n"));
   return timingSafeEqual(expected, Buffer.from(signature, "hex"));
 }
@@ -138,7 +139,11 @@ const server = createServer(async (req, res) => {
     }
     if (req.method === "PUT") {
       const etag = '"' + hash(body) + '"';
-      objects.set(key, { body, etag, type: req.headers["content-type"] ?? "application/octet-stream" });
+      objects.set(key, {
+        body,
+        etag,
+        type: req.headers["content-type"] ?? "application/octet-stream",
+      });
       res.writeHead(200, { ETag: etag }).end();
       return;
     }
