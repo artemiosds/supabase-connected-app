@@ -29,7 +29,7 @@ export async function verifyBatchItems({ page, appUrl, tenantId, callRpc, readRo
   await individual.waitFor({ state: "hidden" });
   await composition.getByRole("button", { name: "Importar Planilha", exact: true }).click();
   const batch = page.getByRole("dialog", {
-    name: "Colar da Planilha (Lote)",
+    name: "Importar itens em lote",
     exact: true,
   });
   await batch.getByLabel("Local de entrega padrão").fill("Almoxarifado CI");
