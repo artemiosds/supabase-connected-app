@@ -130,16 +130,16 @@ vi.mock("@/lib/db", () => ({
         eq: () => query,
         neq: () => query,
         order: () => query,
-        range: () =>
-          Promise.resolve({
-            data:
-              table === "contracts" && !semContratos
-                ? contratos
-                : table === "contract_amendments" && !semContratos
-                  ? aditivos
-                  : [],
-            error: null,
-          }),
+        range: () => ({
+          abortSignal: query.abortSignal,
+          data:
+            table === "contracts" && !semContratos
+              ? contratos
+              : table === "contract_amendments" && !semContratos
+                ? aditivos
+                : [],
+          error: null,
+        }),
       };
       return query;
     },
@@ -176,7 +176,7 @@ afterEach(() => {
 describe("Filtros de contratos e aditivos", () => {
   it("consulta somente os detalhes dos contratos da página visível", async () => {
     for (let i = 4; i <= 27; i++) {
-      contratos.push({ ...contratos[0], id: `c${i}`, number: `CT-${i}` });
+      contratos.push({ ...contratoBase, id: `c${i}`, number: `CT-${i}`, object: "Material" });
     }
     montar();
     await screen.findByText("Exibindo 27 de 27 contrato(s).");
