@@ -2731,9 +2731,9 @@ function Documentos() {
     tenantId: tenantCarregadoId === selecionado?.id ? selecionado?.id : undefined,
     userId: session?.user.id,
     rows: aba === "gerados" ? paginaDocumentos.rows : [],
+    selected: documentoParam ? gerados.find((row) => row.id === documentoParam) : undefined,
     read: async (tenant, ids, signal) => {
       const [documents, workflows] = await Promise.all([
-      read: (tenant, ids, signal) =>
         db
           .from("generated_documents")
           .select(

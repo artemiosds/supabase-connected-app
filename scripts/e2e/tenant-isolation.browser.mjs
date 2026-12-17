@@ -188,7 +188,9 @@ async function verifyAuthenticatedTenant(scenario) {
       scenario.ownSupplier,
     );
     await searchSuppliers.clear();
-    await page.getByRole("button", { name: `Abrir ficha 360º de ${scenario.ownSupplier}` }).waitFor();
+    await page
+      .getByRole("button", { name: `Abrir ficha 360º de ${scenario.ownSupplier}` })
+      .waitFor();
     page.off("request", observeSuppliers);
     const fullReads = supplierReads.filter((params) => params.get("select") === "*");
     assert.ok(fullReads.length > 0);
