@@ -135,7 +135,7 @@ export interface TemplateFilterable {
   process_stages?: readonly string[] | null;
 }
 
-export function filterAndSortTemplatesForContext<T extends TemplateFilterable>(
+export function filterAndSortTemplatesForContext<T extends Omit<TemplateFilterable, "content">>(
   templates: readonly T[],
   options: {
     scope?: TemplateAvailabilityScope | "todos" | null;
