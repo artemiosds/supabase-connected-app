@@ -1,8 +1,9 @@
+import { usePageDetails } from "@/hooks/use-page-details";
 import { ListPagination, useListPagination } from "@/components/list-pagination";
 import { SupplierSelect, type SupplierOption } from "@/components/supplier-select";
 import { AssigneeSelect, useAssignees } from "@/components/assignee-select";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertOctagon,
   AlertTriangle,
@@ -28,9 +29,7 @@ import { toast } from "sonner";
 import { ReportExportActions } from "@/components/reports/report-export-actions";
 import type { CsvColumn } from "@/lib/csv-export";
 import { ContractItemsBalance } from "@/components/contracts/contract-items-balance";
-import { ContractInspectionsPanel } from "@/components/contracts/contract-inspections-panel";
 import { ContractReadjustmentCalculator } from "@/components/contracts/contract-readjustment-calculator";
-import { RenewalWorkspace } from "@/components/contracts/renewal-workspace";
 import { ContractExtensionDialog } from "@/components/contracts/contract-extension-dialog";
 import { PncpComplianceMirrorDialog } from "@/components/procurement/pncp-compliance-mirror-dialog";
 import { PncpExportDialog } from "@/components/procurement/pncp-export-dialog";
@@ -93,6 +92,14 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
+const ContractInspectionsPanel = lazy(async () => {
+  const module = await import("@/components/contracts/contract-inspections-panel");
+  return { default: module.ContractInspectionsPanel };
+});
+const RenewalWorkspace = lazy(async () => ({
+  default: (await import("@/components/contracts/renewal-workspace")).RenewalWorkspace,
+}));
+
 export const Route = createFileRoute("/_authenticated/contratos")({
   head: () => ({
     meta: [
@@ -149,6 +156,13 @@ type Contrato = {
   pncp_published_at?: string | null;
   pncp_url?: string | null;
   pncp_environment?: string | null;
+};
+
+type ResumoContrato = Omit<Contrato, "notes" | "pncp_url" | "pncp_environment"> & {
+  updated_at: string;
+};
+type DetalheContrato = Pick<Contrato, "id" | "notes" | "pncp_url" | "pncp_environment"> & {
+  updated_at: string;
 };
 
 type ContratoForm = {
@@ -230,7 +244,7 @@ function Contratos() {
   const navigateTab = Route.useNavigate();
   const { selecionado } = useTenant();
   const { session } = useAuth();
-  const [lista, setLista] = useState<Contrato[]>([]);
+  const [lista, setLista] = useState<ResumoContrato[]>([]);
   const [fornecedores, setFornecedores] = useState<SupplierOption[]>([]);
   const [processos, setProcessos] = useState<ProcessoOpcao[]>([]);
   const [aditivos, setAditivos] = useState<Aditivo[]>([]);
@@ -251,7 +265,7 @@ function Contratos() {
   const [pendente, setPendente] = useState(false);
   const [novoAberto, setNovoAberto] = useState(false);
   const [contratoEditando, setContratoEditando] = useState<Contrato | null>(null);
-  const [aditivoDe, setAditivoDe] = useState<Contrato | null>(null);
+  const [aditivoDe, setAditivoDe] = useState<ResumoContrato | null>(null);
   const [espelhoPncpContrato, setEspelhoPncpContrato] = useState<Contrato | null>(null);
   const [prorrogacaoDe, setProrrogacaoDe] = useState<Contrato | null>(null);
   const [filtro, setFiltro] = useState<"todos" | "alerta" | "irregular" | NivelAlerta>("todos");
@@ -311,10 +325,12 @@ function Contratos() {
     try {
       const [contratosRows, fornecedoresRows, processosRows, aditivosRows, docsRows] =
         await Promise.all([
-          carregarTodasAsPaginas<Contrato>((inicio, fim) =>
+          carregarTodasAsPaginas<ResumoContrato>((inicio, fim) =>
             db
               .from("contracts")
-              .select("*")
+              .select(
+                "id,number,object,supplier_id,process_id,modality,instrument_type,total_value,start_date,end_date,manager_name,manager_user_id,inspector_name,inspector_user_id,ordinance,status,pncp_control_number,pncp_published_at,updated_at",
+              )
               .eq("tenant_id", tenantId)
               .order("end_date", { ascending: true })
               .order("id")
@@ -453,8 +469,32 @@ function Contratos() {
     () => (dadosTenantAtual ? fornecedores : []),
     [dadosTenantAtual, fornecedores],
   );
-  const processosAtuais = dadosTenantAtual ? processos : [];
-  const aditivosAtuais = dadosTenantAtual ? aditivos : [];
+  const processosAtuais = useMemo(
+    () => (dadosTenantAtual ? processos : []),
+    [dadosTenantAtual, processos],
+  );
+  const aditivosAtuais = useMemo(
+    () => (dadosTenantAtual ? aditivos : []),
+    [dadosTenantAtual, aditivos],
+  );
+  const fornecedorPorId = useMemo(
+    () => new Map(fornecedoresAtuais.map((item) => [item.id, item])),
+    [fornecedoresAtuais],
+  );
+  const processoPorId = useMemo(
+    () => new Map(processosAtuais.map((item) => [item.id, item])),
+    [processosAtuais],
+  );
+  const contratoPorId = useMemo(() => new Map(listaAtual.map((c) => [c.id, c])), [listaAtual]);
+  const porContrato = useMemo(() => {
+    const grupos = new Map<string, Aditivo[]>();
+    for (const item of aditivosAtuais) {
+      const grupo = grupos.get(item.contract_id);
+      if (grupo) grupo.push(item);
+      else grupos.set(item.contract_id, [item]);
+    }
+    return grupos;
+  }, [aditivosAtuais]);
   const docsFornecedoresAtuais = useMemo(
     () => (dadosTenantAtual ? docsFornecedores : []),
     [dadosTenantAtual, docsFornecedores],
@@ -471,14 +511,7 @@ function Contratos() {
     }
     return map;
   }, [fornecedoresAtuais, docsFornecedoresAtuais]);
-  const prorrogacaoContratoId = prorrogacaoDe?.id;
-  const aditivosDoContrato = useMemo(
-    () =>
-      dadosTenantAtual && prorrogacaoContratoId
-        ? aditivos.filter((item) => item.contract_id === prorrogacaoContratoId)
-        : [],
-    [aditivos, dadosTenantAtual, prorrogacaoContratoId],
-  );
+  const aditivosDoContrato = porContrato.get(prorrogacaoDe?.id ?? "") ?? [];
   const loadingAtual = loading || !dadosTenantAtual;
   const erroAtual = dadosTenantAtual ? erro : null;
   const pendenteAtual = dadosTenantAtual && pendente;
@@ -499,27 +532,33 @@ function Contratos() {
     () => selecionarContratosAVencerEm90Dias(listaAtual),
     [listaAtual],
   );
-  const contagem = (n: NivelAlerta) => comNivel.filter((c) => c.nivel === n).length;
-  const nomeFornecedor = (id: string | null) =>
-    fornecedoresAtuais.find((f) => f.id === id)?.legal_name ?? "—";
+  const niveis = useMemo(() => {
+    const total = new Map<NivelAlerta, number>();
+    for (const c of comNivel) total.set(c.nivel, (total.get(c.nivel) ?? 0) + 1);
+    return total;
+  }, [comNivel]);
+  const nomeFornecedor = (id: string | null) => fornecedorPorId.get(id ?? "")?.legal_name ?? "—";
   const normalizar = (texto: string) =>
     texto
       .normalize("NFD")
       .replace(/[\u0300-\u036f]/g, "")
       .toLocaleLowerCase("pt-BR");
-  const termosBusca = (texto: string, consulta: string) =>
-    normalizar(consulta)
+  const termosBusca = (texto: string, consulta: string) => {
+    if (!consulta.trim()) return true;
+    const alvo = normalizar(texto);
+    return normalizar(consulta)
       .trim()
       .split(/\s+/)
-      .every((termo) => normalizar(texto).includes(termo));
-  const textoContrato = (contrato: Contrato) =>
+      .every((termo) => alvo.includes(termo));
+  };
+  const textoContrato = (contrato: ResumoContrato) =>
     [
       contrato.number,
       contrato.object,
       nomeFornecedor(contrato.supplier_id),
       contrato.manager_name,
       contrato.inspector_name,
-      processosAtuais.find((p) => p.id === contrato.process_id)?.number,
+      processoPorId.get(contrato.process_id ?? "")?.number,
     ]
       .filter(Boolean)
       .join(" ");
@@ -536,7 +575,7 @@ function Contratos() {
       !somenteMeus ||
       (Boolean(session?.user.id) &&
         (c.manager_user_id === session?.user.id || c.inspector_user_id === session?.user.id));
-    return passaFiltro && passaMeus && termosBusca(textoContrato(c), busca);
+    return passaFiltro && passaMeus && (!busca || termosBusca(textoContrato(c), busca));
   });
   const totalIrregularesArt68 = comNivel.filter((c) => {
     const ficha = c.supplier_id ? fichaPorFornecedor.get(c.supplier_id) : undefined;
@@ -564,7 +603,7 @@ function Contratos() {
     { header: "Status", value: (contrato) => contrato.status },
   ];
   const nomeProcesso = (id: string | null) => {
-    const processo = processosAtuais.find((item) => item.id === id);
+    const processo = processoPorId.get(id ?? "");
     return processo ? `${processo.number} — ${processo.title}` : null;
   };
   const colunasRelatorio90Dias: CsvColumn<(typeof contratosAVencer90Dias)[number]>[] = [
@@ -592,8 +631,8 @@ function Contratos() {
     { header: "Portaria", value: (contrato) => contrato.ordinance ?? "—" },
   ];
   const rotuloTipoAditivo = ROTULOS_TIPO_ADITIVO;
-  const aditivosFiltrados = aditivosAtuais.flatMap((item) => {
-    const contrato = listaAtual.find((c) => c.id === item.contract_id);
+  const aditivosFiltrados = (aba === "aditivos" ? aditivosAtuais : []).flatMap((item) => {
+    const contrato = contratoPorId.get(item.contract_id);
     if (!contrato || (tipoAditivo !== "todos" && item.kind !== tipoAditivo)) return [];
     return termosBusca(
       [item.number, rotuloTipoAditivo[item.kind], item.notes, textoContrato(contrato)]
@@ -608,6 +647,24 @@ function Contratos() {
     exibidos,
     JSON.stringify([selecionado?.id, busca, filtro, somenteMeus, aba, saldoContratoId]),
   );
+  const detalhes = usePageDetails<DetalheContrato>({
+    resource: "contracts",
+    tenantId: dadosTenantAtual ? selecionado?.id : undefined,
+    userId: session?.user.id,
+    rows: aba === "contratos" ? paginaContratos.rows : [],
+    selected: undefined,
+    read: (tenant, ids, signal) =>
+      db
+        .from("contracts")
+        .select("id,updated_at,notes,pncp_url,pncp_environment")
+        .eq("tenant_id", tenant)
+        .in("id", ids)
+        .abortSignal(signal),
+  });
+  const contratosVisiveis = paginaContratos.rows.flatMap((row) => {
+    const detalhe = detalhes.data?.get(row.id);
+    return detalhe ? [{ ...row, ...detalhe }] : [];
+  });
   const paginaAditivos = useListPagination(
     aditivosFiltrados,
     JSON.stringify([selecionado?.id, busca, tipoAditivo, aba]),
@@ -779,41 +836,45 @@ function Contratos() {
         loadingAtual ? (
           <Loader2 className="h-5 w-5 animate-spin" />
         ) : (
-          <ContractInspectionsPanel
-            key={selecionado.id}
-            tenantId={selecionado.id}
-            userId={session?.user.id}
-            userName={
-              typeof session?.user.user_metadata?.["full_name"] === "string"
-                ? session.user.user_metadata["full_name"]
-                : session?.user.email
-            }
-            orgaoNome={selecionado.nome}
-            contratos={listaAtual.map((c) => ({
-              id: c.id,
-              number: c.number,
-              object_description: c.object,
-              supplier_name: nomeFornecedor(c.supplier_id),
-              supplier_cnpj: fornecedoresAtuais.find((f) => f.id === c.supplier_id)?.cnpj ?? null,
-              responsible_name: c.inspector_name || c.manager_name || null,
-              status: c.status,
-            }))}
-            busca={busca}
-          />
+          <Suspense fallback={<Loader2 className="h-5 w-5 animate-spin" />}>
+            <ContractInspectionsPanel
+              key={selecionado.id}
+              tenantId={selecionado.id}
+              userId={session?.user.id}
+              userName={
+                typeof session?.user.user_metadata?.["full_name"] === "string"
+                  ? session.user.user_metadata["full_name"]
+                  : session?.user.email
+              }
+              orgaoNome={selecionado.nome}
+              contratos={listaAtual.map((c) => ({
+                id: c.id,
+                number: c.number,
+                object_description: c.object,
+                supplier_name: nomeFornecedor(c.supplier_id),
+                supplier_cnpj: fornecedorPorId.get(c.supplier_id ?? "")?.cnpj ?? null,
+                responsible_name: c.inspector_name || c.manager_name || null,
+                status: c.status,
+              }))}
+              busca={busca}
+            />
+          </Suspense>
         )
       ) : aba === "renovacoes" ? (
         loadingAtual ? (
           <Loader2 className="h-5 w-5 animate-spin" />
         ) : (
-          <RenewalWorkspace
-            key={selecionado.id}
-            tenantId={selecionado.id}
-            userId={session?.user.id ?? ""}
-            contracts={listaAtual.filter((c) => termosBusca(textoContrato(c), busca))}
-            supplierName={nomeFornecedor}
-            supplierCnpj={(id) => fornecedoresAtuais.find((f) => f.id === id)?.cnpj ?? undefined}
-            onAmendment={(id) => setAditivoDe(listaAtual.find((c) => c.id === id) ?? null)}
-          />
+          <Suspense fallback={<Loader2 className="h-5 w-5 animate-spin" />}>
+            <RenewalWorkspace
+              key={selecionado.id}
+              tenantId={selecionado.id}
+              userId={session?.user.id ?? ""}
+              contracts={listaAtual.filter((c) => termosBusca(textoContrato(c), busca))}
+              supplierName={nomeFornecedor}
+              supplierCnpj={(id) => fornecedorPorId.get(id ?? "")?.cnpj ?? undefined}
+              onAmendment={(id) => setAditivoDe(contratoPorId.get(id) ?? null)}
+            />
+          </Suspense>
         )
       ) : aba === "contratos" ? (
         <>
@@ -878,7 +939,7 @@ function Contratos() {
                             <div className="min-w-0">
                               <p className="text-xs text-muted-foreground">{ROTULO_ALERTA[n]}</p>
                               <p className={`mt-1 text-2xl font-bold tracking-tight ${tomNumero}`}>
-                                {contagem(n)}
+                                {niveis.get(n) ?? 0}
                               </p>
                             </div>
                             <div
@@ -941,7 +1002,14 @@ function Contratos() {
             </p>
           )}
 
-          {loadingAtual ? (
+          {detalhes.isError ? (
+            <div role="alert" className="space-y-2">
+              <p>Não foi possível carregar os contratos desta página.</p>
+              <Button variant="outline" onClick={() => void carregar()}>
+                Atualizar lista
+              </Button>
+            </div>
+          ) : loadingAtual || detalhes.isLoading ? (
             <div
               className="space-y-4"
               aria-busy="true"
@@ -986,7 +1054,7 @@ function Contratos() {
             />
           ) : (
             <div className="grid gap-3">
-              {paginaContratos.rows.map((c) => (
+              {contratosVisiveis.map((c) => (
                 <Card key={c.id} id={`contrato-${c.id}`}>
                   <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-2 pb-2">
                     <div>
@@ -1164,14 +1232,13 @@ function Contratos() {
                           inspector_name: c.inspector_name,
                           ordinance: c.ordinance,
                           process_number:
-                            processosAtuais.find((p) => p.id === c.process_id)?.number ?? null,
+                            processoPorId.get(c.process_id ?? "")?.number ?? null,
                           supplier_name:
-                            fornecedoresAtuais.find((f) => f.id === c.supplier_id)?.legal_name ??
+                            fornecedorPorId.get(c.supplier_id ?? "")?.legal_name ??
                             null,
                           supplier_tax_id:
-                            fornecedoresAtuais.find((f) => f.id === c.supplier_id)?.cnpj ?? null,
-                          amendments: aditivosAtuais
-                            .filter((item) => item.contract_id === c.id)
+                            fornecedorPorId.get(c.supplier_id ?? "")?.cnpj ?? null,
+                          amendments: (porContrato.get(c.id) ?? [])
                             .map((item) => ({
                               id: item.id,
                               number: item.number,
@@ -1197,7 +1264,7 @@ function Contratos() {
                       >
                         <History className="h-4 w-4" />
                         Histórico (
-                        {aditivosAtuais.filter((item) => item.contract_id === c.id).length})
+                        {(porContrato.get(c.id)?.length ?? 0)})
                         {historicosAbertos[c.id] ? (
                           <ChevronUp className="h-4 w-4" />
                         ) : (
@@ -1219,14 +1286,13 @@ function Contratos() {
                         <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                           Histórico de aditivos do contrato
                         </p>
-                        {aditivosAtuais.filter((item) => item.contract_id === c.id).length === 0 ? (
+                        {(porContrato.get(c.id)?.length ?? 0) === 0 ? (
                           <p className="text-sm text-muted-foreground">
                             Nenhum aditivo foi registrado para este contrato.
                           </p>
                         ) : (
                           <ol className="space-y-3">
-                            {aditivosAtuais
-                              .filter((item) => item.contract_id === c.id)
+                            {(porContrato.get(c.id) ?? [])
                               .map((item) => (
                                 <li key={item.id} className="border-l-2 border-primary/30 pl-3">
                                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1427,10 +1493,7 @@ function Contratos() {
       <NovoContrato
         aberto={novoAberto}
         contrato={contratoEditando}
-        hasAditivos={
-          !!contratoEditando &&
-          aditivosAtuais.some((item) => item.contract_id === contratoEditando.id)
-        }
+        hasAditivos={!!contratoEditando && porContrato.has(contratoEditando.id)}
         onFechar={() => {
           setNovoAberto(false);
           setContratoEditando(null);
@@ -1443,9 +1506,7 @@ function Contratos() {
       />
       <NovoAditivo
         contrato={aditivoDe}
-        aditivosContrato={
-          aditivoDe ? aditivosAtuais.filter((item) => item.contract_id === aditivoDe.id) : []
-        }
+        aditivosContrato={porContrato.get(aditivoDe?.id ?? "") ?? []}
         fichaFornecedor={
           aditivoDe?.supplier_id ? (fichaPorFornecedor.get(aditivoDe.supplier_id) ?? null) : null
         }
@@ -2022,7 +2083,7 @@ function NovoContrato(props: {
 }
 
 function NovoAditivo(props: {
-  contrato: Contrato | null;
+  contrato: ResumoContrato | null;
   aditivosContrato: Array<AditivoHistoricoInput & { number: string }>;
   fichaFornecedor?: FichaConformidadeFornecedor | null | undefined;
   onFechar: () => void;
