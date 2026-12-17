@@ -1373,6 +1373,11 @@ async function verifyProcurementLifecycle() {
     await page.getByText(new RegExp(contractNumber)).waitFor();
     await contractSearch.clear();
     await page.getByText(new RegExp(contractNumber)).waitFor();
+    await page.getByRole("button", { name: /Certidão irregular/ }).click();
+    await page.getByText(new RegExp(contractNumber)).waitFor();
+    await page.getByRole("button", { name: "Todos", exact: true }).click();
+    await page.getByText(new RegExp(contractNumber)).waitFor();
+    console.log("PASS irregular certificate filter with linked supplier");
     const contractRows = await readRows(
       "contracts",
       { tenant_id: tenantId, number: contractNumber },
@@ -1806,7 +1811,13 @@ async function verifyProcurementLifecycle() {
 
     await page.getByRole("button", { name: /Central de aditivos/ }).click();
     await page.getByRole("heading", { name: "Histórico consolidado de aditivos" }).waitFor();
-    await page.getByRole("textbox", { name: "Pesquisar aditivos" }).fill("4º Aditivo E2E");
+    await checkServerSearch(
+      page,
+      "contract_amendments",
+      tenantId,
+      "Pesquisar aditivos",
+      "4º Aditivo E2E",
+    );
     await page.getByText("4º Aditivo E2E", { exact: true }).waitFor();
     await page.getByRole("button", { name: "Ver contrato e histórico", exact: true }).click();
     await page.getByText("Histórico de aditivos do contrato", { exact: true }).waitFor();
@@ -2022,6 +2033,7 @@ async function verifyProcurementLifecycle() {
     console.log("PASS process documents: paginated metadata and one signed preview on demand");
 
     await page.goto(appUrl + "/fornecedores");
+    await page.getByRole("button", { name: "Com contrato vigente", exact: true }).click();
     await page
       .getByRole("button", { name: "Fornecedor Sintético Exclusivo A", exact: true })
       .click();
@@ -2123,6 +2135,10 @@ async function verifyDocumentApprovalWorkflow() {
     await row.getByRole("button", { name: "Enviar para aprovação", exact: true }).click();
     await row.getByText("Aguardando aprovação", { exact: true }).waitFor();
 
+    await author.page.getByRole("combobox", { name: "Filtrar situação do fluxo" }).click();
+    await author.page.getByRole("option", { name: "Aguardando aprovação", exact: true }).click();
+    await row.getByText("Aguardando aprovação", { exact: true }).waitFor();
+    console.log("PASS GED: pending approval filter includes the submitted document");
     const authorToken = await readAccessToken(author.page);
     const submittedEvents = await author.page.evaluate(
       async ({ apiUrl, publicKey, token, tenantId, documentId }) => {

@@ -23,7 +23,10 @@ const accents: Record<string, string> = {
 };
 
 function fold(value: string) {
-  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
 }
 
 function pattern(value: string, insensitive = false) {
