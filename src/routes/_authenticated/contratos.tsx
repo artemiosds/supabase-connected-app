@@ -1,3 +1,4 @@
+import { useSupplierOptions } from "@/hooks/use-supplier-options";
 import { usePageDetails } from "@/hooks/use-page-details";
 import { ListPagination, useListPagination } from "@/components/list-pagination";
 import { SupplierSelect, type SupplierOption } from "@/components/supplier-select";
@@ -244,6 +245,7 @@ function Contratos() {
   const navigateTab = Route.useNavigate();
   const { selecionado } = useTenant();
   const { session } = useAuth();
+  const { loadOptions } = useSupplierOptions(session?.user.id);
   const [lista, setLista] = useState<ResumoContrato[]>([]);
   const [fornecedores, setFornecedores] = useState<SupplierOption[]>([]);
   const [processos, setProcessos] = useState<ProcessoOpcao[]>([]);
@@ -336,15 +338,7 @@ function Contratos() {
               .order("id")
               .range(inicio, fim),
           ),
-          carregarTodasAsPaginas((inicio, fim) =>
-            db
-              .from("suppliers")
-              .select("id,legal_name,trade_name,cnpj,city")
-              .eq("tenant_id", tenantId)
-              .order("legal_name")
-              .order("id")
-              .range(inicio, fim),
-          ),
+          loadOptions(tenantId),
           carregarTodasAsPaginas<ProcessoOpcao>((inicio, fim) =>
             db
               .from("procurement_processes")
@@ -398,7 +392,7 @@ function Contratos() {
     } finally {
       if (requisicaoAtual === requisicaoRef.current) setLoading(false);
     }
-  }, [selecionado?.id]);
+  }, [selecionado?.id, loadOptions]);
 
   useEffect(() => {
     void carregar();
@@ -1231,23 +1225,19 @@ function Contratos() {
                           manager_name: c.manager_name,
                           inspector_name: c.inspector_name,
                           ordinance: c.ordinance,
-                          process_number:
-                            processoPorId.get(c.process_id ?? "")?.number ?? null,
+                          process_number: processoPorId.get(c.process_id ?? "")?.number ?? null,
                           supplier_name:
-                            fornecedorPorId.get(c.supplier_id ?? "")?.legal_name ??
-                            null,
-                          supplier_tax_id:
-                            fornecedorPorId.get(c.supplier_id ?? "")?.cnpj ?? null,
-                          amendments: (porContrato.get(c.id) ?? [])
-                            .map((item) => ({
-                              id: item.id,
-                              number: item.number,
-                              kind: item.kind,
-                              signed_at: item.signed_at,
-                              new_end_date: item.new_end_date,
-                              value_change: Number(item.value_change),
-                              notes: item.notes,
-                            })),
+                            fornecedorPorId.get(c.supplier_id ?? "")?.legal_name ?? null,
+                          supplier_tax_id: fornecedorPorId.get(c.supplier_id ?? "")?.cnpj ?? null,
+                          amendments: (porContrato.get(c.id) ?? []).map((item) => ({
+                            id: item.id,
+                            number: item.number,
+                            kind: item.kind,
+                            signed_at: item.signed_at,
+                            new_end_date: item.new_end_date,
+                            value_change: Number(item.value_change),
+                            notes: item.notes,
+                          })),
                         }}
                       />
                       <Button
@@ -1263,8 +1253,7 @@ function Contratos() {
                         }
                       >
                         <History className="h-4 w-4" />
-                        Histórico (
-                        {(porContrato.get(c.id)?.length ?? 0)})
+                        Histórico ({porContrato.get(c.id)?.length ?? 0})
                         {historicosAbertos[c.id] ? (
                           <ChevronUp className="h-4 w-4" />
                         ) : (
@@ -1292,29 +1281,28 @@ function Contratos() {
                           </p>
                         ) : (
                           <ol className="space-y-3">
-                            {(porContrato.get(c.id) ?? [])
-                              .map((item) => (
-                                <li key={item.id} className="border-l-2 border-primary/30 pl-3">
-                                  <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <p className="text-sm font-medium">{item.number}</p>
-                                    <Badge variant="outline">
-                                      {rotuloTipoAditivo[item.kind] ?? item.kind}
-                                    </Badge>
-                                  </div>
-                                  <p className="mt-1 text-xs text-muted-foreground">
-                                    {formatarData(item.signed_at)}
-                                    {item.new_end_date
-                                      ? ` · Nova vigência até ${formatarData(item.new_end_date)}`
-                                      : ""}
-                                    {Number(item.value_change) !== 0
-                                      ? ` · Alteração: ${formatarMoeda(Number(item.value_change))}`
-                                      : ""}
-                                  </p>
-                                  {item.notes && (
-                                    <p className="mt-1 whitespace-pre-wrap text-sm">{item.notes}</p>
-                                  )}
-                                </li>
-                              ))}
+                            {(porContrato.get(c.id) ?? []).map((item) => (
+                              <li key={item.id} className="border-l-2 border-primary/30 pl-3">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <p className="text-sm font-medium">{item.number}</p>
+                                  <Badge variant="outline">
+                                    {rotuloTipoAditivo[item.kind] ?? item.kind}
+                                  </Badge>
+                                </div>
+                                <p className="mt-1 text-xs text-muted-foreground">
+                                  {formatarData(item.signed_at)}
+                                  {item.new_end_date
+                                    ? ` · Nova vigência até ${formatarData(item.new_end_date)}`
+                                    : ""}
+                                  {Number(item.value_change) !== 0
+                                    ? ` · Alteração: ${formatarMoeda(Number(item.value_change))}`
+                                    : ""}
+                                </p>
+                                {item.notes && (
+                                  <p className="mt-1 whitespace-pre-wrap text-sm">{item.notes}</p>
+                                )}
+                              </li>
+                            ))}
                           </ol>
                         )}
                       </div>
