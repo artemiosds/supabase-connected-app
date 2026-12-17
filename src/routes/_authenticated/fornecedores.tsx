@@ -1,3 +1,4 @@
+import { useSupplierOptions } from "@/hooks/use-supplier-options";
 import { usePageDetails } from "@/hooks/use-page-details";
 import { ListPagination, useListPagination } from "@/components/list-pagination";
 import { SupplierStateCity } from "@/components/supplier-address";
@@ -196,6 +197,7 @@ function Fornecedores() {
   const fornecedorParamRef = useRef<string | null>(null);
   const { selecionado, bancoPendente } = useTenant();
   const { session } = useAuth();
+  const { clearOptions } = useSupplierOptions(session?.user.id);
   const [fornecedores, setFornecedores] = useState<ResumoFornecedor[]>([]);
   const [tenantCarregadoId, setTenantCarregadoId] = useState<string | null>(null);
   const [capacidades, setCapacidades] = useState<Capacidades>({
@@ -835,6 +837,7 @@ function Fornecedores() {
       setAberto(false);
       setEditando(null);
       setFormulario(FORMULARIO_VAZIO);
+      clearOptions(selecionado.id);
       await carregar();
     } catch (e) {
       const mensagem = e instanceof Error ? e.message : String(e);
@@ -861,6 +864,7 @@ function Fornecedores() {
       return;
     }
     toast.success(novoStatus === "inactive" ? "Fornecedor inativado." : "Fornecedor reativado.");
+    clearOptions(selecionado.id);
     await carregar();
   }
 
