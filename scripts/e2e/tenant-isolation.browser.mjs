@@ -1913,7 +1913,8 @@ async function verifyProcurementLifecycle() {
       documentRequests.every((params) => !/content_snapshot|\*/.test(params.get("select"))),
     );
     await previewButton.click();
-    await mapPreview.getByText(signedRows.body[0].signed_pdf_sha256, { exact: true }).waitFor();
+    const signedPreview = page.getByRole("dialog", { name: mapTitle, exact: true });
+    await signedPreview.getByText(signedRows.body[0].signed_pdf_sha256, { exact: true }).waitFor();
     const detailsRequest = documentRequests.find((params) =>
       params.get("select")?.includes("content_snapshot"),
     );
@@ -1921,7 +1922,8 @@ async function verifyProcurementLifecycle() {
     assert.match(detailsRequest.get("id"), /^eq\.[a-f0-9-]{36}$/i);
     page.off("request", observeDocuments);
     await page.keyboard.press("Escape");
-    await mapPreview.waitFor({ state: "hidden" });
+    await signedPreview.waitFor({ state: "hidden" });
+    await previewButton.waitFor();
     console.log("PASS process documents: paginated metadata and one signed preview on demand");
 
     await page.goto(appUrl + "/fornecedores");
