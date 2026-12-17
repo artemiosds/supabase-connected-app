@@ -1884,6 +1884,46 @@ async function verifyProcurementLifecycle() {
     console.log(
       "PASS official price map: approved estimate, normative decision, independent review, landscape PDF and signed artifact integrity",
     );
+    // O mapa assinado deve abrir sem baixar o conteúdo dos demais documentos.
+    await page.goto(appUrl + "/processos");
+    const documentRequests = [];
+    const observeDocuments = (request) => {
+      const url = new URL(request.url());
+      if (
+        url.pathname.endsWith("/rest/v1/generated_documents") &&
+        url.searchParams.get("process_id") === "eq." + processId
+      ) {
+        documentRequests.push(url.searchParams);
+      }
+    };
+    page.on("request", observeDocuments);
+    await processCard.click();
+    const previewButton = detailDialog.getByRole("button", {
+      name: "Visualizar " + mapTitle,
+      exact: true,
+    });
+    await previewButton.waitFor();
+    const summary = documentRequests.find((params) => params.get("select")?.includes("title"));
+    assert.ok(summary);
+    assert.equal(summary.get("tenant_id"), "eq." + tenantId);
+    assert.equal(summary.get("limit"), "10");
+    assert.equal(summary.get("offset"), "0");
+    assert.equal(summary.get("select").split(",").length, 6);
+    assert.ok(
+      documentRequests.every((params) => !/content_snapshot|\*/.test(params.get("select"))),
+    );
+    await previewButton.click();
+    await mapPreview.getByText(signedRows.body[0].signed_pdf_sha256, { exact: true }).waitFor();
+    const detailsRequest = documentRequests.find((params) =>
+      params.get("select")?.includes("content_snapshot"),
+    );
+    assert.equal(detailsRequest?.get("tenant_id"), "eq." + tenantId);
+    assert.match(detailsRequest.get("id"), /^eq\.[a-f0-9-]{36}$/i);
+    page.off("request", observeDocuments);
+    await page.keyboard.press("Escape");
+    await mapPreview.waitFor({ state: "hidden" });
+    console.log("PASS process documents: paginated metadata and one signed preview on demand");
+
     await page.goto(appUrl + "/fornecedores");
     await page
       .getByRole("button", { name: "Fornecedor Sintético Exclusivo A", exact: true })
