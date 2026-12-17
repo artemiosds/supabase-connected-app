@@ -992,7 +992,9 @@ function ProcessosSecretaria() {
                 <div className="space-y-2">
                   {daEtapa.length === 0 ? (
                     <div className="rounded-xl border border-dashed border-border/60 bg-muted/20 p-4 text-center">
-                      <p className="text-xs text-muted-foreground">Sem processos nesta etapa na página atual</p>
+                      <p className="text-xs text-muted-foreground">
+                        Sem processos nesta etapa na página atual
+                      </p>
                     </div>
                   ) : (
                     daEtapa.map((p) => <CartaoProcesso key={p.id} p={p} />)
