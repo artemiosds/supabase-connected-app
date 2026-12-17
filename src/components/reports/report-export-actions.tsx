@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Download, FileSpreadsheet, FileText, Loader2, Printer } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -10,27 +10,44 @@ export function ReportExportActions<Row>(props: {
   filename: string;
   columns: readonly CsvColumn<Row>[];
   rows: readonly Row[];
+  loadRows?: (signal: AbortSignal) => Promise<readonly Row[]>;
   disabled?: boolean;
   onExportPdfOfficial?: () => Promise<void> | void;
   pdfOfficialLabel?: string;
   gerandoPdfOfficial?: boolean;
 }) {
-  const [gerandoXlsx, setGerandoXlsx] = useState(false);
+  const [exportando, setExportando] = useState(false);
 
-  function imprimir() {
-    if (!imprimirRelatorio(props.title, props.columns, props.rows)) {
-      toast.error("O navegador bloqueou a janela de impressão. Permita pop-ups para este sistema.");
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
+
+  async function exportar(tipo: "csv" | "xlsx" | "print") {
+    if (pending.current) return;
+    const target = tipo === "print" && props.loadRows ? window.open("", "_blank") : null;
+    if (tipo === "print" && props.loadRows && !target) {
+      toast.error("Permita pop-ups para imprimir o relatório.");
+      return;
     }
-  }
-
-  async function baixarXlsx() {
-    setGerandoXlsx(true);
+    if (target) target.opener = null;
+    const controller = new AbortController();
+    pending.current = controller;
+    setExportando(true);
     try {
-      await exportarXlsx(props.filename, props.columns, props.rows);
+      const rows = props.loadRows ? await props.loadRows(controller.signal) : props.rows;
+      controller.signal.throwIfAborted();
+      if (tipo === "csv") exportarCsv(props.filename, props.columns, rows);
+      else if (tipo === "xlsx") await exportarXlsx(props.filename, props.columns, rows);
+      else if (!imprimirRelatorio(props.title, props.columns, rows, target ?? undefined)) {
+        toast.error("Permita pop-ups para imprimir o relatório.");
+      }
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Não foi possível gerar a planilha.");
+      target?.close();
+      if (!controller.signal.aborted) {
+        toast.error(error instanceof Error ? error.message : "Não foi possível gerar o relatório.");
+      }
     } finally {
-      setGerandoXlsx(false);
+      pending.current = null;
+      setExportando(false);
     }
   }
 
@@ -40,8 +57,8 @@ export function ReportExportActions<Row>(props: {
         type="button"
         size="sm"
         variant="outline"
-        disabled={props.disabled || props.rows.length === 0 || gerandoXlsx}
-        onClick={() => exportarCsv(props.filename, props.columns, props.rows)}
+        disabled={props.disabled || props.rows.length === 0 || exportando}
+        onClick={() => void exportar("csv")}
       >
         <Download className="h-4 w-4" aria-hidden /> Baixar CSV
       </Button>
@@ -49,10 +66,10 @@ export function ReportExportActions<Row>(props: {
         type="button"
         size="sm"
         variant="outline"
-        disabled={props.disabled || props.rows.length === 0 || gerandoXlsx}
-        onClick={() => void baixarXlsx()}
+        disabled={props.disabled || props.rows.length === 0 || exportando}
+        onClick={() => void exportar("xlsx")}
       >
-        {gerandoXlsx ? (
+        {exportando ? (
           <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
         ) : (
           <FileSpreadsheet className="h-4 w-4" aria-hidden />
@@ -65,7 +82,7 @@ export function ReportExportActions<Row>(props: {
           size="sm"
           variant="default"
           disabled={
-            props.disabled || props.rows.length === 0 || props.gerandoPdfOfficial || gerandoXlsx
+            props.disabled || props.rows.length === 0 || props.gerandoPdfOfficial || exportando
           }
           onClick={() => void props.onExportPdfOfficial!()}
         >
@@ -81,8 +98,8 @@ export function ReportExportActions<Row>(props: {
         type="button"
         size="sm"
         variant="outline"
-        disabled={props.disabled || props.rows.length === 0 || gerandoXlsx}
-        onClick={imprimir}
+        disabled={props.disabled || props.rows.length === 0 || exportando}
+        onClick={() => void exportar("print")}
       >
         <Printer className="h-4 w-4" aria-hidden /> Imprimir / salvar PDF
       </Button>
