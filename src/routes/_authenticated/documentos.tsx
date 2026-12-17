@@ -1,3 +1,4 @@
+import { usePageDetails } from "@/hooks/use-page-details";
 import { SupplierSelect } from "@/components/supplier-select";
 import { AnnualDemandSource } from "@/components/annual-demand-source";
 import { createFileRoute } from "@tanstack/react-router";
@@ -231,10 +232,21 @@ type CampoComplementar = {
   required?: boolean;
   source?: string;
 };
-// Keep document text for the pending-field review; export snapshots are loaded on demand.
+// O índice alimenta filtros e contagens. Textos e assinaturas são lidos apenas na página ativa.
 type DocumentoGerado = Omit<
   Tables<"generated_documents">,
   "process_snapshot" | "variables_snapshot"
+>;
+type ResumoGerado = Pick<
+  DocumentoGerado,
+  | "id"
+  | "title"
+  | "document_type"
+  | "supplier_id"
+  | "contract_id"
+  | "process_id"
+  | "template_id"
+  | "updated_at"
 >;
 type FluxoDocumento = {
   document_id: string;
@@ -390,7 +402,7 @@ function Documentos() {
   const [registrosFiscalizacao, setRegistrosFiscalizacao] = useState<
     Tables<"contract_inspection_records">[]
   >([]);
-  const [gerados, setGerados] = useState<DocumentoGerado[]>([]);
+  const [gerados, setGerados] = useState<ResumoGerado[]>([]);
   const [fluxosGerados, setFluxosGerados] = useState<FluxoDocumento[]>([]);
   const [podeEnviarAprovacao, setPodeEnviarAprovacao] = useState(false);
   const [podeAprovarDocumento, setPodeAprovarDocumento] = useState(false);
@@ -1295,11 +1307,11 @@ function Documentos() {
             .order("id")
             .range(inicio, fim),
         ),
-        carregarTodasAsPaginas<DocumentoGerado>((inicio, fim) =>
+        carregarTodasAsPaginas<ResumoGerado>((inicio, fim) =>
           db
             .from("generated_documents")
             .select(
-              "id,tenant_id,title,document_type,status,content_snapshot,contract_id,process_id,supplier_id,template_id,template_version,created_at,created_by,updated_at,updated_by,signed_at,signed_by,signed_name,signed_email,signature_statement,signed_content_sha256,signed_pdf_storage_path,signed_pdf_sha256,signed_pdf_size,signed_pdf_mime_type,govbr_certificate_serial,govbr_signature_status,govbr_signed_at,govbr_signer_cpf_masked",
+              "id,title,document_type,supplier_id,contract_id,process_id,template_id,updated_at",
             )
             .eq("tenant_id", selecionado.id)
             .order("created_at", { ascending: false })
@@ -1437,15 +1449,6 @@ function Documentos() {
       requisicaoRef.current += 1;
     };
   }, [carregar]);
-
-  useEffect(() => {
-    if (!documentoParam || documentoParamRef.current === documentoParam) return;
-    const encontrado = gerados.find((documento) => documento.id === documentoParam);
-    if (encontrado) {
-      documentoParamRef.current = documentoParam;
-      setDocumentoVisualizando(encontrado);
-    }
-  }, [documentoParam, gerados]);
 
   useEffect(() => {
     if (loading || tenantCarregadoId !== selecionado?.id) return;
@@ -2782,6 +2785,36 @@ function Documentos() {
   useEffect(() => {
     setPaginaGerados((current) => Math.min(current, paginaDocumentos.totalPages));
   }, [paginaDocumentos.totalPages]);
+
+  const detalhesGerados = usePageDetails<DocumentoGerado>({
+    resource: "generated-documents",
+    tenantId: tenantCarregadoId === selecionado?.id ? selecionado?.id : undefined,
+    userId: session?.user.id,
+    rows: aba === "gerados" ? paginaDocumentos.rows : [],
+    selected: documentoParam ? gerados.find((row) => row.id === documentoParam) : undefined,
+    read: (tenant, ids, signal) =>
+      db
+        .from("generated_documents")
+        .select(
+          "id,tenant_id,title,document_type,status,content_snapshot,contract_id,process_id,supplier_id,template_id,template_version,created_at,created_by,updated_at,updated_by,signed_at,signed_by,signed_name,signed_email,signature_statement,signed_content_sha256,signed_pdf_storage_path,signed_pdf_sha256,signed_pdf_size,signed_pdf_mime_type,govbr_certificate_serial,govbr_signature_status,govbr_signed_at,govbr_signer_cpf_masked",
+        )
+        .eq("tenant_id", tenant)
+        .in("id", ids)
+        .abortSignal(signal),
+  });
+  const documentosVisiveis = paginaDocumentos.rows.flatMap(({ id }) => {
+    const registro = detalhesGerados.data?.get(id);
+    return registro ? [registro] : [];
+  });
+
+  useEffect(() => {
+    if (!documentoParam || documentoParamRef.current === documentoParam) return;
+    const encontrado = detalhesGerados.data?.get(documentoParam);
+    if (encontrado) {
+      documentoParamRef.current = documentoParam;
+      setDocumentoVisualizando(encontrado);
+    }
+  }, [documentoParam, detalhesGerados.data]);
 
   const previaEditorResultado = useMemo(() => {
     if (!dialogModelo) return null;
@@ -4158,7 +4191,22 @@ function Documentos() {
                       </tr>
                     </thead>
                     <tbody>
-                      {geradosFiltrados.length === 0 ? (
+                      {detalhesGerados.isError ? (
+                        <tr>
+                          <td colSpan={5} className="p-4">
+                            Não foi possível carregar os documentos desta página.{" "}
+                            <Button variant="outline" onClick={() => void carregar()}>
+                              Atualizar lista
+                            </Button>
+                          </td>
+                        </tr>
+                      ) : detalhesGerados.isLoading ? (
+                        <tr>
+                          <td colSpan={5} className="p-4" role="status">
+                            Carregando documentos…
+                          </td>
+                        </tr>
+                      ) : geradosFiltrados.length === 0 ? (
                         <tr>
                           <td colSpan={5} className="p-8">
                             <EmptyState
@@ -4177,7 +4225,7 @@ function Documentos() {
                           </td>
                         </tr>
                       ) : (
-                        paginaDocumentos.rows.map((d) => {
+                        documentosVisiveis.map((d) => {
                           const camposPendentes = extractPendingDocumentFields(d.content_snapshot);
                           return (
                             <tr key={d.id} id={`gerado-${d.id}`} className="border-t">
