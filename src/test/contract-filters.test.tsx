@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Route } from "@/routes/_authenticated/contratos";
@@ -47,7 +48,9 @@ vi.mock("@/components/procurement/pncp-portfolio-compliance-banner", () => ({
   PncpPortfolioComplianceBanner: () => null,
 }));
 
+const leituras: string[][] = [];
 const contratoBase = {
+  updated_at: "2026-12-17T00:00:00Z",
   supplier_id: null,
   process_id: null,
   modality: "pregao",
@@ -111,7 +114,18 @@ vi.mock("@/lib/db", () => ({
   bancoNaoConfigurado: () => false,
   db: {
     from: (table: string) => {
+      let ids: string[] = [];
       const query = {
+        in: (_key: string, values: string[]) => {
+          ids = values;
+          leituras.push(values);
+          return query;
+        },
+        abortSignal: () =>
+          Promise.resolve({
+            data: table === "contracts" ? contratos.filter((row) => ids.includes(row.id)) : [],
+            error: null,
+          }),
         select: () => query,
         eq: () => query,
         neq: () => query,
@@ -138,7 +152,11 @@ vi.mock("@/lib/db", () => ({
 function montar() {
   const Page = Route.options.component;
   if (!Page) throw new Error("Rota de contratos sem componente.");
-  return render(<Page />);
+  return render(
+    <QueryClientProvider client={new QueryClient()}>
+      <Page />
+    </QueryClientProvider>,
+  );
 }
 
 beforeEach(() => {
@@ -150,10 +168,25 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  contratos.splice(3);
+  leituras.length = 0;
   vi.restoreAllMocks();
 });
 
 describe("Filtros de contratos e aditivos", () => {
+  it("consulta somente os detalhes dos contratos da página visível", async () => {
+    for (let i = 4; i <= 27; i++) {
+      contratos.push({ ...contratos[0], id: `c${i}`, number: `CT-${i}` });
+    }
+    montar();
+    await screen.findByText("Exibindo 27 de 27 contrato(s).");
+    await screen.findByText("Contrato nº CT-001");
+    expect(leituras.at(-1)).toEqual(contratos.slice(0, 25).map((row) => row.id));
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    await screen.findByText("Contrato nº CT-27");
+    expect(leituras.at(-1)).toEqual(["c26", "c27"]);
+  });
+
   it("abre a central de aditivos pelo parâmetro de navegação do menu", async () => {
     vi.spyOn(Route, "useSearch").mockReturnValue({ aba: "aditivos" });
     montar();
