@@ -1,6 +1,7 @@
+import { useServerPage } from "@/hooks/use-server-page";
 import { useSupplierOptions } from "@/hooks/use-supplier-options";
 import { usePageDetails } from "@/hooks/use-page-details";
-import { ListPagination, useListPagination } from "@/components/list-pagination";
+import { ListPagination } from "@/components/list-pagination";
 import { SupplierStateCity } from "@/components/supplier-address";
 import { lookupCep, normalizeCep } from "@/lib/cep";
 import { classifySupplierCnae } from "@/lib/supplier-cnae-classifier";
@@ -400,34 +401,17 @@ function Fornecedores() {
     setSomenteComContrato(false);
   }
 
-  const lista = useMemo(() => {
-    const termo = busca.trim().toLocaleLowerCase("pt-BR");
-    const cnpjTermo = normalizarCnpj(busca);
-    return fornecedores.filter((fornecedor) => {
-      const correspondeBusca =
-        !termo ||
-        fornecedor.legal_name.toLocaleLowerCase("pt-BR").includes(termo) ||
-        (fornecedor.trade_name ?? "").toLocaleLowerCase("pt-BR").includes(termo) ||
-        (!!cnpjTermo && fornecedor.cnpj.includes(cnpjTermo));
-      const correspondeStatus = filtroStatus === "todos" || fornecedor.status === filtroStatus;
-      const correspondeCategoria =
-        filtroCategoria === "todas" || fornecedor.category === filtroCategoria;
-      const correspondeContrato =
-        !somenteComContrato || Boolean(contratosPorFornecedor[fornecedor.id]?.count);
-      return correspondeBusca && correspondeStatus && correspondeCategoria && correspondeContrato;
-    });
-  }, [
+  const paginaFornecedores = useServerPage(
     fornecedores,
+    capacidades.can_view && tenantCarregadoId === selecionado?.id ? selecionado?.id : undefined,
+    session?.user.id,
     busca,
-    filtroStatus,
-    filtroCategoria,
-    somenteComContrato,
-    contratosPorFornecedor,
-  ]);
-
-  const paginaFornecedores = useListPagination(
-    lista,
-    JSON.stringify([selecionado?.id, busca, filtroStatus, filtroCategoria, somenteComContrato]),
+    {
+      table: "suppliers",
+      status: filtroStatus,
+      category: filtroCategoria,
+      contracted: somenteComContrato,
+    },
   );
 
   const detalhes = usePageDetails<Fornecedor>({
@@ -1094,7 +1078,8 @@ function Fornecedores() {
           title={`Fornecedores — ${selecionado?.nome ?? "Secretaria"}`}
           filename={`fornecedores-${new Date().toISOString().slice(0, 10)}.csv`}
           columns={colunasRelatorio}
-          rows={lista}
+          rows={paginaFornecedores.rows}
+          loadRows={paginaFornecedores.exportRows}
           disabled={loading || !capacidades.can_view}
         />
         {capacidades.can_create && (
@@ -1134,7 +1119,7 @@ function Fornecedores() {
               <div>
                 <p className="text-xs font-medium text-muted-foreground">Fornecedores Exibidos</p>
                 <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-foreground">
-                  {lista.length}
+                  {paginaFornecedores.total}
                 </p>
               </div>
               <div className="flex size-10 items-center justify-center rounded-xl border border-primary/20 bg-primary/5 text-primary">
@@ -1240,7 +1225,7 @@ function Fornecedores() {
             )}
           </div>
           <p className="text-xs text-muted-foreground" aria-live="polite">
-            Exibindo {lista.length} de {fornecedores.length} fornecedor(es).
+            Exibindo {paginaFornecedores.total} de {fornecedores.length} fornecedor(es).
           </p>
 
           <div className="overflow-hidden rounded-lg border bg-card">
@@ -1255,7 +1240,7 @@ function Fornecedores() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {detalhes.isError ? (
+                {paginaFornecedores.isError || detalhes.isError ? (
                   <TableRow>
                     <TableCell colSpan={5} className="p-4">
                       Não foi possível carregar os cadastros desta página.{" "}
@@ -1264,7 +1249,7 @@ function Fornecedores() {
                       </Button>
                     </TableCell>
                   </TableRow>
-                ) : loading || detalhes.isLoading ? (
+                ) : loading || paginaFornecedores.isLoading || detalhes.isLoading ? (
                   <TableRow>
                     <TableCell colSpan={5} className="py-12 text-center">
                       <Loader2
@@ -1273,7 +1258,7 @@ function Fornecedores() {
                       />
                     </TableCell>
                   </TableRow>
-                ) : lista.length === 0 ? (
+                ) : paginaFornecedores.total === 0 ? (
                   <TableRow>
                     <TableCell colSpan={5} className="p-4">
                       {fornecedores.length === 0 ? (
@@ -1407,8 +1392,7 @@ function Fornecedores() {
           </div>
           <ListPagination pagination={paginaFornecedores} label="Fornecedores" />
           <p className="text-xs text-muted-foreground">
-            A pesquisa considera todos os fornecedores carregados. O acesso é validado no banco por
-            Secretaria e permissão.
+            A pesquisa abrange toda a Secretaria. O banco valida as permissões de acesso.
           </p>
         </>
       )}

@@ -1,10 +1,10 @@
+import { useServerPage } from "@/hooks/use-server-page";
 import { useSupplierOptions } from "@/hooks/use-supplier-options";
 import { usePageDetails } from "@/hooks/use-page-details";
 import { SupplierSelect } from "@/components/supplier-select";
 import { AnnualDemandSource } from "@/components/annual-demand-source";
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { paginateRows } from "@/lib/paginate-rows";
 import {
   AlertCircle,
   AlertOctagon,
@@ -238,17 +238,7 @@ type DocumentoGerado = Omit<
   Tables<"generated_documents">,
   "process_snapshot" | "variables_snapshot"
 >;
-type ResumoGerado = Pick<
-  DocumentoGerado,
-  | "id"
-  | "title"
-  | "document_type"
-  | "supplier_id"
-  | "contract_id"
-  | "process_id"
-  | "template_id"
-  | "updated_at"
->;
+type ResumoGerado = Pick<DocumentoGerado, "id" | "template_id" | "updated_at">;
 type FluxoDocumento = {
   document_id: string;
   status: string;
@@ -405,13 +395,8 @@ function Documentos() {
     Tables<"contract_inspection_records">[]
   >([]);
   const [gerados, setGerados] = useState<ResumoGerado[]>([]);
-  const [fluxosGerados, setFluxosGerados] = useState<FluxoDocumento[]>([]);
   const [podeEnviarAprovacao, setPodeEnviarAprovacao] = useState(false);
   const [podeAprovarDocumento, setPodeAprovarDocumento] = useState(false);
-  const fluxoPorDocumento = useMemo(
-    () => new Map(fluxosGerados.map((f) => [f.document_id, f])),
-    [fluxosGerados],
-  );
   const itensDossies = useMemo<OfficialDossierItem[]>(() => {
     const hoje = new Date().toISOString().slice(0, 10);
     const items: OfficialDossierItem[] = [];
@@ -1128,7 +1113,6 @@ function Documentos() {
 
   const [buscaGerado, setBuscaGerado] = useState("");
   const [statusGeradoFiltro, setStatusGeradoFiltro] = useState("todos");
-  const [paginaGerados, setPaginaGerados] = useState(1);
   const [mostrarTodosModelosGerador, setMostrarTodosModelosGerador] = useState(false);
 
   const [dialogGerar, setDialogGerar] = useState(false);
@@ -1229,7 +1213,6 @@ function Documentos() {
     setSancoesFornecedores([]);
     setRegistrosFiscalizacao([]);
     setGerados([]);
-    setFluxosGerados([]);
     setPodeEnviarAprovacao(false);
     setPodeAprovarDocumento(false);
     setMunicipioSecretaria("");
@@ -1252,7 +1235,6 @@ function Documentos() {
       setContratos([]);
       setSancoesFornecedores([]);
       setGerados([]);
-      setFluxosGerados([]);
       setPodeEnviarAprovacao(false);
       setPodeAprovarDocumento(false);
       setMunicipioSecretaria("");
@@ -1276,7 +1258,6 @@ function Documentos() {
         processRecords,
         contractRecords,
         workflowCapabilities,
-        workflowRecords,
         sanctionRecords,
         inspectionRecords,
       ] = await Promise.all([
@@ -1304,9 +1285,7 @@ function Documentos() {
         carregarTodasAsPaginas<ResumoGerado>((inicio, fim) =>
           db
             .from("generated_documents")
-            .select(
-              "id,title,document_type,supplier_id,contract_id,process_id,template_id,updated_at",
-            )
+            .select("id,template_id,updated_at")
             .eq("tenant_id", selecionado.id)
             .order("created_at", { ascending: false })
             .order("id", { ascending: false })
@@ -1356,9 +1335,6 @@ function Documentos() {
         db.rpc("get_document_workflow_capabilities", {
           p_tenant_id: selecionado.id,
         }),
-        db.rpc("list_generated_document_workflows", {
-          p_tenant_id: selecionado.id,
-        }),
         carregarTodasAsPaginas<Tables<"supplier_sanctions">>((inicio, fim) =>
           db
             .from("supplier_sanctions")
@@ -1381,7 +1357,7 @@ function Documentos() {
           : Promise.resolve([] as Tables<"contract_inspection_records">[]),
       ]);
       if (requisicaoAtual !== requisicaoRef.current || tenantIdRef.current !== tenantId) return;
-      for (const result of [cap, tenantData, workflowCapabilities, workflowRecords])
+      for (const result of [cap, tenantData, workflowCapabilities])
         if (result.error) throw result.error;
       const documentCapabilities = cap.data?.[0] ?? {
         can_view: false,
@@ -1405,7 +1381,6 @@ function Documentos() {
       setSancoesFornecedores(sanctionRecords);
       setRegistrosFiscalizacao(inspectionRecords);
       setGerados(generated);
-      setFluxosGerados((workflowRecords.data ?? []) as unknown as FluxoDocumento[]);
       setPodeEnviarAprovacao(Boolean(workflowCapabilities.data?.[0]?.can_submit));
       setPodeAprovarDocumento(Boolean(workflowCapabilities.data?.[0]?.can_approve));
       setMunicipioSecretaria(tenantData.data?.municipality ?? "");
@@ -1423,7 +1398,6 @@ function Documentos() {
       setContratos([]);
       setSancoesFornecedores([]);
       setGerados([]);
-      setFluxosGerados([]);
       setPodeEnviarAprovacao(false);
       setPodeAprovarDocumento(false);
       setMunicipioSecretaria("");
@@ -2738,63 +2712,49 @@ function Documentos() {
       }),
     [modelos, escopoGerador, processoDoGerador?.stage, mostrarTodosModelosGerador],
   );
-  const geradosFiltrados = useMemo(() => {
-    const q = buscaGerado.trim().toLocaleLowerCase("pt-BR");
-    return gerados.filter((d) => {
-      const wfStatus = fluxoPorDocumento.get(d.id)?.status ?? "draft";
-      if (statusGeradoFiltro !== "todos" && wfStatus !== statusGeradoFiltro) return false;
-      if (q) {
-        const texto = [
-          d.title,
-          d.document_type,
-          fornecedorPorId.get(d.supplier_id ?? "")?.legal_name ?? "",
-          contratoPorId.get(d.contract_id ?? "")?.number ?? "",
-          processoPorId.get(d.process_id ?? "")?.number ?? "",
-        ]
-          .join(" ")
-          .toLocaleLowerCase("pt-BR");
-        if (!texto.includes(q)) return false;
-      }
-      return true;
-    });
-  }, [
+  const paginaDocumentos = useServerPage(
     gerados,
+    aba === "gerados" && tenantCarregadoId === selecionado?.id ? selecionado?.id : undefined,
+    session?.user.id,
     buscaGerado,
-    statusGeradoFiltro,
-    fluxoPorDocumento,
-    fornecedorPorId,
-    contratoPorId,
-    processoPorId,
-  ]);
-
-  const paginaDocumentos = useMemo(
-    () => paginateRows(geradosFiltrados, paginaGerados, 25),
-    [geradosFiltrados, paginaGerados],
+    {
+      table: "generated_documents",
+      status: statusGeradoFiltro,
+      processes: selecionado?.enabled_modules["processos"] === true,
+      contracts: selecionado?.enabled_modules["contratos"] === true,
+    },
   );
 
-  useEffect(() => {
-    setPaginaGerados(1);
-  }, [selecionado?.id, buscaGerado, statusGeradoFiltro]);
-
-  useEffect(() => {
-    setPaginaGerados((current) => Math.min(current, paginaDocumentos.totalPages));
-  }, [paginaDocumentos.totalPages]);
-
-  const detalhesGerados = usePageDetails<DocumentoGerado>({
+  type DocumentoComFluxo = DocumentoGerado & { fluxo: FluxoDocumento | undefined };
+  const detalhesGerados = usePageDetails<DocumentoComFluxo>({
     resource: "generated-documents",
     tenantId: tenantCarregadoId === selecionado?.id ? selecionado?.id : undefined,
     userId: session?.user.id,
     rows: aba === "gerados" ? paginaDocumentos.rows : [],
-    selected: documentoParam ? gerados.find((row) => row.id === documentoParam) : undefined,
-    read: (tenant, ids, signal) =>
-      db
-        .from("generated_documents")
-        .select(
-          "id,tenant_id,title,document_type,status,content_snapshot,contract_id,process_id,supplier_id,template_id,template_version,created_at,created_by,updated_at,updated_by,signed_at,signed_by,signed_name,signed_email,signature_statement,signed_content_sha256,signed_pdf_storage_path,signed_pdf_sha256,signed_pdf_size,signed_pdf_mime_type,govbr_certificate_serial,govbr_signature_status,govbr_signed_at,govbr_signer_cpf_masked",
-        )
-        .eq("tenant_id", tenant)
-        .in("id", ids)
-        .abortSignal(signal),
+    read: async (tenant, ids, signal) => {
+      const [documents, workflows] = await Promise.all([
+      read: (tenant, ids, signal) =>
+        db
+          .from("generated_documents")
+          .select(
+            "id,tenant_id,title,document_type,status,content_snapshot,contract_id,process_id,supplier_id,template_id,template_version,created_at,created_by,updated_at,updated_by,signed_at,signed_by,signed_name,signed_email,signature_statement,signed_content_sha256,signed_pdf_storage_path,signed_pdf_sha256,signed_pdf_size,signed_pdf_mime_type,govbr_certificate_serial,govbr_signature_status,govbr_signed_at,govbr_signer_cpf_masked",
+          )
+          .eq("tenant_id", tenant)
+          .in("id", ids)
+          .abortSignal(signal),
+        db
+          .rpc("list_generated_document_workflows", { p_tenant_id: tenant })
+          .in("document_id", ids)
+          .abortSignal(signal),
+      ]);
+      if (documents.error) throw documents.error;
+      if (workflows.error) throw workflows.error;
+      const byId = new Map(workflows.data.map((row) => [row.document_id, row]));
+      return {
+        data: documents.data.map((row) => ({ ...row, fluxo: byId.get(row.id) })),
+        error: null,
+      };
+    },
   });
   const documentosVisiveis = paginaDocumentos.rows.flatMap(({ id }) => {
     const registro = detalhesGerados.data?.get(id);
@@ -3188,7 +3148,7 @@ function Documentos() {
       !selecionado ||
       !session?.user?.id ||
       !capacidades.can_sign ||
-      fluxoPorDocumento.get(d.id)?.status !== "approved" ||
+      detalhesGerados.data?.get(d.id)?.fluxo?.status !== "approved" ||
       d.status !== "draft" ||
       baixandoRascunhoId
     )
@@ -4180,7 +4140,7 @@ function Documentos() {
               </div>
               <p className="text-xs text-muted-foreground" aria-live="polite">
                 Exibindo {paginaDocumentos.start}–{paginaDocumentos.end} de{" "}
-                {geradosFiltrados.length} documento(s) encontrado(s) · {gerados.length}{" "}
+                {paginaDocumentos.total} documento(s) encontrado(s) · {gerados.length}{" "}
                 cadastrado(s).
               </p>
               <div className="overflow-hidden rounded-lg border bg-card">
@@ -4196,7 +4156,7 @@ function Documentos() {
                       </tr>
                     </thead>
                     <tbody>
-                      {detalhesGerados.isError ? (
+                      {paginaDocumentos.isError || detalhesGerados.isError ? (
                         <tr>
                           <td colSpan={5} className="p-4">
                             Não foi possível carregar os documentos desta página.{" "}
@@ -4205,13 +4165,13 @@ function Documentos() {
                             </Button>
                           </td>
                         </tr>
-                      ) : detalhesGerados.isLoading ? (
+                      ) : paginaDocumentos.isLoading || detalhesGerados.isLoading ? (
                         <tr>
                           <td colSpan={5} className="p-4" role="status">
                             Carregando documentos…
                           </td>
                         </tr>
-                      ) : geradosFiltrados.length === 0 ? (
+                      ) : paginaDocumentos.total === 0 ? (
                         <tr>
                           <td colSpan={5} className="p-8">
                             <EmptyState
@@ -4349,7 +4309,7 @@ function Documentos() {
                                     </Badge>
                                   )}
                                   {(() => {
-                                    const workflow = fluxoPorDocumento.get(d.id);
+                                    const workflow = detalhesGerados.data?.get(d.id)?.fluxo;
                                     const status = workflow?.status ?? "draft";
                                     const labels: Record<string, string> = {
                                       draft: "Em elaboração",
@@ -4465,7 +4425,7 @@ function Documentos() {
                     variant="outline"
                     size="sm"
                     disabled={paginaDocumentos.page === 1}
-                    onClick={() => setPaginaGerados(paginaDocumentos.page - 1)}
+                    onClick={() => paginaDocumentos.setPage(paginaDocumentos.page - 1)}
                   >
                     Anterior
                   </Button>
@@ -4477,7 +4437,7 @@ function Documentos() {
                     variant="outline"
                     size="sm"
                     disabled={paginaDocumentos.page === paginaDocumentos.totalPages}
-                    onClick={() => setPaginaGerados(paginaDocumentos.page + 1)}
+                    onClick={() => paginaDocumentos.setPage(paginaDocumentos.page + 1)}
                   >
                     Próxima
                   </Button>

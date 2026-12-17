@@ -1,6 +1,7 @@
+import { useServerPage } from "@/hooks/use-server-page";
 import { useSupplierOptions } from "@/hooks/use-supplier-options";
 import { usePageDetails } from "@/hooks/use-page-details";
-import { ListPagination, useListPagination } from "@/components/list-pagination";
+import { ListPagination } from "@/components/list-pagination";
 import { SupplierSelect, type SupplierOption } from "@/components/supplier-select";
 import { AssigneeSelect, useAssignees } from "@/components/assignee-select";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -556,21 +557,14 @@ function Contratos() {
     ]
       .filter(Boolean)
       .join(" ");
-  const exibidos = comNivel.filter((c) => {
-    const ficha = c.supplier_id ? fichaPorFornecedor.get(c.supplier_id) : undefined;
-    const passaFiltro =
-      filtro === "todos" ||
-      (filtro === "alerta"
-        ? c.nivel !== "ok"
-        : filtro === "irregular"
-          ? Boolean(ficha && !ficha.aptoParaEmpenhoPagamento)
-          : c.nivel === filtro);
-    const passaMeus =
-      !somenteMeus ||
-      (Boolean(session?.user.id) &&
-        (c.manager_user_id === session?.user.id || c.inspector_user_id === session?.user.id));
-    return passaFiltro && passaMeus && (!busca || termosBusca(textoContrato(c), busca));
-  });
+  const paginaContratos = useServerPage(
+    comNivel,
+    dadosTenantAtual ? selecionado?.id : undefined,
+    session?.user.id,
+    busca,
+    { table: "contracts", level: filtro, mine: somenteMeus },
+  );
+  const exibidos = paginaContratos.rows;
   const totalIrregularesArt68 = comNivel.filter((c) => {
     const ficha = c.supplier_id ? fichaPorFornecedor.get(c.supplier_id) : undefined;
     return c.status === "vigente" && Boolean(ficha && !ficha.aptoParaEmpenhoPagamento);
@@ -625,22 +619,22 @@ function Contratos() {
     { header: "Portaria", value: (contrato) => contrato.ordinance ?? "—" },
   ];
   const rotuloTipoAditivo = ROTULOS_TIPO_ADITIVO;
-  const aditivosFiltrados = (aba === "aditivos" ? aditivosAtuais : []).flatMap((item) => {
-    const contrato = contratoPorId.get(item.contract_id);
-    if (!contrato || (tipoAditivo !== "todos" && item.kind !== tipoAditivo)) return [];
-    return termosBusca(
-      [item.number, rotuloTipoAditivo[item.kind], item.notes, textoContrato(contrato)]
-        .filter(Boolean)
-        .join(" "),
-      busca,
-    )
-      ? [{ item, contrato }]
-      : [];
-  });
-  const paginaContratos = useListPagination(
-    exibidos,
-    JSON.stringify([selecionado?.id, busca, filtro, somenteMeus, aba, saldoContratoId]),
+  const vinculados = useMemo(
+    () =>
+      aditivosAtuais.flatMap((item) => {
+        const contrato = contratoPorId.get(item.contract_id);
+        return contrato ? [{ id: item.id, item, contrato }] : [];
+      }),
+    [aditivosAtuais, contratoPorId],
   );
+  const paginaAditivos = useServerPage(
+    vinculados,
+    dadosTenantAtual && aba === "aditivos" ? selecionado?.id : undefined,
+    session?.user.id,
+    busca,
+    { table: "contract_amendments", kind: tipoAditivo },
+  );
+  const aditivosFiltrados = paginaAditivos.rows;
   const detalhes = usePageDetails<DetalheContrato>({
     resource: "contracts",
     tenantId: dadosTenantAtual ? selecionado?.id : undefined,
@@ -659,10 +653,6 @@ function Contratos() {
     const detalhe = detalhes.data?.get(row.id);
     return detalhe ? [{ ...row, ...detalhe }] : [];
   });
-  const paginaAditivos = useListPagination(
-    aditivosFiltrados,
-    JSON.stringify([selecionado?.id, busca, tipoAditivo, aba]),
-  );
   const colunasAditivos: CsvColumn<(typeof aditivosFiltrados)[number]>[] = [
     { header: "Aditivo", value: ({ item }) => item.number },
     { header: "Contrato", value: ({ contrato }) => contrato.number },
@@ -703,6 +693,7 @@ function Contratos() {
             filename={`contratos-${new Date().toISOString().slice(0, 10)}.csv`}
             columns={colunasRelatorio}
             rows={exibidos}
+            loadRows={paginaContratos.exportRows}
             disabled={loadingAtual || pendenteAtual || !!erroAtual}
           />
           <ReportExportActions
@@ -992,18 +983,18 @@ function Contratos() {
 
           {!loadingAtual && !pendenteAtual && !erroAtual && (
             <p className="text-xs text-muted-foreground" aria-live="polite">
-              Exibindo {exibidos.length} de {listaAtual.length} contrato(s).
+              Exibindo {paginaContratos.total} de {listaAtual.length} contrato(s).
             </p>
           )}
 
-          {detalhes.isError ? (
+          {paginaContratos.isError || detalhes.isError ? (
             <div role="alert" className="space-y-2">
               <p>Não foi possível carregar os contratos desta página.</p>
               <Button variant="outline" onClick={() => void carregar()}>
                 Atualizar lista
               </Button>
             </div>
-          ) : loadingAtual || detalhes.isLoading ? (
+          ) : loadingAtual || paginaContratos.isLoading || detalhes.isLoading ? (
             <div
               className="space-y-4"
               aria-busy="true"
@@ -1012,7 +1003,7 @@ function Contratos() {
               <Skeleton className="h-10 w-full max-w-lg rounded-xl" />
               <Skeleton className="h-64 w-full rounded-2xl" />
             </div>
-          ) : exibidos.length === 0 ? (
+          ) : paginaContratos.total === 0 ? (
             <EmptyState
               icon={ScrollText}
               title={
@@ -1342,11 +1333,16 @@ function Contratos() {
                 filename={`aditivos-${new Date().toISOString().slice(0, 10)}`}
                 columns={colunasAditivos}
                 rows={aditivosFiltrados}
+                loadRows={paginaAditivos.exportRows}
                 disabled={loadingAtual || pendenteAtual || !!erroAtual}
               />
             </div>
           </div>
-          {loadingAtual ? (
+          {paginaAditivos.isError ? (
+            <Button variant="outline" onClick={() => void carregar()}>
+              Falha ao consultar aditivos. Atualizar lista
+            </Button>
+          ) : loadingAtual || paginaAditivos.isLoading ? (
             <div
               className="space-y-4"
               aria-busy="true"

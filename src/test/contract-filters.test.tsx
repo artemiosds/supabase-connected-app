@@ -115,6 +115,9 @@ vi.mock("@/lib/db", () => ({
   db: {
     from: (table: string) => {
       let ids: string[] = [];
+      const terms: RegExp[] = [];
+      let mine = false;
+      let end = "";
       const query = {
         in: (_key: string, values: string[]) => {
           ids = values;
@@ -127,19 +130,38 @@ vi.mock("@/lib/db", () => ({
             error: null,
           }),
         select: () => query,
+        or: (group: string, options?: unknown) => {
+          if (!options && group.startsWith("manager_user_id.")) mine = true;
+          if (!options && group.startsWith("number.imatch.")) {
+            const pattern = group.split(",")[0]?.slice("number.imatch.".length);
+            if (pattern) terms.push(new RegExp(JSON.parse(pattern), "i"));
+          }
+          return query;
+        },
+        filter: (key: string, operator: string, value: string) => {
+          if (key === "end_date" && operator === "lte") end = value;
+          return query;
+        },
         eq: () => query,
         neq: () => query,
         order: () => query,
-        range: () => ({
-          abortSignal: query.abortSignal,
-          data:
-            table === "contracts" && !semContratos
-              ? contratos
-              : table === "contract_amendments" && !semContratos
-                ? aditivos
-                : [],
-          error: null,
-        }),
+        range: (start: number, finish: number) => {
+          const matches = (text: string) => terms.every((term) => term.test(text));
+          const rows = semContratos
+            ? []
+            : table === "contracts"
+              ? contratos.filter(
+                  (row) =>
+                    (!mine || row.manager_user_id === "user-1") &&
+                    (!end || row.end_date <= end) &&
+                    matches(row.number + " " + row.object),
+                )
+              : table === "contract_amendments"
+                ? aditivos.filter((row) => matches(row.number))
+                : [];
+          const result = { data: rows.slice(start, finish + 1), error: null, count: rows.length };
+          return { ...result, abortSignal: () => Promise.resolve(result) };
+        },
       };
       return query;
     },
@@ -205,7 +227,7 @@ describe("Filtros de contratos e aditivos", () => {
     fireEvent.click(alerta);
     fireEvent.click(meus);
     fireEvent.change(busca, { target: { value: "CT-001" } });
-    expect(screen.getByText("Exibindo 1 de 3 contrato(s).")).toBeInTheDocument();
+    expect(await screen.findByText("Exibindo 1 de 3 contrato(s).")).toBeInTheDocument();
     expect(alerta).toHaveAttribute("aria-pressed", "true");
     expect(meus).toHaveAttribute("aria-pressed", "true");
 
@@ -214,7 +236,7 @@ describe("Filtros de contratos e aditivos", () => {
     expect(alerta).toHaveAttribute("aria-pressed", "false");
     expect(meus).toHaveAttribute("aria-pressed", "false");
     expect(screen.getByRole("button", { name: "Todos" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByText("Exibindo 3 de 3 contrato(s).")).toBeInTheDocument();
+    expect(await screen.findByText("Exibindo 3 de 3 contrato(s).")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Limpar filtros" })).not.toBeInTheDocument();
   });
 
@@ -224,13 +246,12 @@ describe("Filtros de contratos e aditivos", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Pesquisar contratos" }), {
       target: { value: "sem correspondência" },
     });
-    expect(screen.getByText("Exibindo 0 de 3 contrato(s).")).toBeInTheDocument();
-    const estadoVazio = screen.getByRole("heading", {
-      name: "Nenhum contrato encontrado",
-    }).parentElement;
+    expect(await screen.findByText("Exibindo 0 de 3 contrato(s).")).toBeInTheDocument();
+    const estadoVazio = (await screen.findByRole("heading", { name: "Nenhum contrato encontrado" }))
+      .parentElement;
     if (!estadoVazio) throw new Error("EmptyState não encontrado.");
     fireEvent.click(within(estadoVazio).getByRole("button", { name: "Limpar filtros" }));
-    expect(screen.getByText("Exibindo 3 de 3 contrato(s).")).toBeInTheDocument();
+    expect(await screen.findByText("Exibindo 3 de 3 contrato(s).")).toBeInTheDocument();
     expect(
       screen.queryByRole("heading", { name: "Nenhum contrato encontrado" }),
     ).not.toBeInTheDocument();
@@ -243,7 +264,7 @@ describe("Filtros de contratos e aditivos", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Pesquisar contratos" }), {
       target: { value: "hospitalar" },
     });
-    expect(contador).toHaveTextContent("Exibindo 2 de 3 contrato(s).");
+    expect(await screen.findByText("Exibindo 2 de 3 contrato(s).")).toBe(contador);
   });
 
   it("preserva o cadastro de novo contrato no estado realmente vazio", async () => {
@@ -254,7 +275,7 @@ describe("Filtros de contratos e aditivos", () => {
     expect(
       within(titulo.parentElement).getByRole("button", { name: "Novo contrato" }),
     ).toBeEnabled();
-    expect(screen.getByText("Exibindo 0 de 0 contrato(s).")).toBeInTheDocument();
+    expect(await screen.findByText("Exibindo 0 de 0 contrato(s).")).toBeInTheDocument();
   });
 
   it("limpa a pesquisa de aditivos pelo EmptyState sem afetar o contador de contratos", async () => {
@@ -262,16 +283,16 @@ describe("Filtros de contratos e aditivos", () => {
     await screen.findByText("Exibindo 3 de 3 contrato(s).");
     fireEvent.click(screen.getByRole("button", { name: /Central de aditivos/ }));
     expect(navigateTab).toHaveBeenCalledWith({ search: expect.any(Function), replace: true });
-    expect(screen.getByText("AD-001")).toBeInTheDocument();
+    expect(await screen.findByText("AD-001")).toBeInTheDocument();
     const busca = screen.getByRole("textbox", { name: "Pesquisar aditivos" });
     fireEvent.change(busca, { target: { value: "sem correspondência" } });
-    const titulo = screen.getByRole("heading", { name: "Nenhum aditivo encontrado" });
+    const titulo = await screen.findByRole("heading", { name: "Nenhum aditivo encontrado" });
     if (!titulo.parentElement) throw new Error("EmptyState não encontrado.");
     expect(screen.getAllByRole("button", { name: "Limpar filtros" })).toHaveLength(2);
     fireEvent.click(within(titulo.parentElement).getByRole("button", { name: "Limpar filtros" }));
     expect(busca).toHaveValue("");
-    expect(screen.getByText("AD-001")).toBeInTheDocument();
-    expect(screen.getByText("AD-002")).toBeInTheDocument();
+    expect(await screen.findByText("AD-001")).toBeInTheDocument();
+    expect(await screen.findByText("AD-002")).toBeInTheDocument();
     expect(screen.queryByText(/Exibindo .* contrato\(s\)/)).not.toBeInTheDocument();
   });
 });

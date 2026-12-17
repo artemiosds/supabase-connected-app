@@ -180,6 +180,15 @@ async function verifyAuthenticatedTenant(scenario) {
       .getByRole("button", { name: `Abrir ficha 360º de ${scenario.ownSupplier}` })
       .waitFor();
 
+    const searchSuppliers = await checkServerSearch(
+      page,
+      "suppliers",
+      scenario.tenantId,
+      "Pesquisar fornecedores",
+      scenario.ownSupplier,
+    );
+    await searchSuppliers.clear();
+    await page.getByRole("button", { name: `Abrir ficha 360º de ${scenario.ownSupplier}` }).waitFor();
     page.off("request", observeSuppliers);
     const fullReads = supplierReads.filter((params) => params.get("select") === "*");
     assert.ok(fullReads.length > 0);
@@ -870,6 +879,29 @@ async function verifyAuthenticatedTenant(scenario) {
   }
 }
 
+async function checkServerSearch(page, table, tenant, name, term) {
+  const input = page.getByRole("textbox", { name, exact: true });
+  const response = page.waitForResponse((result) => {
+    const url = new URL(result.url());
+    return (
+      result.request().method() === "GET" &&
+      url.pathname.endsWith("/rest/v1/" + table) &&
+      url.searchParams.has("or") &&
+      url.searchParams.get("limit") === "25"
+    );
+  });
+  await input.fill(term);
+  const result = await response;
+  const params = new URL(result.url()).searchParams;
+  assert.equal(params.get("tenant_id"), "eq." + tenant);
+  assert.equal(params.get("offset"), "0");
+  assert.ok(result.ok(), table + " search HTTP " + result.status());
+  const rows = await result.json();
+  assert.ok(rows.length > 0 && rows.length <= 25, table + " filtered results");
+  console.log("PASS server search: " + table);
+  return input;
+}
+
 async function verifyProcurementLifecycle() {
   const tenantId = "91000000-0000-4000-8000-000000000001";
   const supplierId = "94000000-0000-4000-8000-000000000001";
@@ -1329,6 +1361,16 @@ async function verifyProcurementLifecycle() {
     await contractDialog.waitFor({ state: "hidden" });
     await page.getByText(new RegExp(contractNumber)).waitFor();
 
+    const contractSearch = await checkServerSearch(
+      page,
+      "contracts",
+      tenantId,
+      "Pesquisar contratos",
+      "seringas exclusivo",
+    );
+    await page.getByText(new RegExp(contractNumber)).waitFor();
+    await contractSearch.clear();
+    await page.getByText(new RegExp(contractNumber)).waitFor();
     const contractRows = await readRows(
       "contracts",
       { tenant_id: tenantId, number: contractNumber },
@@ -2053,6 +2095,15 @@ async function verifyDocumentApprovalWorkflow() {
     }
     assert.ok(reads.every((params) => !/content_snapshot|\*/.test(params.get("select"))));
     await page.getByRole("tab", { name: /Gerados/ }).click();
+    await page.getByRole("row").filter({ hasText: documentTitle }).waitFor();
+    const findGenerated = await checkServerSearch(
+      page,
+      "generated_documents",
+      tenantId,
+      "Pesquisar documentos gerados",
+      "aprovação por usuário",
+    );
+    await findGenerated.clear();
     await page.getByRole("row").filter({ hasText: documentTitle }).waitFor();
     page.off("request", observeGenerated);
     const detail = reads.find((params) => params.get("select")?.includes("content_snapshot"));
