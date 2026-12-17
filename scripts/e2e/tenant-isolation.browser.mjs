@@ -166,11 +166,29 @@ async function verifyAuthenticatedTenant(scenario) {
     await page
       .getByRole("heading", { name: "Seu trabalho, com mais clareza.", exact: true })
       .waitFor();
+    const supplierReads = [];
+    const observeSuppliers = (request) => {
+      const url = new URL(request.url());
+      if (url.pathname.endsWith("/rest/v1/suppliers") && request.method() === "GET") {
+        supplierReads.push(url.searchParams);
+      }
+    };
+    page.on("request", observeSuppliers);
     await page.goto(`${appUrl}/fornecedores`, { waitUntil: "domcontentloaded" });
     await page.getByRole("heading", { name: "Fornecedores", exact: true }).waitFor();
     await page
       .getByRole("button", { name: `Abrir ficha 360º de ${scenario.ownSupplier}` })
       .waitFor();
+
+    page.off("request", observeSuppliers);
+    const fullReads = supplierReads.filter((params) => params.get("select") === "*");
+    assert.ok(fullReads.length > 0);
+    for (const params of fullReads) {
+      assert.equal(params.get("tenant_id"), "eq." + scenario.tenantId);
+      assert.match(params.get("id") ?? "", /^in\.\([^)]+\)$/);
+      assert.ok(params.get("id").split(",").length <= 25);
+    }
+    console.log("PASS suppliers: tenant filter and page limit on full records");
 
     // The monitoring panel must classify only the active document of the current tenant.
     // Each fixture has an active certificate expiring in 10 days.
