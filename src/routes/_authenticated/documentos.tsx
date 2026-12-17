@@ -2801,7 +2801,6 @@ function Documentos() {
     return registro ? [registro] : [];
   });
 
-
   const previaEditorResultado = useMemo(() => {
     if (!dialogModelo) return null;
     const context = buildSamplePreviewContext({
