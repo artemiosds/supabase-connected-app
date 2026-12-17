@@ -19,6 +19,7 @@ import {
 import { SupplierSelect } from "@/components/supplier-select";
 import { AnnualDemandPanel } from "@/components/annual-demand-panel";
 import { AssigneeSelect, useAssignees, type AssigneeMember } from "@/components/assignee-select";
+import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { indexProcessChecklist } from "@/lib/process-checklist-index";
@@ -1221,6 +1222,8 @@ function Processos() {
                 })}
               </div>
               <DocumentosVinculados
+                key={`${userId}:${selecionado.id}:${aberto.id}`}
+                userId={userId}
                 aberto={!!aberto}
                 tenantId={selecionado.id}
                 processId={aberto.id}
@@ -1380,86 +1383,88 @@ const ROTULOS_TIPO_DOCUMENTO: Record<string, string> = {
   custom: "Documento personalizado",
 };
 
+const DOCUMENTOS_POR_PAGINA = 10;
+
 type ModeloProcesso = Pick<
   Tables<"document_templates">,
-  | "id"
-  | "title"
-  | "description"
-  | "content"
-  | "template_type"
-  | "legal_basis"
-  | "is_active"
-  | "availability_scopes"
-  | "process_stages"
+  "id" | "title" | "template_type" | "is_active" | "availability_scopes" | "process_stages"
 >;
 
 function DocumentosVinculados(props: {
   aberto: boolean;
+  userId: string;
   tenantId: string;
   processId: string;
   processStage?: string | null;
 }) {
-  const [documentos, setDocumentos] = useState<Tables<"generated_documents">[]>([]);
-  const [modelosDisponiveis, setModelosDisponiveis] = useState<ModeloProcesso[]>([]);
-  const [documentoVisualizando, setDocumentoVisualizando] =
-    useState<Tables<"generated_documents"> | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [erro, setErro] = useState<string | null>(null);
-  const requisicaoRef = useRef(0);
-
-  const carregar = useCallback(async () => {
-    const req = ++requisicaoRef.current;
-    if (!props.aberto) {
-      setDocumentos([]);
-      setModelosDisponiveis([]);
-      setErro(null);
-      setLoading(false);
-      return;
-    }
-
-    setLoading(true);
-    setErro(null);
-    try {
-      const [docsRows, templatesRows] = await Promise.all([
-        carregarTodasAsPaginas<Tables<"generated_documents">>((from, to) =>
-          db
-            .from("generated_documents")
-            .select("*")
-            .eq("tenant_id", props.tenantId)
-            .eq("process_id", props.processId)
-            .order("created_at", { ascending: false })
-            .order("id", { ascending: false })
-            .range(from, to),
-        ),
-        carregarTodasAsPaginas<ModeloProcesso>((from, to) =>
-          db
-            .from("document_templates")
-            .select(
-              "id,title,description,content,template_type,legal_basis,is_active,availability_scopes,process_stages",
-            )
-            .eq("tenant_id", props.tenantId)
-            .eq("is_active", true)
-            .order("title")
-            .order("id")
-            .range(from, to),
-        ),
-      ]);
-
-      if (req !== requisicaoRef.current) return;
-      setDocumentos(docsRows);
-      setModelosDisponiveis(templatesRows);
-    } catch {
-      if (req !== requisicaoRef.current) return;
-      setDocumentos([]);
-      setErro("Não foi possível carregar os documentos vinculados a este processo.");
-    } finally {
-      if (req === requisicaoRef.current) setLoading(false);
-    }
-  }, [props.aberto, props.tenantId, props.processId]);
-
-  useEffect(() => {
-    void carregar();
-  }, [carregar]);
+  const [pagina, setPagina] = useState(1);
+  const [visualizarId, setVisualizarId] = useState<string | null>(null);
+  const { tenantId, userId, processId } = props;
+  const enabled = props.aberto && Boolean(userId && tenantId && processId);
+  const inicio = (pagina - 1) * DOCUMENTOS_POR_PAGINA;
+  const lista = useQuery({
+    queryKey: ["process-documents", userId, tenantId, processId, pagina],
+    enabled,
+    retry: false,
+    gcTime: 0,
+    queryFn: async ({ signal }) => {
+      const { data, error, count } = await db
+        .from("generated_documents")
+        .select("id,title,document_type,template_version,created_at,status", { count: "exact" })
+        .eq("tenant_id", tenantId)
+        .eq("process_id", processId)
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(inicio, inicio + DOCUMENTOS_POR_PAGINA - 1)
+        .abortSignal(signal);
+      if (error) throw error;
+      return { rows: data, total: count ?? data.length };
+    },
+  });
+  const modelos = useQuery({
+    queryKey: ["process-template-options", userId, tenantId],
+    enabled,
+    staleTime: 30_000,
+    gcTime: 60_000,
+    retry: false,
+    queryFn: ({ signal }) =>
+      carregarTodasAsPaginas<ModeloProcesso>((from, to) =>
+        db
+          .from("document_templates")
+          .select("id,title,template_type,is_active,availability_scopes,process_stages")
+          .eq("tenant_id", tenantId)
+          .eq("is_active", true)
+          .order("title")
+          .order("id")
+          .range(from, to)
+          .abortSignal(signal),
+      ),
+  });
+  const previa = useQuery({
+    queryKey: ["process-document-preview", userId, tenantId, processId, visualizarId],
+    enabled: enabled && !!visualizarId,
+    retry: false,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    queryFn: async ({ signal }) => {
+      if (!visualizarId) return null;
+      const { data, error } = await db
+        .from("generated_documents")
+        .select(
+          "id,title,document_type,created_at,status,content_snapshot,signed_name,signed_email,signed_at,signed_pdf_sha256",
+        )
+        .eq("tenant_id", tenantId)
+        .eq("process_id", processId)
+        .eq("id", visualizarId)
+        .abortSignal(signal)
+        .single();
+      if (error) throw error;
+      return data;
+    },
+  });
+  const documentos = lista.data?.rows ?? [];
+  const total = lista.data?.total ?? 0;
+  const modelosDisponiveis = modelos.data ?? [];
 
   const statusLabel: Record<string, string> = {
     draft: "Rascunho",
@@ -1540,16 +1545,28 @@ function DocumentosVinculados(props: {
             Secretaria e que seu perfil tenha permissão para criar documentos.
           </p>
         </div>
+        {modelos.isError && (
+          <Button size="sm" variant="outline" onClick={() => void modelos.refetch()}>
+            Tentar carregar os modelos novamente
+          </Button>
+        )}
         <div className="border-t pt-3">
-          {loading ? (
+          {lista.isPending ? (
             <div className="flex items-center gap-2 py-3 text-sm text-muted-foreground">
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
               Carregando documentos…
             </div>
-          ) : erro ? (
-            <p role="status" className="text-sm text-destructive">
-              {erro}
-            </p>
+          ) : lista.isError ? (
+            <div role="alert" className="space-y-2 text-sm">
+              <p>Não foi possível carregar os documentos deste processo.</p>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => (pagina === 1 ? void lista.refetch() : setPagina(1))}
+              >
+                {pagina === 1 ? "Tentar novamente" : "Voltar à primeira página"}
+              </Button>
+            </div>
           ) : documentos.length === 0 ? (
             <p className="py-2 text-sm text-muted-foreground">
               Nenhum documento foi gerado ou vinculado a este processo. Use o GED para escolher um
@@ -1575,7 +1592,8 @@ function DocumentosVinculados(props: {
                     size="sm"
                     variant="outline"
                     className="h-7 px-2 text-xs"
-                    onClick={() => setDocumentoVisualizando(documento)}
+                    disabled={previa.isFetching}
+                    onClick={() => setVisualizarId(documento.id)}
                     aria-label={`Visualizar ${documento.title}`}
                     title="Visualização rápida"
                   >
@@ -1589,19 +1607,41 @@ function DocumentosVinculados(props: {
               </div>
             ))
           )}
-          {documentos.length > 0 && (
-            <p className="text-xs text-muted-foreground">
-              Total exibido: {documentos.length} documento(s) vinculados a este processo.
+          {previa.isFetching && <p role="status">Carregando prévia…</p>}
+          {previa.isError && (
+            <div role="alert" className="flex items-center gap-2 text-sm">
+              Não foi possível abrir o documento.
+              <Button size="sm" variant="outline" onClick={() => void previa.refetch()}>
+                Tentar novamente
+              </Button>
+            </div>
+          )}
+          {total > 0 && (
+            <p className="text-xs text-muted-foreground" aria-live="polite">
+              Exibindo {documentos.length} de {total} documento(s) vinculados a este processo.
             </p>
           )}
+          <ListPagination
+            label="Documentos vinculados"
+            pagination={{
+              page: pagina,
+              totalPages: Math.ceil(total / DOCUMENTOS_POR_PAGINA),
+              start: inicio + 1,
+              end: inicio + documentos.length,
+              setPage: (page) => {
+                setVisualizarId(null);
+                setPagina(page);
+              },
+            }}
+          />
         </div>
       </div>
 
       <DocumentViewerSheet
-        documento={documentoVisualizando}
-        aberto={documentoVisualizando !== null}
+        documento={previa.data ?? null}
+        aberto={Boolean(previa.data)}
         onOpenChange={(aberto) => {
-          if (!aberto) setDocumentoVisualizando(null);
+          if (!aberto) setVisualizarId(null);
         }}
         onImprimir={() => window.print()}
       />
