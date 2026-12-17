@@ -973,6 +973,27 @@ async function verifyProcurementLifecycle() {
       .filter({ hasText: processNumber })
       .filter({ hasText: processTitle });
     await processCard.waitFor();
+    const processSearch = page.getByRole("textbox", { name: "Buscar processos de contratação" });
+    const filteredRequest = page.waitForRequest((request) => {
+      const url = new URL(request.url());
+      return (
+        url.pathname.endsWith("/rest/v1/procurement_processes") &&
+        url.searchParams.has("or") &&
+        url.searchParams.get("select")?.includes("process_items")
+      );
+    });
+    await processSearch.fill(processNumber.toLowerCase());
+    const filters = new URL((await filteredRequest).url()).searchParams;
+    assert.equal(filters.get("tenant_id"), "eq." + tenantId);
+    assert.equal(filters.get("limit"), "25");
+    assert.equal(filters.get("offset"), "0");
+    assert.equal(filters.get("order"), "created_at.desc,id.desc");
+    await processCard.waitFor();
+    await processSearch.fill("E2E.(%,_)");
+    await page.getByText("Nenhum processo encontrado", { exact: true }).waitFor();
+    await processSearch.clear();
+    await processCard.waitFor();
+    console.log("PASS process pages: scoped server search, literal punctuation and stable order");
     await processCard.click();
     const detailDialog = page.getByRole("dialog").filter({ hasText: processNumber });
     await detailDialog.getByText("Etapa atual:", { exact: false }).waitFor();
