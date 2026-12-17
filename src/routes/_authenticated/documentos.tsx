@@ -1,3 +1,4 @@
+import { useSupplierOptions } from "@/hooks/use-supplier-options";
 import { usePageDetails } from "@/hooks/use-page-details";
 import { SupplierSelect } from "@/components/supplier-select";
 import { AnnualDemandSource } from "@/components/annual-demand-source";
@@ -378,6 +379,7 @@ function Documentos() {
   tenantIdRef.current = selecionado?.id ?? null;
   const tenantAnteriorRef = useRef<string | null>(selecionado?.id ?? null);
   const { session } = useAuth();
+  const { loadOptions } = useSupplierOptions(session?.user.id);
   const [capacidades, setCapacidades] = useState<Capacidades>({
     can_view: false,
     can_create: false,
@@ -1279,15 +1281,7 @@ function Documentos() {
         inspectionRecords,
       ] = await Promise.all([
         db.rpc("get_document_capabilities", { p_tenant_id: selecionado.id }),
-        carregarTodasAsPaginas<Fornecedor>((inicio, fim) =>
-          db
-            .from("suppliers")
-            .select("id,legal_name,trade_name,cnpj,city")
-            .eq("tenant_id", selecionado.id)
-            .order("legal_name")
-            .order("id")
-            .range(inicio, fim),
-        ),
+        loadOptions(tenantId),
         carregarTodasAsPaginas<DocumentoFornecedor>((inicio, fim) =>
           db
             .from("supplier_documents")
@@ -1441,7 +1435,7 @@ function Documentos() {
       if (requisicaoAtual === requisicaoRef.current && tenantIdRef.current === tenantId)
         setLoading(false);
     }
-  }, [selecionado?.id, selecionado?.enabled_modules]);
+  }, [selecionado?.id, selecionado?.enabled_modules, loadOptions]);
 
   useEffect(() => {
     void carregar();
@@ -2807,14 +2801,6 @@ function Documentos() {
     return registro ? [registro] : [];
   });
 
-  useEffect(() => {
-    if (!documentoParam || documentoParamRef.current === documentoParam) return;
-    const encontrado = detalhesGerados.data?.get(documentoParam);
-    if (encontrado) {
-      documentoParamRef.current = documentoParam;
-      setDocumentoVisualizando(encontrado);
-    }
-  }, [documentoParam, detalhesGerados.data]);
 
   const previaEditorResultado = useMemo(() => {
     if (!dialogModelo) return null;
@@ -3373,14 +3359,22 @@ function Documentos() {
 
   useEffect(() => {
     if (loading || !selecionado?.id || tenantCarregadoId !== selecionado.id) return;
-    const url = new URL(window.location.href);
-    const documentoId = url.searchParams.get("documento");
-    if (!documentoId) return;
+    if (!documentoParam) {
+      documentoParamRef.current = null;
+      return;
+    }
+    const documentoId = documentoParam;
+    if (documentoParamRef.current === documentoId) return;
     const gerado = gerados.some((item) => item.id === documentoId);
     if (!gerado && !documentos.some((item) => item.id === documentoId)) {
       toast.error("O documento solicitado não está disponível nesta Secretaria.");
     } else {
       setAba(gerado ? "gerados" : "vencimentos");
+      if (gerado) {
+        const registro = detalhesGerados.data?.get(documentoId);
+        if (!registro) return;
+        setDocumentoVisualizando(registro);
+      }
       window.requestAnimationFrame(() => {
         document
           .getElementById(`${gerado ? "gerado" : "documento"}-${documentoId}`)
@@ -3390,9 +3384,21 @@ function Documentos() {
           });
       });
     }
-    url.searchParams.delete("documento");
-    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
-  }, [loading, selecionado?.id, tenantCarregadoId, documentos, gerados]);
+    documentoParamRef.current = documentoId;
+    void navigateShortcut({
+      search: (previous) => ({ ...previous, documento: undefined }),
+      replace: true,
+    });
+  }, [
+    loading,
+    selecionado?.id,
+    tenantCarregadoId,
+    documentos,
+    gerados,
+    documentoParam,
+    detalhesGerados.data,
+    navigateShortcut,
+  ]);
 
   if (!selecionado)
     return (
