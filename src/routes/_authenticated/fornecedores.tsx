@@ -1,3 +1,4 @@
+import { usePageDetails } from "@/hooks/use-page-details";
 import { ListPagination, useListPagination } from "@/components/list-pagination";
 import { SupplierStateCity } from "@/components/supplier-address";
 import { lookupCep, normalizeCep } from "@/lib/cep";
@@ -112,6 +113,10 @@ export const Route = createFileRoute("/_authenticated/fornecedores")({
 });
 
 type Fornecedor = Tables<"suppliers">;
+type ResumoFornecedor = Pick<
+  Fornecedor,
+  "id" | "tenant_id" | "legal_name" | "trade_name" | "cnpj" | "status" | "category" | "updated_at"
+>;
 type SancaoFornecedor = Tables<"supplier_sanctions">;
 type ResumoSancaoFornecedor = Pick<
   SancaoFornecedor,
@@ -191,7 +196,7 @@ function Fornecedores() {
   const fornecedorParamRef = useRef<string | null>(null);
   const { selecionado, bancoPendente } = useTenant();
   const { session } = useAuth();
-  const [fornecedores, setFornecedores] = useState<Fornecedor[]>([]);
+  const [fornecedores, setFornecedores] = useState<ResumoFornecedor[]>([]);
   const [tenantCarregadoId, setTenantCarregadoId] = useState<string | null>(null);
   const [capacidades, setCapacidades] = useState<Capacidades>({
     can_view: false,
@@ -200,9 +205,6 @@ function Fornecedores() {
     can_deactivate: false,
   });
   const [profileId, setProfileId] = useState<string | null>(null);
-  const profile = fornecedores.find(
-    (row) => row.id === profileId && row.tenant_id === selecionado?.id,
-  );
   const [busca, setBusca] = useState("");
   const [filtroStatus, setFiltroStatus] = useState<"todos" | "active" | "inactive">("todos");
   const [filtroCategoria, setFiltroCategoria] = useState<"todas" | Categoria>("todas");
@@ -229,7 +231,7 @@ function Fornecedores() {
     Record<string, { count: number; total: number }>
   >({});
   const [somenteComContrato, setSomenteComContrato] = useState(false);
-  const [fornecedorFicha, setFornecedorFicha] = useState<Fornecedor | null>(null);
+  const [fichaId, setFichaId] = useState<string | null>(null);
   const [fornecedorSancoes, setFornecedorSancoes] = useState<Fornecedor | null>(null);
   const [sancoesAberto, setSancoesAberto] = useState(false);
   const [dosimetriaAberta, setDosimetriaAberta] = useState(false);
@@ -272,7 +274,7 @@ function Fornecedores() {
     const tenantId = selecionado?.id;
     setTenantCarregadoId(null);
     setFornecedores([]);
-    setFornecedorFicha(null);
+    setFichaId(null);
     setResumosSancoes([]);
     setContratosPorFornecedor({});
     setCapacidades({
@@ -311,40 +313,27 @@ function Fornecedores() {
         return;
       }
 
-      const todosFornecedores = await carregarTodasAsPaginas((inicio, fim) =>
-        db
-          .from("suppliers")
-          .select("*")
-          .eq("tenant_id", tenantId)
-          .order("legal_name", { ascending: true })
-          .order("id")
-          .range(inicio, fim),
-      );
-      if (requisicaoAtual !== requisicaoRef.current) return;
-      setFornecedores(todosFornecedores);
-
-      try {
-        const todosResumos = await carregarTodasAsPaginas((inicio, fim) =>
+      const [todosFornecedores, todosResumos, contratosVigentes] = await Promise.all([
+        carregarTodasAsPaginas<ResumoFornecedor>((inicio, fim) =>
+          db
+            .from("suppliers")
+            .select("id,tenant_id,legal_name,trade_name,cnpj,status,category,updated_at")
+            .eq("tenant_id", tenantId)
+            .order("legal_name")
+            .order("id")
+            .range(inicio, fim),
+        ),
+        carregarTodasAsPaginas<ResumoSancaoFornecedor>((inicio, fim) =>
           db
             .from("supplier_sanctions")
             .select("id,supplier_id,start_date,end_date,status")
             .eq("tenant_id", tenantId)
             .order("start_date", { ascending: false })
             .order("supplier_id")
+            .order("id")
             .range(inicio, fim),
-        );
-        if (requisicaoAtual !== requisicaoRef.current) return;
-        setResumosSancoes(todosResumos);
-      } catch {
-        if (requisicaoAtual !== requisicaoRef.current) return;
-        // A migration de sanções pode ainda não estar aplicada no ambiente conectado.
-        setResumosSancoes([]);
-      }
-      try {
-        const contratosVigentes = await carregarTodasAsPaginas<{
-          supplier_id: string | null;
-          total_value: number;
-        }>((inicio, fim) =>
+        ).catch(() => []),
+        carregarTodasAsPaginas<{ supplier_id: string | null; total_value: number }>((inicio, fim) =>
           db
             .from("contracts")
             .select("supplier_id,total_value")
@@ -353,23 +342,19 @@ function Fornecedores() {
             .not("supplier_id", "is", null)
             .order("id")
             .range(inicio, fim),
-        );
-        if (requisicaoAtual !== requisicaoRef.current) return;
-        const map: Record<string, { count: number; total: number }> = {};
-        for (const c of contratosVigentes) {
-          if (!c.supplier_id) continue;
-          const prev = map[c.supplier_id] ?? { count: 0, total: 0 };
-          map[c.supplier_id] = {
-            count: prev.count + 1,
-            total: prev.total + Number(c.total_value || 0),
-          };
-        }
-        setContratosPorFornecedor(map);
-      } catch {
-        if (requisicaoAtual !== requisicaoRef.current) return;
-        setContratosPorFornecedor({});
-      }
+        ).catch(() => []),
+      ]);
       if (requisicaoAtual !== requisicaoRef.current) return;
+      setFornecedores(todosFornecedores);
+      setResumosSancoes(todosResumos);
+      const map: Record<string, { count: number; total: number }> = {};
+      for (const c of contratosVigentes) {
+        if (!c.supplier_id) continue;
+        const resumo = (map[c.supplier_id] ??= { count: 0, total: 0 });
+        resumo.count++;
+        resumo.total += Number(c.total_value || 0);
+      }
+      setContratosPorFornecedor(map);
       setTenantCarregadoId(tenantId);
     } catch (e) {
       if (requisicaoAtual !== requisicaoRef.current) return;
@@ -442,6 +427,23 @@ function Fornecedores() {
     lista,
     JSON.stringify([selecionado?.id, busca, filtroStatus, filtroCategoria, somenteComContrato]),
   );
+
+  const detalhes = usePageDetails<Fornecedor>({
+    resource: "suppliers",
+    tenantId:
+      capacidades.can_view && tenantCarregadoId === selecionado?.id ? selecionado?.id : undefined,
+    userId: session?.user.id,
+    rows: paginaFornecedores.rows,
+    selected: fornecedores.find((row) => row.id === (fichaId ?? profileId)),
+    read: (tenant, ids, signal) =>
+      db.from("suppliers").select("*").eq("tenant_id", tenant).in("id", ids).abortSignal(signal),
+  });
+  const profile = detalhes.data?.get(profileId ?? "");
+  const fornecedorFicha = detalhes.data?.get(fichaId ?? "") ?? null;
+  const visiveis = paginaFornecedores.rows.flatMap((row) => {
+    const registro = detalhes.data?.get(row.id);
+    return registro ? [registro] : [];
+  });
 
   function abrirNovo() {
     consultaCnpjRef.current += 1;
@@ -873,7 +875,7 @@ function Fornecedores() {
     [resumosSancoes, hojeIso],
   );
 
-  const colunasRelatorio: CsvColumn<Fornecedor>[] = [
+  const colunasRelatorio: CsvColumn<ResumoFornecedor>[] = [
     { header: "CNPJ", value: (item) => item.cnpj },
     { header: "Razão social", value: (item) => item.legal_name },
     { header: "Nome fantasia", value: (item) => item.trade_name },
@@ -1178,7 +1180,7 @@ function Fornecedores() {
             fornecedores={fornecedores}
             onAbrirFicha={(id) => {
               const fornecedor = fornecedores.find((item) => item.id === id);
-              if (fornecedor) setFornecedorFicha(fornecedor);
+              if (fornecedor) setFichaId(fornecedor.id);
             }}
           />
 
@@ -1249,7 +1251,16 @@ function Fornecedores() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {loading ? (
+                {detalhes.isError ? (
+                  <TableRow>
+                    <TableCell colSpan={5} className="p-4">
+                      Não foi possível carregar os cadastros desta página.{" "}
+                      <Button variant="outline" onClick={() => void carregar()}>
+                        Atualizar lista
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ) : loading || detalhes.isLoading ? (
                   <TableRow>
                     <TableCell colSpan={5} className="py-12 text-center">
                       <Loader2
@@ -1290,7 +1301,7 @@ function Fornecedores() {
                     </TableCell>
                   </TableRow>
                 ) : (
-                  paginaFornecedores.rows.map((fornecedor) => (
+                  visiveis.map((fornecedor) => (
                     <TableRow key={fornecedor.id}>
                       <TableCell>
                         <button
@@ -1349,7 +1360,7 @@ function Fornecedores() {
                           <Button
                             size="sm"
                             variant="outline"
-                            onClick={() => setFornecedorFicha(fornecedor)}
+                            onClick={() => setFichaId(fornecedor.id)}
                             aria-label={`Abrir ficha 360º de ${fornecedor.legal_name}`}
                           >
                             <ContactRound className="mr-1 h-4 w-4" aria-hidden />
@@ -2061,7 +2072,7 @@ function Fornecedores() {
         }
         tenantId={selecionado?.id ?? ""}
         enabledModules={selecionado?.enabled_modules ?? {}}
-        onClose={() => setFornecedorFicha(null)}
+        onClose={() => setFichaId(null)}
         onManageSanctions={(fornecedor) => void abrirHistoricoSancoes(fornecedor)}
       />
 
