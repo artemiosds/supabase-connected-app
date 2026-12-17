@@ -1,11 +1,8 @@
-import { ListPagination, useListPagination } from "@/components/list-pagination";
+import { ListPagination } from "@/components/list-pagination";
+import { processCounts, useProcessPage, type ProcessSummary } from "@/hooks/use-process-page";
 import { PriceMatrixView } from "@/components/procurement/price-matrix-view";
 import { BatchPriceApprovalDialog } from "@/components/procurement/batch-price-approval-dialog";
-import { BatchQuoteDialog } from "@/components/procurement/batch-quote-dialog";
 import { PncpExportDialog } from "@/components/procurement/pncp-export-dialog";
-import { PublicPriceSearchDialog } from "@/components/procurement/public-price-search-dialog";
-import { SupplierQuotePortalDialog } from "@/components/procurement/supplier-quote-portal-dialog";
-import { BatchItemsDialog } from "@/components/procurement/batch-items-dialog";
 import { StageTransitionDialog } from "@/components/procurement/stage-transition-dialog";
 import { ProcessWorkflowCockpit } from "@/components/procurement/process-workflow-cockpit";
 import { mapearDocumentoParaEtapaChecklist } from "@/lib/process-stage-transition-helper";
@@ -21,7 +18,7 @@ import { AnnualDemandPanel } from "@/components/annual-demand-panel";
 import { AssigneeSelect, useAssignees, type AssigneeMember } from "@/components/assignee-select";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { indexProcessChecklist } from "@/lib/process-checklist-index";
 import {
   AlertTriangle,
@@ -120,6 +117,27 @@ import {
   type ItemMapa,
 } from "@/lib/pesquisa-precos";
 
+const BatchQuoteDialog = lazy(() =>
+  import("@/components/procurement/batch-quote-dialog").then((module) => ({
+    default: module.BatchQuoteDialog,
+  })),
+);
+const PublicPriceSearchDialog = lazy(() =>
+  import("@/components/procurement/public-price-search-dialog").then((module) => ({
+    default: module.PublicPriceSearchDialog,
+  })),
+);
+const SupplierQuotePortalDialog = lazy(() =>
+  import("@/components/procurement/supplier-quote-portal-dialog").then((module) => ({
+    default: module.SupplierQuotePortalDialog,
+  })),
+);
+const BatchItemsDialog = lazy(() =>
+  import("@/components/procurement/batch-items-dialog").then((module) => ({
+    default: module.BatchItemsDialog,
+  })),
+);
+
 export const Route = createFileRoute("/_authenticated/processos")({
   head: () => ({
     meta: [
@@ -195,13 +213,21 @@ const corPrioridade: Record<string, string> = {
 };
 
 function Processos() {
+  const { selecionado } = useTenant();
+  const { session } = useAuth();
+  return <ProcessosSecretaria key={JSON.stringify([selecionado?.id, session?.user.id])} />;
+}
+
+function ProcessosSecretaria() {
   const navigate = useNavigate();
   const { selecionado } = useTenant();
   const { session } = useAuth();
   const { processo: processoParam, visao: visaoParam, novo: novoParam } = Route.useSearch();
   const navigateView = Route.useNavigate();
   const userId = session?.user.id ?? "";
-  const [processos, setProcessos] = useState<Processo[]>([]);
+  const [aberto, setAberto] = useState<Processo | null>(null);
+  const [totais, setTotais] = useState({ total: 0, active: 0, done: 0 });
+  const [revision, setRevision] = useState(0);
   const [itens, setItens] = useState<Item[]>([]);
   const [docCaps, setDocCaps] = useState<{ can_create: boolean; can_update: boolean }>({
     can_create: false,
@@ -305,8 +331,9 @@ function Processos() {
 
     // Não exibe dados da Secretaria anterior enquanto a nova consulta carrega.
     setTenantCarregadoId(null);
-    setProcessos([]);
+    setAberto(null);
     setItens([]);
+    setRevision((current) => current + 1);
     setDocCaps({ can_create: false, can_update: false });
     setErro(null);
     setPendente(false);
@@ -319,35 +346,12 @@ function Processos() {
 
     setLoading(true);
     try {
-      const [processosRows, checklistRows, capsRes] = await Promise.all([
-        carregarTodasAsPaginas((inicio, fim) =>
-          db
-            .from("procurement_processes")
-            .select(
-              "id,number,title,description,modality,stage,status,priority,requesting_unit,responsible_name,responsible_user_id,estimated_value,due_date",
-            )
-            .eq("tenant_id", tenantId)
-            .neq("status", "arquivado")
-            .order("created_at", { ascending: false })
-            .order("id", { ascending: false })
-            .range(inicio, fim),
-        ),
-        carregarTodasAsPaginas((inicio, fim) =>
-          db
-            .from("process_items")
-            .select(
-              "id,process_id,stage,title,is_done,sort_order,responsible_name,responsible_user_id,due_date",
-            )
-            .eq("tenant_id", tenantId)
-            .order("sort_order")
-            .order("id")
-            .range(inicio, fim),
-        ),
+      const [counts, capsRes] = await Promise.all([
+        processCounts(tenantId),
         db.rpc("get_document_capabilities", { p_tenant_id: tenantId }),
       ]);
       if (requisicaoAtual !== requisicaoRef.current) return;
-      setProcessos(comEtapaValida(processosRows));
-      setItens(comEtapaValida(checklistRows));
+      setTotais(counts);
       const capsRow = capsRes.data?.[0];
       setDocCaps({
         can_create: Boolean(capsRow?.can_create),
@@ -370,12 +374,61 @@ function Processos() {
   }, [carregar]);
 
   useEffect(() => {
-    if (!processoParam || processoParamRef.current === processoParam) return;
-    if (processos.some((processo) => processo.id === processoParam)) {
-      processoParamRef.current = processoParam;
-      setAbertoId(processoParam);
+    if (!processoParam) {
+      processoParamRef.current = null;
+      return;
     }
-  }, [processoParam, processos]);
+    if (processoParamRef.current === processoParam) return;
+    processoParamRef.current = processoParam;
+    setAbertoId(processoParam);
+  }, [processoParam]);
+
+  useEffect(() => {
+    setAberto(null);
+    setItens([]);
+    if (!abertoId || !tenantCarregadoId || loading) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    void Promise.all([
+      db
+        .from("procurement_processes")
+        .select(
+          "id,number,title,description,modality,stage,status,priority,requesting_unit,responsible_name,responsible_user_id,estimated_value,due_date",
+        )
+        .eq("tenant_id", tenantCarregadoId)
+        .eq("id", abertoId)
+        .neq("status", "arquivado")
+        .abortSignal(signal)
+        .single(),
+      carregarTodasAsPaginas((inicio, fim) =>
+        db
+          .from("process_items")
+          .select(
+            "id,process_id,stage,title,is_done,sort_order,responsible_name,responsible_user_id,due_date",
+          )
+          .eq("tenant_id", tenantCarregadoId)
+          .eq("process_id", abertoId)
+          .order("sort_order")
+          .order("id")
+          .range(inicio, fim)
+          .abortSignal(signal),
+      ),
+    ])
+      .then(([result, checklist]) => {
+        if (signal.aborted) return;
+        if (result.error) throw result.error;
+        const [row] = comEtapaValida([result.data]);
+        if (!row) throw new Error("Etapa desconhecida.");
+        setItens(comEtapaValida(checklist));
+        setAberto(row);
+      })
+      .catch(() => {
+        if (signal.aborted) return;
+        setAbertoId(null);
+        toast.error("Não foi possível abrir o processo e seu checklist nesta Secretaria.");
+      });
+    return () => controller.abort();
+  }, [abertoId, tenantCarregadoId, loading, revision]);
 
   useEffect(() => {
     if (novoParam !== "dfd" || loading || !selecionado?.id || tenantCarregadoId !== selecionado.id)
@@ -403,37 +456,14 @@ function Processos() {
 
   const checklistIndex = useMemo(() => indexProcessChecklist(itens), [itens]);
   const checklistDoProcesso = (id: string) => checklistIndex.get(id)?.items ?? [];
-  const progresso = (id: string) => checklistIndex.get(id)?.progress ?? 0;
-
-  const processosFiltrados = useMemo(() => {
-    const termoBusca = busca.trim().toLocaleLowerCase("pt-BR");
-    return processos.filter((processo) => {
-      const correspondeBusca =
-        !termoBusca ||
-        [
-          processo.number,
-          processo.title,
-          processo.description,
-          processo.requesting_unit,
-          processo.responsible_name,
-        ]
-          .filter(Boolean)
-          .some((valor) => String(valor).toLocaleLowerCase("pt-BR").includes(termoBusca));
-      const correspondeStatus =
-        filtroStatus === "todos" ||
-        (filtroStatus === "concluido"
-          ? processo.status === "concluido"
-          : processo.status !== "concluido");
-      const correspondeEtapa = filtroEtapa === "todas" || processo.stage === filtroEtapa;
-      const correspondeModalidade =
-        filtroModalidade === "todas" || processo.modality === filtroModalidade;
-      return correspondeBusca && correspondeStatus && correspondeEtapa && correspondeModalidade;
-    });
-  }, [processos, busca, filtroStatus, filtroEtapa, filtroModalidade]);
-  const paginaProcessos = useListPagination(
-    processosFiltrados,
-    JSON.stringify([selecionado?.id, busca, filtroStatus, filtroEtapa, filtroModalidade, visao]),
+  const pagina = useProcessPage(
+    selecionado?.id ?? "",
+    userId,
+    { search: busca, status: filtroStatus, stage: filtroEtapa, modality: filtroModalidade },
+    revision,
   );
+  const processosFiltrados = pagina.query.data?.rows ?? [];
+  const buscando = pagina.pending || pagina.query.isLoading;
   const etapasVisiveis =
     filtroEtapa === "todas" ? ETAPAS : ETAPAS.filter((etapa) => etapa.id === filtroEtapa);
   const filtrosAtivos =
@@ -442,7 +472,7 @@ function Processos() {
     filtroEtapa !== "todas" ||
     filtroModalidade !== "todas";
 
-  const colunasRelatorio: CsvColumn<Processo>[] = [
+  const colunasRelatorio: CsvColumn<ProcessSummary>[] = [
     { header: "Número", value: (processo) => processo.number },
     { header: "Objeto", value: (processo) => processo.title },
     {
@@ -460,7 +490,7 @@ function Processos() {
     { header: "Valor estimado", value: (processo) => processo.estimated_value },
     { header: "Prazo", value: (processo) => processo.due_date },
     { header: "Prioridade", value: (processo) => processo.priority },
-    { header: "Progresso (%)", value: (processo) => progresso(processo.id) },
+    { header: "Progresso (%)", value: (processo) => processo.progress },
   ];
 
   async function moverEtapa(p: Processo, destino: EtapaId | null) {
@@ -543,12 +573,10 @@ function Processos() {
         toast.error(error.message);
         return;
       }
-      setProcessos((s) =>
-        s.map((p) =>
-          p.id === processo.id
-            ? { ...p, responsible_user_id: userId, responsible_name: meuNome }
-            : p,
-        ),
+      setAberto((current) =>
+        current?.id === processo.id
+          ? { ...current, responsible_user_id: userId, responsible_name: meuNome }
+          : current,
       );
       toast.success("Você assumiu a condução atual deste processo.");
     } finally {
@@ -703,9 +731,7 @@ function Processos() {
     );
   }
 
-  const aberto = processos.find((p) => p.id === abertoId) ?? null;
-
-  const CartaoProcesso = ({ p }: { p: Processo }) => (
+  const CartaoProcesso = ({ p }: { p: ProcessSummary }) => (
     <button
       type="button"
       onClick={() => setAbertoId(p.id)}
@@ -723,9 +749,9 @@ function Processos() {
       <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground transition-colors group-hover:text-foreground">
         {p.title}
       </p>
-      <Progress value={progresso(p.id)} className="mt-2.5 h-1.5 bg-muted/60" />
+      <Progress value={p.progress} className="mt-2.5 h-1.5 bg-muted/60" />
       <div className="mt-1.5 flex items-center justify-between text-[11px] text-muted-foreground">
-        <span>{progresso(p.id)}% dos documentos</span>
+        <span>{p.progress}% dos documentos</span>
         {p.status === "concluido" && (
           <span className="font-medium text-emerald-600 dark:text-emerald-400">Concluído</span>
         )}
@@ -751,7 +777,8 @@ function Processos() {
             filename={`processos-${dataHojeLocalISO()}.csv`}
             columns={colunasRelatorio}
             rows={processosFiltrados}
-            disabled={loading}
+            loadRows={pagina.exportRows}
+            disabled={loading || buscando || pagina.query.isError}
           />
           <Button
             variant="outline"
@@ -786,7 +813,7 @@ function Processos() {
           <div>
             <p className="text-xs font-medium text-muted-foreground">Total de Processos</p>
             <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-foreground">
-              {processos.length}
+              {totais.total}
             </p>
           </div>
           <div className="flex size-10 items-center justify-center rounded-xl border border-primary/20 bg-primary/5 text-primary">
@@ -805,7 +832,7 @@ function Processos() {
           <div>
             <p className="text-xs font-medium text-muted-foreground">Em Andamento</p>
             <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-amber-600 dark:text-amber-400">
-              {processos.filter((p) => p.status === "em_andamento").length}
+              {totais.active}
             </p>
           </div>
           <div className="flex size-10 items-center justify-center rounded-xl border border-amber-500/20 bg-amber-500/10 text-amber-600 dark:text-amber-400">
@@ -822,7 +849,7 @@ function Processos() {
           <div>
             <p className="text-xs font-medium text-muted-foreground">Processos Concluídos</p>
             <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-emerald-600 dark:text-emerald-400">
-              {processos.filter((p) => p.status === "concluido").length}
+              {totais.done}
             </p>
           </div>
           <div className="flex size-10 items-center justify-center rounded-xl border border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
@@ -916,14 +943,20 @@ function Processos() {
           </Button>
         </div>
         <p className="text-xs text-muted-foreground" aria-live="polite">
-          Exibindo {processosFiltrados.length} de {processos.length} processo(s).
+          {buscando
+            ? "Consultando processos…"
+            : `Exibindo ${pagina.total} de ${totais.total} processo(s).`}
         </p>
       </div>
 
-      {loading ? (
+      {buscando || (abertoId && !aberto) ? (
         <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+      ) : pagina.query.isError ? (
+        <Button variant="outline" onClick={() => void pagina.query.refetch()}>
+          Falha ao consultar processos. Tentar novamente
+        </Button>
       ) : processosFiltrados.length === 0 ? (
-        processos.length === 0 ? (
+        totais.total === 0 ? (
           <EmptyState
             icon={FileText}
             title="Nenhum processo cadastrado"
@@ -959,7 +992,7 @@ function Processos() {
                 <div className="space-y-2">
                   {daEtapa.length === 0 ? (
                     <div className="rounded-xl border border-dashed border-border/60 bg-muted/20 p-4 text-center">
-                      <p className="text-xs text-muted-foreground">Sem processos nesta etapa</p>
+                      <p className="text-xs text-muted-foreground">Sem processos nesta etapa na página atual</p>
                     </div>
                   ) : (
                     daEtapa.map((p) => <CartaoProcesso key={p.id} p={p} />)
@@ -971,12 +1004,12 @@ function Processos() {
         </div>
       ) : (
         <div className="grid gap-2">
-          {paginaProcessos.rows.map((p) => (
+          {processosFiltrados.map((p) => (
             <CartaoProcesso key={p.id} p={p} />
           ))}
-          <ListPagination pagination={paginaProcessos} label="Processos" />
         </div>
       )}
+      {!buscando && <ListPagination pagination={pagina.pagination} label="Processos" />}
 
       <NovoProcesso
         aberto={novo && docCaps.can_create}
@@ -998,7 +1031,14 @@ function Processos() {
         }}
       />
 
-      <Dialog open={!!aberto} onOpenChange={(o) => !o && setAbertoId(null)}>
+      <Dialog
+        open={!!aberto}
+        onOpenChange={(open) => {
+          if (open) return;
+          setAbertoId(null);
+          setRevision((current) => current + 1);
+        }}
+      >
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
           {aberto && (
             <>
@@ -3459,43 +3499,45 @@ function DadosEstruturados(props: {
             </TabsList>
             <TabsContent value="items" className="space-y-4">
               <div className="flex flex-wrap justify-end gap-2">
-                <BatchItemsDialog
-                  key={JSON.stringify([props.tenantId, props.processId, props.userId])}
-                  tenantId={props.tenantId}
-                  processId={props.processId}
-                  userId={props.userId}
-                  canCreate={props.canCreate}
-                  onSaved={carregarDados}
-                />
-                <BatchQuoteDialog
-                  key={props.tenantId + props.processId}
-                  tenantId={props.tenantId}
-                  processId={props.processId}
-                  userId={props.userId}
-                  items={items}
-                  suppliers={suppliers}
-                  canManage={props.canCreate && props.canUpdate}
-                  onSaved={carregarDados}
-                />
-                <PublicPriceSearchDialog
-                  key={`${props.tenantId}-${props.processId}-public-prices`}
-                  tenantId={props.tenantId}
-                  userId={props.userId}
-                  items={items}
-                  canImport={props.canCreate}
-                  onSaved={carregarDados}
-                />
-                <SupplierQuotePortalDialog
-                  key={`${props.tenantId}-${props.processId}-portal`}
-                  tenantId={props.tenantId}
-                  processId={props.processId}
-                  processNumber={props.processNumber}
-                  processTitle={`Processo nº ${props.processNumber}`}
-                  userId={props.userId}
-                  itemsCount={items.filter((item) => item.is_active).length}
-                  suppliers={suppliers}
-                  onSaved={carregarDados}
-                />
+                <Suspense fallback={<Loader2 className="h-4 w-4 animate-spin" />}>
+                  <BatchItemsDialog
+                    key={JSON.stringify([props.tenantId, props.processId, props.userId])}
+                    tenantId={props.tenantId}
+                    processId={props.processId}
+                    userId={props.userId}
+                    canCreate={props.canCreate}
+                    onSaved={carregarDados}
+                  />
+                  <BatchQuoteDialog
+                    key={props.tenantId + props.processId}
+                    tenantId={props.tenantId}
+                    processId={props.processId}
+                    userId={props.userId}
+                    items={items}
+                    suppliers={suppliers}
+                    canManage={props.canCreate && props.canUpdate}
+                    onSaved={carregarDados}
+                  />
+                  <PublicPriceSearchDialog
+                    key={`${props.tenantId}-${props.processId}-public-prices`}
+                    tenantId={props.tenantId}
+                    userId={props.userId}
+                    items={items}
+                    canImport={props.canCreate}
+                    onSaved={carregarDados}
+                  />
+                  <SupplierQuotePortalDialog
+                    key={`${props.tenantId}-${props.processId}-portal`}
+                    tenantId={props.tenantId}
+                    processId={props.processId}
+                    processNumber={props.processNumber}
+                    processTitle={`Processo nº ${props.processNumber}`}
+                    userId={props.userId}
+                    itemsCount={items.filter((item) => item.is_active).length}
+                    suppliers={suppliers}
+                    onSaved={carregarDados}
+                  />
+                </Suspense>
                 <Button
                   variant="outline"
                   onClick={() => setMapaAberto(true)}
