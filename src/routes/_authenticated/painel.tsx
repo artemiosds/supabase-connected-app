@@ -215,6 +215,22 @@ function Painel() {
           .maybeSingle(),
       ]);
 
+    if (req !== requisicaoRef.current) return;
+
+    // A consulta dos contratos não depende da análise de paralisação dos processos.
+    const contratosRadar = carregarTodasAsPaginas<ContratoRadarInput>((from, to) =>
+      db
+        .from("contracts")
+        .select("id, number, end_date, status, total_value")
+        .eq("tenant_id", selecionado.id)
+        .eq("status", "vigente")
+        .order("id")
+        .range(from, to),
+    ).then(
+      (rows) => ({ rows, error: null }),
+      (error: unknown) => ({ rows: [], error }),
+    );
+
     let stalledProcesses: ProcessoParado[] | null = null;
     let pipeline: ResumoEsteiraPainel | null = null;
     let processError: string | null = null;
@@ -245,9 +261,13 @@ function Painel() {
         if (processosParadosCandidatos.length === 0) {
           stalledProcesses = [];
         } else {
-          const atividades: Array<{ process_id: string; updated_at: string }> = [];
+          const ultimas = new Map<string, string>();
           for (let i = 0; i < processosParadosCandidatos.length; i += 100) {
-            const idsChunk = processosParadosCandidatos.slice(i, i + 100).map((p) => p.id);
+            const grupo = processosParadosCandidatos.slice(i, i + 100);
+            const primeiro = grupo[0];
+            if (!primeiro) continue;
+            const idsChunk = grupo.map((p) => p.id);
+            // Os processos estão em ordem cronológica. Datas anteriores não mudam o resultado.
             const chunkRows = await carregarTodasAsPaginas<{
               process_id: string;
               updated_at: string;
@@ -257,12 +277,22 @@ function Painel() {
                 .select("process_id, updated_at")
                 .eq("tenant_id", selecionado.id)
                 .in("process_id", idsChunk)
+                .gt("updated_at", primeiro.updated_at)
                 .order("id")
                 .range(from, to),
             );
-            atividades.push(...chunkRows);
+            if (req !== requisicaoRef.current) return;
+            for (const row of chunkRows) {
+              const anterior = ultimas.get(row.process_id);
+              if (!anterior || Date.parse(row.updated_at) > Date.parse(anterior)) {
+                ultimas.set(row.process_id, row.updated_at);
+              }
+            }
           }
-          if (req !== requisicaoRef.current) return;
+          const atividades = Array.from(ultimas, ([process_id, updated_at]) => ({
+            process_id,
+            updated_at,
+          }));
           stalledProcesses = listarProcessosParados(processosParadosCandidatos, atividades, agora);
         }
       } catch (err) {
@@ -274,17 +304,10 @@ function Painel() {
 
     let radarConsolidado: ResumoRadarGestor | null = null;
     try {
-      const contratosRows = await carregarTodasAsPaginas<ContratoRadarInput>((from, to) =>
-        db
-          .from("contracts")
-          .select("id, number, end_date, status, total_value")
-          .eq("tenant_id", selecionado.id)
-          .eq("status", "vigente")
-          .order("id")
-          .range(from, to),
-      );
-
+      const result = await contratosRadar;
       if (req !== requisicaoRef.current) return;
+      if (result.error) throw result.error;
+      const contratosRows = result.rows;
 
       radarConsolidado = consolidarRadarGestor({
         tenant: {
@@ -300,6 +323,7 @@ function Painel() {
     } catch (err) {
       console.error("Falha ao consolidar radar do gestor:", err);
     }
+    if (req !== requisicaoRef.current) return;
     setRadarGestor(radarConsolidado);
 
     const failures = [s, d, expired, expiring, m, g]
