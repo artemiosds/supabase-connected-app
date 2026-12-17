@@ -1984,6 +1984,14 @@ async function verifyDocumentApprovalWorkflow() {
       page.waitForURL(/\/painel(?:[/?#]|$)/),
       page.getByRole("button", { name: "Entrar", exact: true }).click(),
     ]);
+    const reads = [];
+    const observeGenerated = (request) => {
+      const url = new URL(request.url());
+      if (url.pathname.endsWith("/rest/v1/generated_documents") && request.method() === "GET") {
+        reads.push(url.searchParams);
+      }
+    };
+    page.on("request", observeGenerated);
     await page.goto(`${appUrl}/documentos`, { waitUntil: "domcontentloaded" });
     try {
       await page.getByRole("heading", { name: "Documentos e vencimentos", exact: true }).waitFor();
@@ -1992,7 +2000,15 @@ async function verifyDocumentApprovalWorkflow() {
       console.error((await page.locator("body").innerText()).slice(0, 3000));
       throw error;
     }
+    assert.ok(reads.every((params) => !/content_snapshot|\*/.test(params.get("select"))));
     await page.getByRole("tab", { name: /Gerados/ }).click();
+    await page.getByRole("row").filter({ hasText: documentTitle }).waitFor();
+    page.off("request", observeGenerated);
+    const detail = reads.find((params) => params.get("select")?.includes("content_snapshot"));
+    assert.equal(detail?.get("tenant_id"), "eq." + tenantId);
+    assert.match(detail.get("id"), /^in\.\(/);
+    assert.ok(detail.get("id").split(",").length <= 25);
+    console.log("PASS GED: no initial snapshots and at most 25 documents in the active page");
     return { context, page };
   }
 
