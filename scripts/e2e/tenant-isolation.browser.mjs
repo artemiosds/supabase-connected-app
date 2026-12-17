@@ -989,6 +989,18 @@ async function verifyProcurementLifecycle() {
     assert.equal(filters.get("offset"), "0");
     assert.equal(filters.get("order"), "created_at.desc,id.desc");
     await processCard.waitFor();
+    const [csvDownload] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: "Baixar CSV", exact: true }).last().click(),
+    ]);
+    assert.ok((await readFile(await csvDownload.path(), "utf8")).includes(processNumber));
+    const [report] = await Promise.all([
+      page.waitForEvent("popup"),
+      page.getByRole("button", { name: "Imprimir / salvar PDF", exact: true }).last().click(),
+    ]);
+    await report.getByRole("cell", { name: processNumber, exact: true }).waitFor();
+    await report.close();
+    console.log("PASS process exports: filtered CSV and print window");
     await processSearch.fill("E2E.(%,_)");
     await page.getByText("Nenhum processo encontrado", { exact: true }).waitFor();
     await processSearch.clear();
