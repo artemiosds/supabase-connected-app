@@ -19,7 +19,6 @@ export function exportarCsv<Row>(
   filename: string,
   columns: readonly CsvColumn<Row>[],
   rows: readonly Row[],
-  target?: Window,
 ): boolean {
   if (typeof document === "undefined") return false;
 
@@ -105,6 +104,7 @@ export function imprimirRelatorio<Row>(
   title: string,
   columns: readonly CsvColumn<Row>[],
   rows: readonly Row[],
+  target?: Window,
 ): boolean {
   if (typeof window === "undefined") return false;
   const reportWindow = target ?? window.open("", "_blank");
