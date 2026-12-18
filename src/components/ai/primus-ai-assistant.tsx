@@ -9,11 +9,12 @@ import {
 import { literalSearchPattern, recordPageRange, RECORD_PAGE_SIZE } from "@/lib/record-search";
 import { DraftReview } from "@/components/ai/draft-review";
 import {
+  matchesReview,
   RECORD_AI_EVENT,
   RECORD_REVIEWS,
   reviewPrompt,
   type RecordReview,
-} from "@/components/ai/record-ai-action";
+} from "@/lib/ai-record-review";
 import { Loader2, RefreshCw, Sparkles, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -517,8 +518,8 @@ export function PrimusAiAssistant() {
             setChoices(result.rows);
             setRecordTotal(result.total);
             setLoadedChoiceKey(choiceKey);
-            if (review && review.feature === feature) {
-              if (!result.rows.some((row) => row.id === review.id)) {
+            if (review) {
+              if (!matchesReview(review, tenantId, feature, result.rows)) {
                 setCapabilityError("Registro indisponível nesta Secretaria. Confira o acesso.");
                 return;
               }
@@ -560,12 +561,18 @@ export function PrimusAiAssistant() {
 
   async function sendMessage(rawText: string) {
     const text = rawText.trim();
+    const review = openingReview.current;
+    if (review && (recordId !== review.id || feature !== review.feature)) {
+      toast.error("Confirme o registro antes de enviar a análise.");
+      return;
+    }
     if (
       !text ||
       !feature ||
       !selecionado?.id ||
       sending ||
       !capabilities?.enabled ||
+      !capabilities.features.includes(feature) ||
       capabilityScope !== activeScope ||
       loadingChoices ||
       ((NEEDS_RECORD.has(feature) || feature === "contract_monitoring") && !choicesReady) ||

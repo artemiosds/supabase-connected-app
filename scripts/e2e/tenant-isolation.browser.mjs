@@ -203,10 +203,16 @@ async function verifyRecordAI(page, scenario, fullReads) {
     const xml = await zip.file("word/document.xml").async("string");
     assert.ok(xml.includes("Texto revisado pela equipe municipal"));
     assert.ok(!xml.includes("Rascunho sintético de pendências"));
+    const pdfDownload = page.waitForEvent("download");
+    await review.getByRole("button", { name: "Baixar PDF", exact: true }).click();
+    const pdfFile = await pdfDownload;
+    const pdf = await PDFDocument.load(await readFile(await pdfFile.path()));
+    assert.ok(pdf.getPageCount() > 0);
+    assert.equal(calls.length, 1);
     await page.keyboard.press("Escape");
     await review.waitFor({ state: "hidden" });
     await close.click();
-    console.log("PASS AI: scoped record, mock provider, human review and edited DOCX");
+    console.log("PASS AI: scoped record, mock provider, human review, edited DOCX and PDF");
   } finally {
     await page.unroute(endpoint);
   }
