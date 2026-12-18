@@ -130,6 +130,88 @@ async function readAccessToken(page) {
   });
 }
 
+async function verifyRecordAI(page, scenario, fullReads) {
+  const endpoint = "**/functions/v1/primus-ai";
+  const calls = [];
+  let allowed = false;
+  await page.route(endpoint, async (route) => {
+    const headers = {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Headers": "*",
+      "Access-Control-Allow-Methods": "POST,OPTIONS",
+    };
+    if (route.request().method() === "OPTIONS") {
+      headers["Access-Control-Allow-Headers"] =
+        route.request().headers()["access-control-request-headers"] ?? "*";
+      return route.fulfill({ headers, status: 204 });
+    }
+    const body = route.request().postDataJSON();
+    if (body.action === "capabilities") {
+      return route.fulfill({
+        headers,
+        json: { enabled: true, features: [allowed ? "supplier_documents" : "assistant"] },
+      });
+    }
+    calls.push(body);
+    return route.fulfill({
+      headers,
+      json: { text: "Rascunho sintético de pendências documentais para conferência humana." },
+    });
+  });
+
+  try {
+    const launch = page.getByRole("button", {
+      name: "Regularidade com IA — " + scenario.ownSupplier,
+      exact: true,
+    });
+    const panel = page.locator("#primus-ai-panel");
+    const close = panel.getByRole("button", { name: "Fechar assistente" });
+    await launch.click();
+    await panel.getByText(/Esta análise não está habilitada/).waitFor();
+    await close.click();
+    allowed = true;
+    await launch.click();
+    const composer = panel.getByLabel("Mensagem para o assistente");
+    await page.waitForFunction(() => {
+      const field = document.querySelector('[aria-label="Mensagem para o assistente"]');
+      return field?.value?.includes("regularidade do fornecedor");
+    });
+    assert.equal(calls.length, 0);
+    await composer.fill("Revisar certidões sem consultar fontes externas");
+    await panel.getByRole("button", { name: "Enviar mensagem" }).click();
+    await panel.getByRole("button", { name: "Revisar e exportar" }).click();
+    assert.equal(calls.length, 1);
+    const [call] = calls;
+    assert.equal(call.tenant_id, scenario.tenantId);
+    assert.equal(call.feature, "supplier_documents");
+    assert.ok(fullReads.some((params) => params.get("id").includes(call.record_id)));
+    assert.equal(call.messages.length, 1);
+    assert.ok(!JSON.stringify(call).includes(scenario.otherSupplier));
+    const review = page.getByRole("dialog", { name: "Revisar rascunho da IA" });
+    const confirm = review.getByRole("checkbox");
+    const docx = review.getByRole("button", { name: "Baixar DOCX timbrado" });
+    assert.ok(await docx.isDisabled());
+    await confirm.check();
+    assert.ok(await docx.isEnabled());
+    await review.getByLabel("Texto para revisão").fill("Texto revisado pela equipe municipal");
+    assert.ok(await docx.isDisabled());
+    await confirm.check();
+    const download = page.waitForEvent("download");
+    await docx.click();
+    const file = await download;
+    const zip = await JSZip.loadAsync(await readFile(await file.path()));
+    const xml = await zip.file("word/document.xml").async("string");
+    assert.ok(xml.includes("Texto revisado pela equipe municipal"));
+    assert.ok(!xml.includes("Rascunho sintético de pendências"));
+    await page.keyboard.press("Escape");
+    await review.waitFor({ state: "hidden" });
+    await close.click();
+    console.log("PASS AI: scoped record, mock provider, human review and edited DOCX");
+  } finally {
+    await page.unroute(endpoint);
+  }
+}
+
 async function verifyAuthenticatedTenant(scenario) {
   const context = await browser.newContext();
   const page = await context.newPage();
@@ -224,6 +306,7 @@ async function verifyAuthenticatedTenant(scenario) {
       assert.ok(params.get("id").split(",").length <= 25);
     }
     console.log("PASS suppliers: tenant filter and page limit on full records");
+    await verifyRecordAI(page, scenario, fullReads);
 
     // The monitoring panel must classify only the active document of the current tenant.
     // Each fixture has an active certificate expiring in 10 days.

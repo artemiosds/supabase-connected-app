@@ -1,3 +1,4 @@
+import { RecordAiAction } from "@/components/ai/record-ai-action";
 import { useServerPage } from "@/hooks/use-server-page";
 import { useSupplierOptions } from "@/hooks/use-supplier-options";
 import { usePageDetails } from "@/hooks/use-page-details";
@@ -1052,6 +1053,8 @@ function Contratos() {
                       <p className="text-sm text-muted-foreground">{c.object}</p>
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5">
+                      <RecordAiAction feature="contract_monitoring" id={c.id} name={c.number} />
+                      <RecordAiAction feature="delivery_receiving" id={c.id} name={c.number} />
                       {(() => {
                         const ficha = c.supplier_id
                           ? fichaPorFornecedor.get(c.supplier_id)

@@ -1,3 +1,4 @@
+import { RecordAiAction } from "@/components/ai/record-ai-action";
 import { supplierPrefill } from "@/lib/supplier-prefill";
 import { useServerPage } from "@/hooks/use-server-page";
 import { useSupplierOptions } from "@/hooks/use-supplier-options";
@@ -1372,6 +1373,11 @@ function Fornecedores() {
                       </TableCell>
                       <TableCell>
                         <div className="flex justify-end gap-1">
+                          <RecordAiAction
+                            feature="supplier_documents"
+                            id={fornecedor.id}
+                            name={fornecedor.legal_name}
+                          />
                           <Button
                             size="sm"
                             variant="outline"

@@ -1,3 +1,4 @@
+import { RecordAiAction } from "@/components/ai/record-ai-action";
 import { ListPagination } from "@/components/list-pagination";
 import { useServerPage } from "@/hooks/use-server-page";
 import { useSupplierOptions } from "@/hooks/use-supplier-options";
@@ -3684,6 +3685,11 @@ function Documentos() {
                               </td>
                               <td className="p-3">
                                 <div className="flex justify-end gap-1">
+                                  <RecordAiAction
+                                    feature="supplier_documents"
+                                    id={d.supplier_id}
+                                    name={d.title}
+                                  />
                                   {isPrivateStoredProvider(d.storage_provider) &&
                                     d.storage_path && (
                                       <Button
@@ -4208,6 +4214,13 @@ function Documentos() {
                                     : (fornecedorPorId.get(d.supplier_id ?? "")?.legal_name ??
                                       "Sem fornecedor vinculado")}
                                 </p>
+                                {d.process_id && (
+                                  <RecordAiAction
+                                    feature="documents"
+                                    id={d.process_id}
+                                    name={d.title}
+                                  />
+                                )}
                                 {camposPendentes.length > 0 && (
                                   <p className="mt-1 text-xs text-destructive">
                                     Campos pendentes: {camposPendentes.join(", ")}

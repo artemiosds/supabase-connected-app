@@ -7,7 +7,14 @@ import {
   preferredAiFeature,
 } from "@/lib/module-guide";
 import { literalSearchPattern, recordPageRange, RECORD_PAGE_SIZE } from "@/lib/record-search";
-import { Download, FileText, Loader2, RefreshCw, Sparkles, Trash2, X } from "lucide-react";
+import { DraftReview } from "@/components/ai/draft-review";
+import {
+  RECORD_AI_EVENT,
+  RECORD_REVIEWS,
+  reviewPrompt,
+  type RecordReview,
+} from "@/components/ai/record-ai-action";
+import { Loader2, RefreshCw, Sparkles, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 
@@ -175,6 +182,7 @@ export function PrimusAiAssistant() {
   const searchStr = useRouterState({ select: (state) => state.location.searchStr });
   const openingPath = useRef(pathname);
   const openingSearch = useRef("");
+  const openingReview = useRef<RecordReview | null>(null);
   const openingScope = useRef("");
   const activeScope = `${session?.user.id ?? ""}|${selecionado?.id ?? ""}`;
   const [capabilityScope, setCapabilityScope] = useState("");
@@ -231,8 +239,60 @@ export function PrimusAiAssistant() {
   const isUnavailableDuringSupport = Boolean(supportAccess?.session_id);
 
   useEffect(() => {
+    if (open && (openingScope.current !== activeScope || isUnavailableDuringSupport)) {
+      requestGeneration.current += 1;
+      openingReview.current = null;
+      setOpen(false);
+      setMessages([]);
+      setPrompt("");
+      setSending(false);
+    }
+  }, [activeScope, isUnavailableDuringSupport, open]);
+
+  useEffect(() => {
+    if (!session || !selecionado || tenantLoading || isUnavailableDuringSupport) return;
+    function launch(event: Event) {
+      const review = (event as CustomEvent<RecordReview>).detail;
+      if (
+        !review ||
+        review.tenantId !== selecionado?.id ||
+        !Object.hasOwn(RECORD_REVIEWS, review.feature) ||
+        typeof review.id !== "string" ||
+        !review.id
+      )
+        return;
+      if (open && (sending || messages.length || prompt)) {
+        toast.info("Feche a conversa atual antes de iniciar outra análise.");
+        return;
+      }
+      openingReview.current = review;
+      openingPath.current = pathname;
+      openingSearch.current = "";
+      openingScope.current = activeScope;
+      setCapabilityScope("");
+      setOpen(true);
+      setCapabilityRevision((value) => value + 1);
+      requestAnimationFrame(() => document.getElementById("primus-ai-panel")?.focus());
+    }
+    window.addEventListener(RECORD_AI_EVENT, launch);
+    return () => window.removeEventListener(RECORD_AI_EVENT, launch);
+  }, [
+    activeScope,
+    isUnavailableDuringSupport,
+    messages.length,
+    open,
+    pathname,
+    prompt,
+    selecionado,
+    sending,
+    session,
+    tenantLoading,
+  ]);
+
+  useEffect(() => {
     if (
       !open ||
+      openingScope.current !== activeScope ||
       !selecionado?.id ||
       !session?.access_token ||
       tenantLoading ||
@@ -286,14 +346,20 @@ export function PrimusAiAssistant() {
           if (!cancelled) setCapabilityError(message);
           return;
         }
-        const safeFeatures = Array.isArray(data?.features)
-          ? data.features.filter((key): key is AiFeatureKey =>
-              AI_FEATURES.some((item) => item.key === key),
-            )
-          : [];
+        const flags = data?.enabled && Array.isArray(data.features) ? data.features : [];
+        const safeFeatures = flags.filter((key): key is AiFeatureKey =>
+          AI_FEATURES.some((item) => item.key === key),
+        );
         setCapabilities({ enabled: data?.enabled === true, features: safeFeatures });
         setCapabilityScope(activeScope);
-        setFeature(preferredAiFeature(openingPath.current, safeFeatures));
+        const review = openingScope.current === activeScope ? openingReview.current : null;
+        if (review && safeFeatures.length && !safeFeatures.includes(review.feature)) {
+          setCapabilityError("Esta análise não está habilitada para a Secretaria selecionada.");
+          return;
+        }
+        if (safeFeatures.length) {
+          setFeature(review?.feature ?? preferredAiFeature(openingPath.current, safeFeatures));
+        }
         if (!safeFeatures.length)
           setCapabilityError(
             typeof data?.reason === "string" && data.reason.trim()
@@ -341,10 +407,11 @@ export function PrimusAiAssistant() {
     const term = recordSearch.trim().slice(0, 160);
     const pattern = literalSearchPattern(term);
     const { start, end } = recordPageRange(recordPage);
-    const candidate =
-      autoContext.current && !term && recordPage === 1 && openingScope.current === activeScope
-        ? contextualRecordCandidate(openingPath.current, openingSearch.current, feature)
-        : "";
+    const automatic =
+      autoContext.current && !term && recordPage === 1 && openingScope.current === activeScope;
+    const review = automatic ? openingReview.current : null;
+    const linkedId = contextualRecordCandidate(openingPath.current, openingSearch.current, feature);
+    const candidate = automatic ? (review?.id ?? linkedId) : "";
     setLoadingChoices(true);
     setChoiceError(false);
     setChoices([]);
@@ -450,7 +517,14 @@ export function PrimusAiAssistant() {
             setChoices(result.rows);
             setRecordTotal(result.total);
             setLoadedChoiceKey(choiceKey);
-            if (candidate) {
+            if (review && review.feature === feature) {
+              if (!result.rows.some((row) => row.id === review.id)) {
+                setCapabilityError("Registro indisponível nesta Secretaria. Confira o acesso.");
+                return;
+              }
+              setRecordId(review.id);
+              setPrompt(reviewPrompt(review.feature));
+            } else if (candidate) {
               setRecordId(
                 contextualRecordId(
                   openingPath.current,
@@ -548,6 +622,8 @@ export function PrimusAiAssistant() {
         requestContextKey !== currentContextKey.current
       )
         return;
+      setMessages(messages);
+      setPrompt(text);
       toast.error(cause instanceof Error ? cause.message : "Não foi possível gerar a resposta.");
     } finally {
       if (requestId === requestGeneration.current) setSending(false);
@@ -599,6 +675,7 @@ export function PrimusAiAssistant() {
   }
 
   function changeFeature(value: AiFeatureKey) {
+    openingReview.current = null;
     requestGeneration.current += 1;
     setSending(false);
     setFeature(value);
@@ -621,6 +698,7 @@ export function PrimusAiAssistant() {
   }
 
   function changeRecord(value: string) {
+    openingReview.current = null;
     requestGeneration.current += 1;
     setSending(false);
     setRecordId(value);
@@ -649,6 +727,7 @@ export function PrimusAiAssistant() {
       setOpen(false);
       return;
     }
+    openingReview.current = null;
     openingPath.current = pathname;
     openingSearch.current = searchStr;
     openingScope.current = activeScope;
@@ -672,9 +751,10 @@ export function PrimusAiAssistant() {
       {open && (
         <aside
           id="primus-ai-panel"
+          tabIndex={-1}
           role="complementary"
           aria-label="Assistente Primus IA"
-          className="fixed inset-y-0 right-0 z-40 flex w-full flex-col border-l border-border bg-background shadow-2xl sm:w-[460px] md:w-[480px]"
+          className="fixed inset-y-0 right-0 z-40 flex w-full flex-col overflow-y-auto overscroll-contain border-l border-border bg-background shadow-2xl sm:w-[460px] md:w-[480px]"
         >
           <header className="flex items-start justify-between gap-3 border-b p-4">
             <div className="min-w-0">
@@ -730,7 +810,7 @@ export function PrimusAiAssistant() {
                 onValueChange={(value) => changeFeature(value as AiFeatureKey)}
                 disabled={loadingCapabilities || availableFeatures.length === 0}
               >
-                <SelectTrigger>
+                <SelectTrigger aria-label="Capacidade">
                   <SelectValue
                     placeholder={
                       loadingCapabilities ? "Verificando acesso…" : "Selecione a capacidade"
@@ -767,7 +847,7 @@ export function PrimusAiAssistant() {
                     (choices.length === 0 && feature !== "contract_monitoring")
                   }
                 >
-                  <SelectTrigger>
+                  <SelectTrigger aria-label="Registro selecionado">
                     <SelectValue
                       placeholder={
                         loadingChoices
@@ -854,7 +934,7 @@ export function PrimusAiAssistant() {
             </div>
           ) : (
             <>
-              <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
+              <div className="min-h-48 flex-1 space-y-3 overflow-y-auto p-4">
                 <div className="space-y-4">
                   {messages.length === 0 && (
                     <div className="rounded-2xl border border-dashed border-border/70 bg-muted/20 p-4 text-sm text-muted-foreground">
@@ -871,34 +951,15 @@ export function PrimusAiAssistant() {
                   )}
                   {messages.map((message, index) => (
                     <div
-                      key={`${index}-${message.role}`}
+                      key={`${index}-${message.role}-${message.content}`}
                       className={`max-w-[92%] rounded-2xl p-3 text-sm shadow-2xs ${message.role === "user" ? "ml-auto rounded-br-md bg-primary text-primary-foreground" : "mr-auto rounded-bl-md border border-border/60 bg-muted/40"}`}
                     >
                       <p className="mb-1 text-xs font-medium opacity-70">
                         {message.role === "user" ? "Você" : "Assistente Primus — rascunho"}
                       </p>
                       <div className="whitespace-pre-wrap">{message.content}</div>
-                      {message.role === "assistant" && message.content.trim().length > 60 && (
-                        <div className="mt-3 flex flex-wrap gap-2 border-t pt-3">
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={() => void downloadDocumentDraft(message.content, "docx")}
-                          >
-                            <FileText className="mr-2 h-4 w-4" />
-                            Baixar DOCX timbrado
-                          </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={() => void downloadDocumentDraft(message.content, "pdf")}
-                          >
-                            <Download className="mr-2 h-4 w-4" />
-                            Baixar PDF
-                          </Button>
-                        </div>
+                      {message.role === "assistant" && message.content.trim().length > 0 && (
+                        <DraftReview content={message.content} download={downloadDocumentDraft} />
                       )}
                     </div>
                   ))}
@@ -914,7 +975,7 @@ export function PrimusAiAssistant() {
               </div>
               <div className="space-y-2 border-t px-4 py-2.5 text-xs text-muted-foreground">
                 {feature && ATALHOS_PROMPT[feature]?.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="flex max-h-24 flex-wrap items-center gap-1.5 overflow-y-auto">
                     <span className="font-medium text-foreground">Atalhos rápidos:</span>
                     {ATALHOS_PROMPT[feature].map((atalho) => (
                       <Button

@@ -1,3 +1,4 @@
+import { RecordAiAction } from "@/components/ai/record-ai-action";
 import { ListPagination } from "@/components/list-pagination";
 import { processCounts, useProcessPage, type ProcessSummary } from "@/hooks/use-process-page";
 import { PriceMatrixView } from "@/components/procurement/price-matrix-view";
@@ -736,31 +737,37 @@ function ProcessosSecretaria() {
   }
 
   const CartaoProcesso = ({ p }: { p: ProcessSummary }) => (
-    <button
-      type="button"
-      onClick={() => setAbertoId(p.id)}
-      className="group w-full rounded-xl border border-border/70 bg-card p-3.5 text-left text-sm shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-xs active:scale-[0.99]"
-    >
-      <div className="flex items-start justify-between gap-2">
-        <span className="font-semibold tracking-tight text-foreground">{p.number}</span>
-        <Badge
-          variant="outline"
-          className={`rounded-full px-2 py-0.5 text-xs font-medium ${corPrioridade[p.priority]}`}
-        >
-          {p.priority}
-        </Badge>
+    <div className="min-w-0 space-y-1">
+      <button
+        type="button"
+        onClick={() => setAbertoId(p.id)}
+        className="group w-full rounded-xl border border-border/70 bg-card p-3.5 text-left text-sm shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-xs active:scale-[0.99]"
+      >
+        <div className="flex items-start justify-between gap-2">
+          <span className="font-semibold tracking-tight text-foreground">{p.number}</span>
+          <Badge
+            variant="outline"
+            className={`rounded-full px-2 py-0.5 text-xs font-medium ${corPrioridade[p.priority]}`}
+          >
+            {p.priority}
+          </Badge>
+        </div>
+        <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground transition-colors group-hover:text-foreground">
+          {p.title}
+        </p>
+        <Progress value={p.progress} className="mt-2.5 h-1.5 bg-muted/60" />
+        <div className="mt-1.5 flex items-center justify-between text-[11px] text-muted-foreground">
+          <span>{p.progress}% dos documentos</span>
+          {p.status === "concluido" && (
+            <span className="font-medium text-emerald-600 dark:text-emerald-400">Concluído</span>
+          )}
+        </div>
+      </button>
+      <div className="flex flex-wrap gap-1">
+        <RecordAiAction feature="documents" id={p.id} name={p.number} />
+        <RecordAiAction feature="price_research" id={p.id} name={p.number} />
       </div>
-      <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground transition-colors group-hover:text-foreground">
-        {p.title}
-      </p>
-      <Progress value={p.progress} className="mt-2.5 h-1.5 bg-muted/60" />
-      <div className="mt-1.5 flex items-center justify-between text-[11px] text-muted-foreground">
-        <span>{p.progress}% dos documentos</span>
-        {p.status === "concluido" && (
-          <span className="font-medium text-emerald-600 dark:text-emerald-400">Concluído</span>
-        )}
-      </div>
-    </button>
+    </div>
   );
 
   return (
