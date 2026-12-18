@@ -197,11 +197,7 @@ const CATEGORIAS: { value: Categoria; label: string }[] = [
 ];
 
 function Fornecedores() {
-  const {
-    fornecedor: fornecedorParam,
-    consulta: consultaParam,
-    preenchimento,
-  } = Route.useSearch();
+  const { fornecedor: fornecedorParam, consulta: consultaParam, preenchimento } = Route.useSearch();
   const navigateShortcut = Route.useNavigate();
   const fornecedorParamRef = useRef<string | null>(null);
   const { selecionado, bancoPendente } = useTenant();

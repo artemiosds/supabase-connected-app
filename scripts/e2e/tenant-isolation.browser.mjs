@@ -229,9 +229,67 @@ async function verifyAuthenticatedTenant(scenario) {
     if (viewport) await page.setViewportSize(viewport);
     await page.keyboard.press("Control+/");
     assert.ok(
-      await page.getByLabel("Pesquisar fornecedores").evaluate((el) => el === document.activeElement),
+      await page
+        .getByLabel("Pesquisar fornecedores")
+        .evaluate((el) => el === document.activeElement),
     );
     console.log("PASS palette: mobile width, tenant results, Escape and page shortcut");
+
+    await page.route("**/functions/v1/lookup-cnpj", (route) =>
+      route.fulfill({
+        headers: {
+          "Access-Control-Allow-Origin": "*",
+          "Access-Control-Allow-Headers": "authorization,apikey,x-client-info,content-type",
+          "Access-Control-Allow-Methods": "POST,GET,OPTIONS",
+        },
+        json: {
+          data: {
+            cnpj: "11222333000181",
+            legal_name: "Cadastro temporário E2E",
+            trade_name: "Nome atualizado da fonte",
+            street: "Rua da consulta",
+            street_number: "1",
+            complement: null,
+            neighborhood: "Centro",
+            postal_code: null,
+            city: "Recife",
+            state: "PE",
+            contact_phone: null,
+            contact_email: null,
+            website: null,
+            registration_status: "ATIVA",
+            registration_status_date: null,
+            registration_status_reason: null,
+            opening_date: null,
+            legal_nature: null,
+            company_size: null,
+            share_capital: null,
+            main_activity: { code: "4644-3/01", description: "Comércio farmacêutico" },
+            secondary_activities: [],
+            partners: [],
+            sources: ["Fonte sintética CI"],
+            source: "Fonte sintética CI",
+            consulted_at: "2026-11-21T13:30:00Z",
+          },
+        },
+      }),
+    );
+    await page.keyboard.press("Control+k");
+    await field.fill("11222333000181");
+    await palette.getByText(/Cadastrar fornecedor com/).click();
+    const registration = page.getByRole("dialog", { name: "Cadastrar fornecedor", exact: true });
+    await registration.waitFor();
+    assert.equal(await registration.locator("#fornecedor-cnpj").inputValue(), "11.222.333/0001-81");
+    assert.ok(!page.url().includes("11222333000181"));
+    await page.waitForFunction(() =>
+      Array.from(document.querySelectorAll("input")).some(
+        (el) => el.value.toUpperCase() === "CADASTRO TEMPORÁRIO E2E",
+      ),
+    );
+    await page.keyboard.press("Escape");
+    await registration.waitFor({ state: "hidden" });
+    await page.unroute("**/functions/v1/lookup-cnpj");
+    console.log("PASS palette: valid CNPJ prefilled with stubbed lookup, no save");
 
     // The 360º panel must open for the authenticated tenant's supplier only.
     await page.getByRole("button", { name: `Abrir ficha 360º de ${scenario.ownSupplier}` }).click();
