@@ -66,7 +66,7 @@ const EMPTY: TaskState = {
   canCreateSuppliers: false,
 };
 
-function prazo(dias: number | null): string {
+function rotuloPrazo(dias: number | null): string {
   if (dias === null) return "Ação pendente";
   if (dias < 0) return `Vencido há ${Math.abs(dias)} dia(s)`;
   if (dias === 0) return "Vence hoje";
@@ -588,7 +588,7 @@ export function MyTasks({ tenantId, userId }: { tenantId: string; userId: string
                             {task.titulo}
                           </p>
                           <Badge variant="outline" className={classePrazo(task.dias)}>
-                            {task.tipo === "saldo_critico" ? "Saldo crítico" : prazo(task.dias)}
+                            {task.tipo === "saldo_critico" ? "Saldo crítico" : rotuloPrazo(task.dias)}
                           </Badge>
                         </div>
                         <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-muted-foreground sm:text-sm">

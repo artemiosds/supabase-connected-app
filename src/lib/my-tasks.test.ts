@@ -256,7 +256,15 @@ describe("filtros da central de tarefas", () => {
     descricao: "Farmácia central",
     dias,
   }));
-  const saldo: MinhaTarefa = { ...tarefas[1], tipo: "saldo_critico", id: "saldo" };
+  const saldo: MinhaTarefa = {
+    tipo: "saldo_critico",
+    id: "saldo",
+    entityId: "c1",
+    titulo: "Estoque",
+    descricao: "Saldo crítico",
+    destino: "/contratos",
+    dias: 0,
+  };
   const lista = [...tarefas, saldo];
 
   it("combina categoria, termos sem acentos e próximos sete dias", () => {

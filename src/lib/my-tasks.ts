@@ -86,8 +86,8 @@ export function montarMinhasTarefas(
   const porEtapa = new Map<string, EtapaMinhaTarefa[]>();
   for (const etapa of etapas) {
     if (etapa.is_done) continue;
-    if (!mesmaPessoa(etapa.responsible_user_id, etapa.responsible_name, userId, nomeConfirmado))
-      continue;
+    const { responsible_user_id, responsible_name } = etapa;
+    if (!mesmaPessoa(responsible_user_id, responsible_name, userId, nomeConfirmado)) continue;
     const chave = JSON.stringify([etapa.process_id, etapa.stage]);
     const grupo = porEtapa.get(chave);
     if (grupo) grupo.push(etapa);
@@ -239,10 +239,9 @@ export function criticidadeTarefa(
 export type PrazoTarefa = "todos" | "vencidas" | "hoje" | "semana" | "sem_prazo";
 
 function normalizarBusca(texto: string) {
-  return texto
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase();
+  const decomposicao = texto.normalize("NFD");
+  const semAcentos = decomposicao.replace(/\p{M}/gu, "");
+  return semAcentos.toLowerCase();
 }
 
 export function filtrarTarefas(
@@ -251,7 +250,8 @@ export function filtrarTarefas(
   busca: string,
   prazo: PrazoTarefa,
 ) {
-  const termos = normalizarBusca(busca).split(/\s+/).filter(Boolean);
+  const palavras = normalizarBusca(busca).split(/\s+/);
+  const termos = palavras.filter(Boolean);
   return tarefas.filter(({ tipo, dias, titulo, descricao }) => {
     if (filtro === "urgentes") {
       if (criticidadeTarefa(dias) !== "critical") return false;
