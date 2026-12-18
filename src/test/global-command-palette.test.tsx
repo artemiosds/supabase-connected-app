@@ -2,6 +2,7 @@ import { useState } from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { GlobalCommandPalette } from "@/components/global-command-palette";
+import { supplierPrefill } from "@/lib/supplier-prefill";
 import { useGlobalCommandShortcut } from "@/hooks/use-global-command-shortcut";
 
 const navigate = vi.fn();
@@ -16,9 +17,12 @@ vi.mock("@/lib/db", () => ({
   db: { from: (table: string) => from(table) },
 }));
 
-type Tabela = "procurement_processes" | "contracts" | "suppliers";
+type Tabela = "procurement_processes" | "contracts" | "suppliers" | "generated_documents";
 const atualizado = "2026-12-01T12:00:00Z";
 const fixtures = {
+  generated_documents: [
+    { id: "d1", title: "Mapa comparativo", document_type: "mapa", updated_at: atualizado },
+  ],
   procurement_processes: [
     {
       id: "p1",
@@ -57,6 +61,7 @@ function mockBanco() {
   from.mockImplementation((table: Tabela) => {
     const query: {
       select: () => typeof query;
+      neq: () => typeof query;
       eq: (field: string, value: string) => typeof query;
       order: (field: string, options?: { ascending: boolean }) => typeof query;
       limit: (value: number) => typeof query;
@@ -64,6 +69,7 @@ function mockBanco() {
       abortSignal: () => Promise<{ data: (typeof fixtures)[Tabela]; error: null }>;
     } = {
       select: vi.fn(() => query),
+      neq: () => query,
       eq: (field: string, value: string) => {
         eq(table, field, value);
         return query;
@@ -145,12 +151,12 @@ function Harness({ habilitado = true }: { habilitado?: boolean }) {
 }
 
 describe("GlobalCommandPalette", () => {
-  it("renderiza os grupos, as 11 telas, as três ações e o rodapé", () => {
+  it("renderiza os grupos, as 12 telas, as três ações e o rodapé", () => {
     render(<GlobalCommandPalette aberto onOpenChange={vi.fn()} />);
 
     expect(screen.getByText("Navegação rápida")).toBeInTheDocument();
     expect(screen.getByText("Ações Rápidas")).toBeInTheDocument();
-    expect(screen.getAllByRole("option")).toHaveLength(14);
+    expect(screen.getAllByRole("option")).toHaveLength(15);
     expect(screen.getByText("Painel")).toBeInTheDocument();
     expect(screen.getByText("Plano de Contratações Anual (PCA)")).toBeInTheDocument();
     expect(screen.getByText("Novo Processo de Compra")).toBeInTheDocument();
@@ -305,6 +311,44 @@ describe("GlobalCommandPalette", () => {
     await screen.findByText("Empresa Exemplo");
     expect(from).toHaveBeenCalledTimes(1);
     expect(from).toHaveBeenCalledWith("suppliers");
+  });
+
+  it("pesquisa documentos por demanda e abre a prévia do GED", async () => {
+    tenantId = "tenant-a";
+    const { eq, limit } = mockBanco();
+    render(
+      <GlobalCommandPalette aberto onOpenChange={vi.fn()} rotasPermitidas={["/documentos"]} />,
+    );
+    expect(from).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "Mapa" } });
+    fireEvent.click(await screen.findByText("Mapa comparativo"));
+    expect(eq).toHaveBeenCalledWith("generated_documents", "tenant_id", "tenant-a");
+    expect(limit).toHaveBeenCalledWith("generated_documents", 5);
+    expect(navigate).toHaveBeenCalledWith({ to: "/documentos", search: { documento: "d1" } });
+  });
+
+  it("abre cada central diretamente na aba correspondente", () => {
+    tenantId = "tenant-a";
+    mockBanco();
+    render(<GlobalCommandPalette aberto onOpenChange={vi.fn()} />);
+    fireEvent.click(screen.getByText("Central de aditivos"));
+    expect(navigate).toHaveBeenCalledWith({ to: "/contratos", search: { aba: "aditivos" } });
+    fireEvent.click(screen.getByText("Central de renovações"));
+    expect(navigate).toHaveBeenCalledWith({ to: "/contratos", search: { aba: "renovacoes" } });
+    fireEvent.click(screen.getByText("Fiscalização de contratos"));
+    expect(navigate).toHaveBeenCalledWith({ to: "/contratos", search: { aba: "fiscalizacao" } });
+  });
+
+  it("mantém o CNPJ válido fora da URL e limita o preenchimento à Secretaria", async () => {
+    tenantId = "tenant-a";
+    mockBanco();
+    render(<GlobalCommandPalette aberto onOpenChange={vi.fn()} />);
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "11222333000181" } });
+    fireEvent.click(await screen.findByText(/Cadastrar fornecedor com/));
+    const { search } = navigate.mock.calls[0]![0];
+    expect(JSON.stringify(search)).not.toContain("11222333000181");
+    expect(supplierPrefill("tenant-b", search.preenchimento)).toBe("");
+    expect(supplierPrefill("tenant-a", search.preenchimento)).toBe("11.222.333/0001-81");
   });
 
   it("informa quando a pesquisa não possui resultados", async () => {

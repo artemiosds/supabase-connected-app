@@ -214,6 +214,25 @@ async function verifyAuthenticatedTenant(scenario) {
       "the document monitoring panel must not expose suppliers from another tenant",
     );
 
+    const viewport = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("button", { name: "Buscar telas ou ações", exact: true }).click();
+    const palette = page.getByRole("dialog", { name: "Paleta de comandos" });
+    const field = palette.getByRole("combobox");
+    await field.fill(scenario.ownSupplier);
+    await palette.getByText(scenario.ownSupplier, { exact: true }).waitFor();
+    assert.equal(await palette.getByText(scenario.otherSupplier, { exact: true }).count(), 0);
+    const bounds = await palette.boundingBox();
+    assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 391);
+    await page.keyboard.press("Escape");
+    await palette.waitFor({ state: "hidden" });
+    if (viewport) await page.setViewportSize(viewport);
+    await page.keyboard.press("Control+/");
+    assert.ok(
+      await page.getByLabel("Pesquisar fornecedores").evaluate((el) => el === document.activeElement),
+    );
+    console.log("PASS palette: mobile width, tenant results, Escape and page shortcut");
+
     // The 360º panel must open for the authenticated tenant's supplier only.
     await page.getByRole("button", { name: `Abrir ficha 360º de ${scenario.ownSupplier}` }).click();
     const profileDialog = page.getByRole("dialog", { name: "Ficha 360º do fornecedor" });
@@ -2124,6 +2143,15 @@ async function verifyDocumentApprovalWorkflow() {
     assert.equal(detail?.get("tenant_id"), "eq." + tenantId);
     assert.match(detail.get("id"), /^in\.\(/);
     assert.ok(detail.get("id").split(",").length <= 25);
+    await page.keyboard.press("Control+k");
+    const palette = page.getByRole("dialog", { name: "Paleta de comandos" });
+    await palette.getByRole("combobox").fill(documentTitle);
+    await palette.getByText(documentTitle, { exact: true }).click();
+    const preview = page.getByRole("dialog").filter({ hasText: documentTitle });
+    await preview.waitFor();
+    await page.keyboard.press("Escape");
+    await preview.waitFor({ state: "hidden" });
+    console.log("PASS palette: open generated document from global search");
     console.log("PASS GED: no initial snapshots and at most 25 documents in the active page");
     return { context, page };
   }

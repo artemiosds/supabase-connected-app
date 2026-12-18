@@ -381,7 +381,11 @@ function ProcessosSecretaria() {
     if (processoParamRef.current === processoParam) return;
     processoParamRef.current = processoParam;
     setAbertoId(processoParam);
-  }, [processoParam]);
+    void navigateView({
+      search: ({ processo: _processo, ...previous }) => previous,
+      replace: true,
+    });
+  }, [processoParam, navigateView]);
 
   useEffect(() => {
     setAberto(null);
@@ -887,6 +891,8 @@ function ProcessosSecretaria() {
               value={busca}
               onChange={(event) => setBusca(event.target.value)}
               placeholder="Buscar número, objeto, setor ou responsável"
+              data-page-search=""
+              aria-keyshortcuts="Control+/ Meta+/"
               aria-label="Buscar processos de contratação"
               className="pl-9"
             />

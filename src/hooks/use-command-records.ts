@@ -14,7 +14,13 @@ type Fornecedor = Pick<
   "id" | "legal_name" | "trade_name" | "cnpj" | "status" | "updated_at"
 >;
 
+type Documento = Pick<
+  Tables<"generated_documents">,
+  "id" | "title" | "document_type" | "updated_at"
+>;
+
 interface Registros {
+  documentos: Documento[];
   processos: Processo[];
   contratos: Contrato[];
   fornecedores: Fornecedor[];
@@ -26,7 +32,7 @@ interface Resultado {
   erro: boolean;
 }
 
-const vazio: Registros = { processos: [], contratos: [], fornecedores: [] };
+const vazio: Registros = { processos: [], contratos: [], fornecedores: [], documentos: [] };
 
 export function useCommandRecords({
   aberto,
@@ -35,6 +41,7 @@ export function useCommandRecords({
   processos,
   contratos,
   fornecedores,
+  documentos,
 }: {
   aberto: boolean;
   tenantId: string | undefined;
@@ -42,17 +49,22 @@ export function useCommandRecords({
   processos: boolean;
   contratos: boolean;
   fornecedores: boolean;
+  documentos: boolean;
 }) {
   const termo = busca.trim().slice(0, 160);
   const consulta = termo.length > 1 ? termo : "";
+  const buscarDocumentos = documentos && !!consulta;
   const chave =
-    aberto && tenantId && (processos || contratos || fornecedores)
-      ? JSON.stringify([tenantId, consulta, processos, contratos, fornecedores])
+    aberto && tenantId && (processos || contratos || fornecedores || buscarDocumentos)
+      ? JSON.stringify([tenantId, consulta, processos, contratos, fornecedores, buscarDocumentos])
       : null;
   const [resultado, setResultado] = useState<Resultado | null>(null);
 
   useEffect(() => {
-    if (!chave || !tenantId) return;
+    if (!chave || !tenantId) {
+      setResultado(null);
+      return;
+    }
     const controller = new AbortController();
     const signal = controller.signal;
 
@@ -74,6 +86,7 @@ export function useCommandRecords({
           ? db
               .from("procurement_processes")
               .select("id,number,title,status,updated_at")
+              .neq("status", "arquivado")
               .eq("tenant_id", id)
               .order("updated_at", { ascending: false })
               .order("id")
@@ -98,26 +111,39 @@ export function useCommandRecords({
               .limit(5)
           : null;
 
+        const consultaDocumentos = buscarDocumentos
+          ? db
+              .from("generated_documents")
+              .select("id,title,document_type,updated_at")
+              .eq("tenant_id", id)
+              .or("title.ilike." + filtro + ",document_type.ilike." + filtro)
+              .order("updated_at", { ascending: false })
+              .order("id")
+              .limit(5)
+          : null;
+
         if (consulta) {
           consultaProcessos?.or("number.ilike." + filtro + ",title.ilike." + filtro);
           consultaContratos?.or("number.ilike." + filtro + ",object.ilike." + filtro);
           consultaFornecedores?.or(filtrosFornecedor.join(","));
         }
 
-        const [p, c, f] = await Promise.all([
+        const [p, c, f, d] = await Promise.all([
           consultaProcessos?.abortSignal(signal),
           consultaContratos?.abortSignal(signal),
           consultaFornecedores?.abortSignal(signal),
+          consultaDocumentos?.abortSignal(signal),
         ]);
         if (signal.aborted) return;
         setResultado({
           chave: chaveAtual,
           registros: {
+            documentos: d?.error ? [] : (d?.data ?? []),
             processos: p?.error ? [] : (p?.data ?? []),
             contratos: c?.error ? [] : (c?.data ?? []),
             fornecedores: f?.error ? [] : (f?.data ?? []),
           },
-          erro: Boolean(p?.error || c?.error || f?.error),
+          erro: Boolean(p?.error || c?.error || f?.error || d?.error),
         });
       } catch {
         if (!signal.aborted) setResultado({ chave: chaveAtual, registros: vazio, erro: true });
@@ -136,7 +162,7 @@ export function useCommandRecords({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [chave, tenantId, consulta, processos, contratos, fornecedores]);
+  }, [chave, tenantId, consulta, processos, contratos, fornecedores, buscarDocumentos]);
 
   const atual = chave !== null && resultado?.chave === chave ? resultado : null;
   return {

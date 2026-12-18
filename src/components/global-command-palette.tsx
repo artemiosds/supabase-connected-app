@@ -28,7 +28,8 @@ import { DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { useTenant } from "@/hooks/use-tenant";
 import { useCommandRecords } from "@/hooks/use-command-records";
-import { formatarCnpj } from "@/lib/cnpj";
+import { prepareSupplier } from "@/lib/supplier-prefill";
+import { formatarCnpj, normalizarCnpj, validarCnpj } from "@/lib/cnpj";
 
 type RotaComando =
   | "/painel"
@@ -40,6 +41,7 @@ type RotaComando =
   | "/relatorios"
   | "/fluxos"
   | "/organizacoes"
+  | "/historico"
   | "/usuarios"
   | "/configuracoes";
 
@@ -49,6 +51,12 @@ interface Comando {
   icone: LucideIcon;
   palavras: string[];
 }
+
+const centrais = [
+  { aba: "aditivos", nome: "Central de aditivos", termo: "apostilamento" },
+  { aba: "renovacoes", nome: "Central de renovações", termo: "renovacoes" },
+  { aba: "fiscalizacao", nome: "Fiscalização de contratos", termo: "fiscalizacao" },
+] as const;
 
 const navegacao: Comando[] = [
   { rotulo: "Painel", rota: "/painel", icone: LayoutDashboard, palavras: ["dashboard", "inicio"] },
@@ -105,6 +113,12 @@ const navegacao: Comando[] = [
     rota: "/usuarios",
     icone: Users,
     palavras: ["equipe", "acesso", "perfis"],
+  },
+  {
+    rotulo: "Histórico de atividades",
+    rota: "/historico",
+    icone: CalendarClock,
+    palavras: ["auditoria", "historico"],
   },
   {
     rotulo: "Configurações Gerais",
@@ -175,19 +189,28 @@ export function GlobalCommandPalette({
     busca.trim().length === 1 &&
     !loading &&
     Boolean(selecionado) &&
-    (rotaPermitida("/processos") || rotaPermitida("/contratos") || rotaPermitida("/fornecedores"));
+    (rotaPermitida("/processos") ||
+      rotaPermitida("/contratos") ||
+      rotaPermitida("/documentos") ||
+      rotaPermitida("/fornecedores"));
   const { registros, carregando, erro } = useCommandRecords({
     aberto: aberto && !buscaCurta,
     tenantId: loading ? undefined : selecionado?.id,
     busca,
+    documentos: rotaPermitida("/documentos"),
     processos: rotaPermitida("/processos"),
     contratos: rotaPermitida("/contratos"),
     fornecedores: rotaPermitida("/fornecedores"),
   });
 
-  function selecionarRegistro(tipo: "processo" | "contrato" | "fornecedor", id: string) {
+  function selecionarRegistro(
+    tipo: "processo" | "contrato" | "fornecedor" | "documento",
+    id: string,
+  ) {
     onOpenChange(false);
-    if (tipo === "processo") {
+    if (tipo === "documento") {
+      void navigate({ to: "/documentos", search: { documento: id } });
+    } else if (tipo === "processo") {
       void navigate({ to: "/processos", search: { processo: id } });
     } else if (tipo === "contrato") {
       void navigate({ to: "/contratos", search: { contrato: id } });
@@ -239,6 +262,16 @@ export function GlobalCommandPalette({
     );
   }
 
+  const cnpj = normalizarCnpj(busca);
+  const oferecerCadastro =
+    acoesPermitidas &&
+    rotaPermitida("/fornecedores") &&
+    selecionado &&
+    !loading &&
+    !carregando &&
+    !erro &&
+    validarCnpj(cnpj) &&
+    !registros.fornecedores.some((row) => normalizarCnpj(row.cnpj) === cnpj);
   const telasVisiveis = navegacao.filter(permitido);
   const acoesVisiveis = acoesPermitidas ? acoes.filter(permitido) : [];
 
@@ -250,15 +283,34 @@ export function GlobalCommandPalette({
       </DialogDescription>
       <CommandInput
         aria-label="Buscar telas ou ações"
-        placeholder="Buscar telas, ações, processos, contratos ou fornecedores..."
-        className="pr-8"
+        placeholder="Buscar telas, ações, documentos ou registros"
+        className="pr-8 text-base sm:text-sm"
         maxLength={160}
         value={busca}
         onValueChange={setBusca}
       />
-      <CommandList className="max-h-[min(50vh,360px)]">
+      <CommandList className="max-h-[min(55dvh,420px)] overscroll-contain">
         {!carregando && !erro && !buscaCurta && (
           <CommandEmpty>Nenhum resultado encontrado.</CommandEmpty>
+        )}
+        {oferecerCadastro && selecionado && (
+          <CommandGroup heading="Cadastro rápido">
+            <CommandItem
+              value={"Cadastrar " + busca.trim()}
+              onSelect={() => {
+                const preenchimento = prepareSupplier(selecionado.id, cnpj);
+                if (!preenchimento) return;
+                onOpenChange(false);
+                void navigate({
+                  to: "/fornecedores",
+                  search: { consulta: "cnpj", preenchimento },
+                });
+              }}
+            >
+              <Plus aria-hidden />
+              Cadastrar fornecedor com {formatarCnpj(cnpj)}
+            </CommandItem>
+          </CommandGroup>
         )}
         {telasVisiveis.length > 0 && (
           <CommandGroup heading="Navegação rápida">
@@ -268,6 +320,42 @@ export function GlobalCommandPalette({
         {acoesVisiveis.length > 0 && (
           <CommandGroup heading="Ações Rápidas">
             {acoesVisiveis.map((comando) => renderizarComando(comando, true))}
+          </CommandGroup>
+        )}
+        {selecionado && !loading && rotaPermitida("/contratos") && (
+          <CommandGroup heading="Centrais de contratos">
+            {centrais.map(({ aba, nome, termo }) => (
+              <CommandItem
+                key={aba}
+                value={nome}
+                keywords={[termo]}
+                onSelect={() => {
+                  onOpenChange(false);
+                  void navigate({ to: "/contratos", search: { aba } });
+                }}
+              >
+                <ScrollText aria-hidden />
+                {nome}
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        )}
+        {registros.documentos.length > 0 && (
+          <CommandGroup heading="Documentos gerados">
+            {registros.documentos.map((doc) => (
+              <CommandItem
+                key={doc.id}
+                value={"documento-" + doc.id}
+                keywords={[doc.title, doc.document_type, busca.trim()]}
+                onSelect={() => selecionarRegistro("documento", doc.id)}
+              >
+                <FileText aria-hidden />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-medium">{doc.title}</p>
+                  <p className="text-xs text-muted-foreground">{doc.document_type}</p>
+                </div>
+              </CommandItem>
+            ))}
           </CommandGroup>
         )}
         {registros.processos.length > 0 && (
@@ -363,8 +451,8 @@ export function GlobalCommandPalette({
           Não foi possível consultar todos os registros. A navegação continua disponível.
         </p>
       )}
-      <div className="flex flex-wrap items-center gap-2 border-t px-3 py-2 text-xs text-muted-foreground">
-        {["↑↓ para navegar", "Enter para selecionar", "Esc para fechar"].map((atalho) => (
+      <div className="hidden flex-wrap items-center gap-2 border-t px-3 py-2 text-xs text-muted-foreground sm:flex">
+        {["↑↓ Navegar", "Enter Abrir", "Esc para fechar", "Ctrl+/ Busca na tela"].map((atalho) => (
           <kbd key={atalho} className="rounded border bg-muted/40 px-1.5 py-1 font-sans">
             {atalho}
           </kbd>

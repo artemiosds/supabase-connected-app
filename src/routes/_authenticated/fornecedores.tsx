@@ -1,3 +1,4 @@
+import { supplierPrefill } from "@/lib/supplier-prefill";
 import { useServerPage } from "@/hooks/use-server-page";
 import { useSupplierOptions } from "@/hooks/use-supplier-options";
 import { usePageDetails } from "@/hooks/use-page-details";
@@ -111,6 +112,9 @@ export const Route = createFileRoute("/_authenticated/fornecedores")({
       ? { fornecedor: search["fornecedor"] }
       : {}),
     ...(search["consulta"] === "cnpj" ? { consulta: "cnpj" as const } : {}),
+    ...(search["consulta"] === "cnpj" && typeof search["preenchimento"] === "string"
+      ? { preenchimento: search["preenchimento"] }
+      : {}),
   }),
 });
 
@@ -193,7 +197,11 @@ const CATEGORIAS: { value: Categoria; label: string }[] = [
 ];
 
 function Fornecedores() {
-  const { fornecedor: fornecedorParam, consulta: consultaParam } = Route.useSearch();
+  const {
+    fornecedor: fornecedorParam,
+    consulta: consultaParam,
+    preenchimento,
+  } = Route.useSearch();
   const navigateShortcut = Route.useNavigate();
   const fornecedorParamRef = useRef<string | null>(null);
   const { selecionado, bancoPendente } = useTenant();
@@ -381,15 +389,23 @@ function Fornecedores() {
   }, [carregar]);
 
   useEffect(() => {
-    if (!fornecedorParam || fornecedorParamRef.current === fornecedorParam) return;
+    if (!fornecedorParam) {
+      fornecedorParamRef.current = null;
+      return;
+    }
+    if (fornecedorParamRef.current === fornecedorParam) return;
     const encontrado = fornecedores.find(
       (fornecedor) => fornecedor.id === fornecedorParam && fornecedor.tenant_id === selecionado?.id,
     );
     if (encontrado) {
       fornecedorParamRef.current = fornecedorParam;
       setProfileId(encontrado.id);
+      void navigateShortcut({
+        search: ({ fornecedor: _fornecedor, ...previous }) => previous,
+        replace: true,
+      });
     }
-  }, [fornecedorParam, fornecedores, selecionado?.id]);
+  }, [fornecedorParam, fornecedores, selecionado?.id, navigateShortcut]);
 
   const filtrosAtivos =
     !!busca.trim() || filtroStatus !== "todos" || filtroCategoria !== "todas" || somenteComContrato;
@@ -446,10 +462,20 @@ function Fornecedores() {
   useEffect(() => {
     if (loading || !selecionado?.id || tenantCarregadoId !== selecionado.id) return;
     if (consultaParam !== "cnpj") return;
-    if (capacidades.can_create) abrirNovo();
-    else toast.error("Seu perfil não possui permissão para iniciar a consulta pelo cadastro.");
+    const value = supplierPrefill(selecionado.id, preenchimento);
+    const existing = value
+      ? fornecedores.find((row) => normalizarCnpj(row.cnpj) === normalizarCnpj(value))
+      : undefined;
+    if (existing) {
+      setProfileId(existing.id);
+    } else if (capacidades.can_create) {
+      abrirNovo();
+      if (value) setFormulario({ ...FORMULARIO_VAZIO, cnpj: value });
+    } else {
+      toast.error("Seu perfil não possui permissão para iniciar a consulta pelo cadastro.");
+    }
     void navigateShortcut({
-      search: ({ consulta: _consulta, ...previous }) => previous,
+      search: ({ consulta: _consulta, preenchimento: _key, ...previous }) => previous,
       replace: true,
     });
   }, [
@@ -458,6 +484,8 @@ function Fornecedores() {
     tenantCarregadoId,
     capacidades.can_create,
     consultaParam,
+    preenchimento,
+    fornecedores,
     navigateShortcut,
   ]);
 
@@ -1184,6 +1212,8 @@ function Fornecedores() {
                 onChange={(e) => setBusca(e.target.value)}
                 placeholder="Pesquisar por razão social, nome fantasia ou CNPJ"
                 className="pl-9"
+                data-page-search=""
+                aria-keyshortcuts="Control+/ Meta+/"
                 aria-label="Pesquisar fornecedores"
               />
             </div>

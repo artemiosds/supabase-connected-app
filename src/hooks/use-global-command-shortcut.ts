@@ -8,7 +8,19 @@ export function useGlobalCommandShortcut(
     if (!habilitado) return;
 
     function onKeyDown(event: KeyboardEvent) {
-      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "k") return;
+      if (event.isComposing || event.altKey || !(event.ctrlKey || event.metaKey)) return;
+      if (event.key === "/") {
+        if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+        const field = document.querySelector<HTMLInputElement>(
+          "main [data-page-search]:not(:disabled)",
+        );
+        if (!field || !field.getClientRects().length) return;
+        event.preventDefault();
+        field.focus();
+        field.select();
+        return;
+      }
+      if (event.key.toLowerCase() !== "k") return;
 
       event.preventDefault();
       event.stopPropagation();

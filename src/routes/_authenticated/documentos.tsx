@@ -1,3 +1,4 @@
+import { ListPagination } from "@/components/list-pagination";
 import { useServerPage } from "@/hooks/use-server-page";
 import { useSupplierOptions } from "@/hooks/use-supplier-options";
 import { usePageDetails } from "@/hooks/use-page-details";
@@ -3584,6 +3585,8 @@ function Documentos() {
                     <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                     <Input
                       className="pl-9"
+                      data-page-search=""
+                      aria-keyshortcuts="Control+/ Meta+/"
                       aria-label="Pesquisar documentos e fornecedores"
                       placeholder="Buscar documento, fornecedor ou arquivo"
                       value={buscaVencimento}
@@ -3827,6 +3830,8 @@ function Documentos() {
                     <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                     <Input
                       className="pl-9"
+                      data-page-search=""
+                      aria-keyshortcuts="Control+/ Meta+/"
                       aria-label="Pesquisar modelos de documentos"
                       placeholder="Buscar por nome, descrição ou base normativa"
                       value={buscaModelo}
@@ -4104,6 +4109,8 @@ function Documentos() {
                   <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                   <Input
                     className="pl-9"
+                    data-page-search=""
+                    aria-keyshortcuts="Control+/ Meta+/"
                     aria-label="Pesquisar documentos gerados"
                     placeholder="Buscar título, processo, contrato ou fornecedor"
                     value={buscaGerado}
@@ -4414,34 +4421,7 @@ function Documentos() {
                   </table>
                 </div>
               </div>
-              {paginaDocumentos.totalPages > 1 && (
-                <nav
-                  className="flex flex-wrap items-center justify-between gap-2"
-                  aria-label="Paginação de documentos gerados"
-                >
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={paginaDocumentos.page === 1}
-                    onClick={() => paginaDocumentos.setPage(paginaDocumentos.page - 1)}
-                  >
-                    Anterior
-                  </Button>
-                  <span className="text-sm text-muted-foreground" aria-live="polite">
-                    Página {paginaDocumentos.page} de {paginaDocumentos.totalPages}
-                  </span>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={paginaDocumentos.page === paginaDocumentos.totalPages}
-                    onClick={() => paginaDocumentos.setPage(paginaDocumentos.page + 1)}
-                  >
-                    Próxima
-                  </Button>
-                </nav>
-              )}
+              <ListPagination pagination={paginaDocumentos} label="Documentos gerados" />
             </TabsContent>
             <TabsContent value="dossies" className="mt-4 space-y-4">
               <UnifiedDossiersTab

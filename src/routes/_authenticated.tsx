@@ -242,7 +242,7 @@ function LayoutAutenticado() {
                   </SheetTrigger>
                   <SeletorOrganizacao />
                 </div>
-                <div className="ml-auto flex shrink-0 items-center gap-2">
+                <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-2">
                   <Button
                     type="button"
                     variant="outline"
@@ -252,7 +252,7 @@ function LayoutAutenticado() {
                     aria-haspopup="dialog"
                     aria-expanded={paletaAberta}
                     onClick={() => setPaletaAberta(true)}
-                    className="h-9 w-9 gap-2 rounded-lg border-border/60 bg-muted/30 p-0 text-xs text-muted-foreground hover:text-foreground xl:w-auto xl:px-3"
+                    className="size-10 gap-2 rounded-lg border-border/60 bg-muted/30 p-0 text-xs text-muted-foreground hover:text-foreground xl:w-auto xl:px-3"
                   >
                     <Search className="h-4 w-4" aria-hidden />
                     <span className="hidden xl:inline">Buscar telas ou ações...</span>
@@ -326,7 +326,11 @@ function LayoutAutenticado() {
               <ConteudoPortal />
             </main>
           </div>
-          <PaletaPortal aberto={paletaAberta} onOpenChange={setPaletaAberta} />
+          <PaletaPortal
+            key={session.user.id}
+            aberto={paletaAberta}
+            onOpenChange={setPaletaAberta}
+          />
         </div>
       </SidebarNavigationProvider>
     </TenantProvider>
@@ -403,6 +407,7 @@ function PaletaPortal({
 
   return (
     <GlobalCommandPalette
+      key={selecionado?.id}
       aberto={aberto}
       onOpenChange={onOpenChange}
       rotasPermitidas={rotasPermitidas}
