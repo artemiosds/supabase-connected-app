@@ -1086,7 +1086,7 @@ function Fornecedores() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Fornecedores</h1>
+          <h1 className="primus-module-title">Fornecedores</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             Cadastro e acompanhamento dos fornecedores da Secretaria selecionada.
           </p>
@@ -1456,6 +1456,25 @@ function Fornecedores() {
           />
 
           <form onSubmit={salvar} className="space-y-5">
+            <nav aria-label="Seções do cadastro de fornecedor" className="flex flex-wrap gap-1">
+              {[
+                ["cnpj", "CNPJ"],
+                ["razao", "Empresa"],
+                ["responsavel", "Contato"],
+                ["cep", "Endereço"],
+                ["observacoes", "Observações"],
+              ].map(([campo, nome]) => (
+                <Button
+                  key={campo}
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => document.getElementById(`fornecedor-${campo}`)?.focus()}
+                >
+                  {nome}
+                </Button>
+              ))}
+            </nav>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="fornecedor-cnpj">CNPJ *</Label>
@@ -1924,6 +1943,7 @@ function Fornecedores() {
                 <Label htmlFor="fornecedor-telefone">Telefone</Label>
                 <Input
                   id="fornecedor-telefone"
+                  inputMode="tel"
                   maxLength={40}
                   value={formulario.contact_phone}
                   onChange={(e) => atualizarCampo("contact_phone", e.target.value)}
@@ -1953,6 +1973,7 @@ function Fornecedores() {
                 <Label htmlFor="fornecedor-cep">CEP</Label>
                 <Input
                   id="fornecedor-cep"
+                  inputMode="numeric"
                   maxLength={12}
                   value={formulario.postal_code}
                   onChange={(e) => atualizarCampo("postal_code", e.target.value)}
@@ -2057,7 +2078,7 @@ function Fornecedores() {
                 />
               </div>
             </div>
-            <DialogFooter className="gap-2">
+            <DialogFooter className="primus-form-footer gap-2">
               <Button
                 type="button"
                 variant="outline"

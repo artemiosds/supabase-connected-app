@@ -169,3 +169,62 @@
   visibility: hidden !important;
   pointer-events: none !important;
 }
+
+.primus-module-title {
+  border-inline-start: 0.25rem solid var(--primary);
+  padding-inline-start: 0.75rem;
+  font-size: clamp(1.375rem, 1.15rem + 1vw, 1.875rem);
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+
+:is(#conteudo-principal, [role="dialog"]) :focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+@media (min-height: 32rem) {
+  [role="dialog"]:has(.primus-form-footer) {
+    scroll-padding-block-end: 8rem;
+  }
+
+  .primus-form-footer {
+    position: sticky;
+    bottom: -1.5rem;
+    z-index: 5;
+    background-color: var(--background);
+    padding-block: 0.75rem;
+    border-top: 1px solid var(--border);
+  }
+}
+
+@media (max-width: 639px) {
+  .primus-form-footer {
+    bottom: -1rem;
+  }
+
+  :is(#conteudo-principal, [role="dialog"]) :is(input, textarea, select) {
+    font-size: 1rem;
+    min-width: 0;
+  }
+
+  :is(.primus-form-footer, #conteudo-principal [role="group"]) button {
+    min-height: 2.75rem;
+    height: auto;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(#conteudo-principal, [role="dialog"]),
+  :is(#conteudo-principal, [role="dialog"]) * {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -83,15 +83,20 @@ export function montarMinhasTarefas(
   if (!userId) return [];
   const tarefas: MinhaTarefa[] = [];
 
+  const porEtapa = new Map<string, EtapaMinhaTarefa[]>();
+  for (const etapa of etapas) {
+    if (etapa.is_done) continue;
+    if (!mesmaPessoa(etapa.responsible_user_id, etapa.responsible_name, userId, nomeConfirmado))
+      continue;
+    const chave = JSON.stringify([etapa.process_id, etapa.stage]);
+    const grupo = porEtapa.get(chave);
+    if (grupo) grupo.push(etapa);
+    else porEtapa.set(chave, [etapa]);
+  }
+
   for (const processo of processos) {
     if (processo.status === "concluido" || processo.status === "arquivado") continue;
-    const minhasEtapas = etapas.filter(
-      (etapa) =>
-        etapa.process_id === processo.id &&
-        etapa.stage === processo.stage &&
-        !etapa.is_done &&
-        mesmaPessoa(etapa.responsible_user_id, etapa.responsible_name, userId, nomeConfirmado),
-    );
+    const minhasEtapas = porEtapa.get(JSON.stringify([processo.id, processo.stage])) ?? [];
     if (
       !mesmaPessoa(
         processo.responsible_user_id,
@@ -229,4 +234,37 @@ export function criticidadeTarefa(
   if (dias < 30) return "critical";
   if (dias <= 60) return "attention";
   return "info";
+}
+
+export type PrazoTarefa = "todos" | "vencidas" | "hoje" | "semana" | "sem_prazo";
+
+function normalizarBusca(texto: string) {
+  return texto
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase();
+}
+
+export function filtrarTarefas(
+  tarefas: readonly MinhaTarefa[],
+  filtro: "todas" | "urgentes" | MinhaTarefa["tipo"],
+  busca: string,
+  prazo: PrazoTarefa,
+) {
+  const termos = normalizarBusca(busca).split(/\s+/).filter(Boolean);
+  return tarefas.filter(({ tipo, dias, titulo, descricao }) => {
+    if (filtro === "urgentes") {
+      if (criticidadeTarefa(dias) !== "critical") return false;
+    } else if (filtro !== "todas" && tipo !== filtro) return false;
+
+    // Saldo crítico usa zero para ordenação, sem vencimento de calendário.
+    const restante = tipo === "saldo_critico" ? null : dias;
+    if (prazo === "sem_prazo" && restante !== null) return false;
+    if (prazo === "hoje" && restante !== 0) return false;
+    if (prazo === "vencidas" && (restante === null || restante >= 0)) return false;
+    if (prazo === "semana" && (restante === null || restante < 1 || restante > 7)) return false;
+    if (!termos.length) return true;
+    const texto = normalizarBusca(`${titulo} ${descricao}`);
+    return termos.every((termo) => texto.includes(termo));
+  });
 }

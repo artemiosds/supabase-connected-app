@@ -3400,7 +3400,7 @@ function Documentos() {
     <div className="space-y-6">
       <div className="print:hidden flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Documentos e vencimentos</h1>
+          <h1 className="primus-module-title">Documentos e vencimentos</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             Certidões, contratos, modelos e documentos gerados — {selecionado.nome}
           </p>
@@ -4460,8 +4460,9 @@ function Documentos() {
                 />
               </div>
               <div className="space-y-2 sm:col-span-2">
-                <Label>Título *</Label>
+                <Label htmlFor="doc-titulo">Título *</Label>
                 <Input
+                  id="doc-titulo"
                   required
                   minLength={2}
                   maxLength={180}
@@ -4473,7 +4474,7 @@ function Documentos() {
               <div className="space-y-2">
                 <Label>Tipo</Label>
                 <Select value={tipoDocumento} onValueChange={setTipoDocumento}>
-                  <SelectTrigger>
+                  <SelectTrigger aria-label="Tipo">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -4484,23 +4485,44 @@ function Documentos() {
                     ))}
                   </SelectContent>
                 </Select>
+                {!documentoEditando && !tituloDocumento.trim() && tipoDocumento !== "outros" && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      const tipo = TIPOS.find(([valor]) => valor === tipoDocumento);
+                      if (tipo) setTituloDocumento(tipo[1]);
+                    }}
+                  >
+                    Usar tipo como título
+                  </Button>
+                )}
               </div>
               <div className="space-y-2">
-                <Label>Data de emissão</Label>
-                <Input type="date" value={emissao} onChange={(e) => setEmissao(e.target.value)} />
-              </div>
-              <div className="space-y-2">
-                <Label>Data de vencimento</Label>
+                <Label htmlFor="doc-emissao">Data de emissão</Label>
                 <Input
+                  id="doc-emissao"
                   type="date"
+                  value={emissao}
+                  onChange={(e) => setEmissao(e.target.value)}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="doc-validade">Data de vencimento</Label>
+                <Input
+                  id="doc-validade"
+                  type="date"
+                  min={emissao || undefined}
                   value={vencimento}
                   onChange={(e) => setVencimento(e.target.value)}
                 />
               </div>
               {!documentoEditando && (
                 <div className="space-y-2 sm:col-span-2">
-                  <Label>Arquivo privado (opcional)</Label>
+                  <Label htmlFor="doc-arquivo">Arquivo privado (opcional)</Label>
                   <Input
+                    id="doc-arquivo"
                     type="file"
                     accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,image/jpeg,image/png"
                     onChange={(event) => void selecionarArquivoPrivado(event.target.files?.[0])}
@@ -4529,8 +4551,9 @@ function Documentos() {
                 !isPrivateStoredProvider(documentoEditando.storage_provider)) &&
                 !arquivoDocumento && (
                   <div className="space-y-2">
-                    <Label>Link do arquivo (Drive ou outro)</Label>
+                    <Label htmlFor="doc-link">Link do arquivo (Drive ou outro)</Label>
                     <Input
+                      id="doc-link"
                       type="url"
                       placeholder="https://"
                       value={linkDocumento}
@@ -4539,8 +4562,9 @@ function Documentos() {
                   </div>
                 )}
               <div className="space-y-2 sm:col-span-2">
-                <Label>Observações</Label>
+                <Label htmlFor="doc-notas">Observações</Label>
                 <Textarea
+                  id="doc-notas"
                   rows={3}
                   maxLength={2000}
                   value={observacaoDocumento}
@@ -4548,7 +4572,7 @@ function Documentos() {
                 />
               </div>
             </div>
-            <DialogFooter>
+            <DialogFooter className="primus-form-footer">
               <Button type="button" variant="outline" onClick={() => setDialogDocumento(false)}>
                 <X className="h-4 w-4" /> Cancelar
               </Button>

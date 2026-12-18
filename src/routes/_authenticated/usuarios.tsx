@@ -691,7 +691,7 @@ function Usuarios() {
           <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-[0.16em] text-primary">
             <UserRound className="h-4 w-4" /> Administração da Secretaria
           </div>
-          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Usuários</h1>
+          <h1 className="primus-module-title">Usuários</h1>
           <p className="max-w-2xl text-sm text-muted-foreground">
             Gerencie a equipe, acompanhe convites e organize os níveis de acesso de{" "}
             {selecionado.nome}.

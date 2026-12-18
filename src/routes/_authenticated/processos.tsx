@@ -770,7 +770,7 @@ function ProcessosSecretaria() {
       )}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">Processos de contratação</h1>
+          <h1 className="primus-module-title">Processos de contratação</h1>
           <p className="text-sm text-muted-foreground">
             Do DFD à entrega para licitação, etapa por etapa.
           </p>
@@ -5389,6 +5389,16 @@ function NovoProcesso(props: {
   const set = (k: keyof typeof vazio) => (v: string) => setF((s) => ({ ...s, [k]: v }));
   const setUpper = (k: keyof typeof vazio) => (v: string) =>
     setF((s) => ({ ...s, [k]: paraCaixaAlta(v) }));
+  function atribuirResponsavel(uid: string) {
+    const membro = props.members?.find((m) => m.user_id === uid);
+    setF((s) => ({
+      ...s,
+      responsible_user_id: uid,
+      responsible_name: membro?.profiles?.full_name
+        ? paraCaixaAlta(membro.profiles.full_name)
+        : s.responsible_name,
+    }));
+  }
   const valorPreview = f.estimated_value.trim() ? numeroDecimal(f.estimated_value) : null;
   const alertaDispensa =
     f.modality === "dispensa" &&
@@ -5485,7 +5495,7 @@ function NovoProcesso(props: {
           <div className="grid gap-1.5">
             <Label>Modalidade</Label>
             <Select value={f.modality} onValueChange={set("modality")}>
-              <SelectTrigger>
+              <SelectTrigger aria-label="Modalidade">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -5510,8 +5520,9 @@ function NovoProcesso(props: {
             />
           </div>
           <div className="grid gap-1.5 sm:col-span-2">
-            <Label>Justificativa</Label>
+            <Label htmlFor="novo-processo-justificativa">Justificativa</Label>
             <Textarea
+              id="novo-processo-justificativa"
               className="uppercase"
               value={f.description}
               onChange={(e) => setUpper("description")(e.target.value)}
@@ -5534,25 +5545,30 @@ function NovoProcesso(props: {
             </datalist>
           </div>
           <div className="grid gap-1.5">
-            <Label>Responsável</Label>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Label>Responsável</Label>
+              {props.members?.some((m) => m.user_id === props.userId) &&
+                f.responsible_user_id !== props.userId && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => atribuirResponsavel(props.userId)}
+                  >
+                    Atribuir a mim
+                  </Button>
+                )}
+            </div>
             {props.members && props.members.length > 0 ? (
               <AssigneeSelect
                 label="Responsável pelo processo"
                 value={f.responsible_user_id || null}
                 members={props.members}
-                onChange={(uid) => {
-                  const membro = props.members?.find((m) => m.user_id === uid);
-                  setF((s) => ({
-                    ...s,
-                    responsible_user_id: uid,
-                    responsible_name: membro?.profiles?.full_name
-                      ? paraCaixaAlta(membro.profiles.full_name)
-                      : s.responsible_name,
-                  }));
-                }}
+                onChange={atribuirResponsavel}
               />
             ) : (
               <Input
+                aria-label="Responsável pelo processo"
                 className="uppercase"
                 value={f.responsible_name}
                 onChange={(e) => setUpper("responsible_name")(e.target.value)}
@@ -5589,7 +5605,7 @@ function NovoProcesso(props: {
           <div className="grid gap-1.5">
             <Label>Prioridade</Label>
             <Select value={f.priority} onValueChange={set("priority")}>
-              <SelectTrigger>
+              <SelectTrigger aria-label="Prioridade">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -5600,7 +5616,7 @@ function NovoProcesso(props: {
               </SelectContent>
             </Select>
           </div>
-          <DialogFooter className="sm:col-span-2">
+          <DialogFooter className="primus-form-footer sm:col-span-2">
             <Button type="button" variant="outline" onClick={props.onFechar}>
               Cancelar
             </Button>

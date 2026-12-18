@@ -248,7 +248,7 @@ function Organizacoes() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Organizações</h1>
+          <h1 className="primus-module-title">Organizações</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             Organizações às quais você tem acesso.
           </p>

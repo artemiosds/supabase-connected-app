@@ -752,9 +752,7 @@ function Configuracoes() {
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-2xl font-bold tracking-tight text-foreground">
-                Configurações da Secretaria
-              </h1>
+              <h1 className="primus-module-title">Configurações da Secretaria</h1>
               <Badge variant="outline" className="text-xs font-medium">
                 {traduzirPlanoComercial(selecionado?.plan_tier)}
               </Badge>

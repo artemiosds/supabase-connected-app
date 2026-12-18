@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   AlertOctagon,
@@ -11,15 +11,19 @@ import {
   FolderKanban,
   Loader2,
   Plus,
+  RefreshCw,
   Search,
   ShieldCheck,
 } from "lucide-react";
+import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { carregarTodasAsPaginas, db } from "@/lib/db";
 import { AnimatedList, FlowingMenu, type FlowingMenuItem } from "@/components/ui/primus-motion";
 import {
   criticidadeTarefa,
+  filtrarTarefas,
+  type PrazoTarefa,
   montarMinhasTarefas,
   type ContratoMinhaTarefa,
   type DocumentoMinhaTarefa,
@@ -80,6 +84,9 @@ function classePrazo(dias: number | null): string {
 export function MyTasks({ tenantId, userId }: { tenantId: string; userId: string }) {
   const [state, setState] = useState<TaskState>(EMPTY);
   const [filtro, setFiltro] = useState<"todas" | "urgentes" | MinhaTarefa["tipo"]>("todas");
+  const [busca, setBusca] = useState("");
+  const [prazo, setPrazo] = useState<PrazoTarefa>("todos");
+  const [revisao, setRevisao] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -283,7 +290,7 @@ export function MyTasks({ tenantId, userId }: { tenantId: string; userId: string
     return () => {
       active = false;
     };
-  }, [tenantId, userId]);
+  }, [tenantId, userId, revisao]);
 
   const current = state.tenantId === tenantId && state.userId === userId ? state : EMPTY;
   const urgentes = current.items.filter(
@@ -303,12 +310,9 @@ export function MyTasks({ tenantId, userId }: { tenantId: string; userId: string
     { value: "certidao", label: "Certidões", count: certidoes },
     { value: "renovacao", label: "Renovações", count: renovacoes },
   ] as const;
-  const tarefasVisiveis = current.items.filter((task) =>
-    filtro === "todas"
-      ? true
-      : filtro === "urgentes"
-        ? criticidadeTarefa(task.dias) === "critical"
-        : task.tipo === filtro,
+  const tarefasVisiveis = useMemo(
+    () => filtrarTarefas(current.items, filtro, busca, prazo),
+    [current.items, filtro, busca, prazo],
   );
 
   // O menu mostra somente ações autorizadas pelas RPCs do tenant ativo.
@@ -354,7 +358,8 @@ export function MyTasks({ tenantId, userId }: { tenantId: string; userId: string
           </p>
           <h2
             id="minhas-tarefas-titulo"
-            className="mt-1 text-xl font-semibold tracking-tight sm:text-2xl"
+            tabIndex={-1}
+            className="mt-1 scroll-mt-4 text-xl font-semibold tracking-tight sm:text-2xl"
           >
             Minhas Tarefas e Obrigações
           </h2>
@@ -374,7 +379,7 @@ export function MyTasks({ tenantId, userId }: { tenantId: string; userId: string
       </div>
 
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.65fr)_minmax(275px,0.85fr)]">
-        <div className="order-2 min-w-0 overflow-hidden rounded-2xl border border-border/75 bg-card shadow-sm lg:order-1">
+        <div className="min-w-0 overflow-hidden rounded-2xl border border-border/75 bg-card shadow-sm">
           <div className="border-b border-border/70 px-5 py-5 sm:px-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-[11px] font-semibold uppercase tracking-[0.15em] text-muted-foreground">
@@ -412,8 +417,40 @@ export function MyTasks({ tenantId, userId }: { tenantId: string; userId: string
           </div>
 
           <div className="border-b border-border/70 px-4 py-3 sm:px-6">
+            <div className="mb-3 grid min-w-0 gap-2 sm:grid-cols-[1fr_auto_auto]">
+              <Input
+                aria-label="Pesquisar tarefas"
+                type="search"
+                data-page-search=""
+                aria-keyshortcuts="Control+/ Meta+/"
+                placeholder="Buscar por título ou descrição"
+                value={busca}
+                onChange={(event) => setBusca(event.target.value)}
+              />
+              <select
+                aria-label="Filtrar tarefas por prazo"
+                className="h-10 rounded-md border border-input bg-background px-2 text-sm"
+                value={prazo}
+                onChange={(event) => setPrazo(event.target.value as PrazoTarefa)}
+              >
+                <option value="todos">Todos os prazos</option>
+                <option value="vencidas">Vencidas</option>
+                <option value="hoje">Vencem hoje</option>
+                <option value="semana">Próximos 7 dias</option>
+                <option value="sem_prazo">Sem prazo</option>
+              </select>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={current.pending}
+                onClick={() => setRevisao((valor) => valor + 1)}
+              >
+                <RefreshCw aria-hidden />
+                Atualizar tarefas
+              </Button>
+            </div>
             <div
-              className="flex gap-1.5 overflow-x-auto pb-1"
+              className="flex flex-wrap gap-1.5 pb-1"
               role="group"
               aria-label="Filtrar tarefas por categoria"
             >
@@ -437,6 +474,27 @@ export function MyTasks({ tenantId, userId }: { tenantId: string; userId: string
                   </span>
                 </button>
               ))}
+            </div>
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+              <span role="status" className="text-xs text-muted-foreground">
+                {current.pending
+                  ? "Atualizando tarefas…"
+                  : `Exibindo ${tarefasVisiveis.length} de ${current.items.length} tarefas`}
+              </span>
+              {(busca || prazo !== "todos" || filtro !== "todas") && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setBusca("");
+                    setPrazo("todos");
+                    setFiltro("todas");
+                  }}
+                >
+                  Limpar filtros
+                </Button>
+              )}
             </div>
           </div>
 
@@ -573,7 +631,7 @@ export function MyTasks({ tenantId, userId }: { tenantId: string; userId: string
           </div>
         </div>
 
-        <aside className="order-1 space-y-4 lg:order-2" aria-label="Atalhos operacionais">
+        <aside className="space-y-4" aria-label="Atalhos operacionais">
           <div className="overflow-hidden rounded-2xl border border-border/75 bg-card shadow-sm">
             <div className="border-b border-border/65 bg-muted/20 px-5 py-4">
               <p className="text-[11px] font-semibold uppercase tracking-[0.15em] text-primary">

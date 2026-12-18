@@ -52,7 +52,7 @@ export function ReportExportActions<Row>(props: {
   }
 
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className="grid w-full min-w-0 gap-2 sm:flex sm:w-auto sm:flex-wrap">
       <Button
         type="button"
         size="sm"

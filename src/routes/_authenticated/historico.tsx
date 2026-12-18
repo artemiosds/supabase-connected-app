@@ -195,7 +195,7 @@ function Historico() {
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Histórico e auditoria</h1>
+          <h1 className="primus-module-title">Histórico e auditoria</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             Trilha completa de alterações e operações de {selecionado.nome}.
           </p>

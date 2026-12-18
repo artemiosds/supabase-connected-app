@@ -575,7 +575,7 @@ function PcaPage() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-bold tracking-tight">Plano de Contratações Anual (PCA)</h1>
+            <h1 className="primus-module-title">Plano de Contratações Anual (PCA)</h1>
             {capabilities && (
               <Badge variant="outline" className="text-xs flex items-center gap-1">
                 <ShieldCheck className="h-3.5 w-3.5 text-primary" />

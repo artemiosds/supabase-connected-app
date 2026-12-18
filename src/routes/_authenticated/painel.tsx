@@ -94,7 +94,9 @@ function Painel() {
       )
     )
       return;
-    document.getElementById(dashboardHash)?.scrollIntoView({ block: "start" });
+    const destino = document.getElementById(dashboardHash);
+    destino?.focus({ preventScroll: true });
+    destino?.scrollIntoView({ block: "start" });
   }, [dashboardHash, carregandoTenant, loading, selecionado]);
   const [erro, setErro] = useState<string | null>(null);
   const [radarGestor, setRadarGestor] = useState<ResumoRadarGestor | null>(null);
@@ -589,7 +591,13 @@ function Painel() {
 
           {radarGestor && <ManagerRadarCard radar={radarGestor} loading={loading} />}
 
-          {session?.user.id && <MyTasks tenantId={selecionado.id} userId={session.user.id} />}
+          {session?.user.id && (
+            <MyTasks
+              key={`${selecionado.id}:${session.user.id}`}
+              tenantId={selecionado.id}
+              userId={session.user.id}
+            />
+          )}
 
           {moduloProcessos && indicadores.pipeline && indicadores.pipeline.totalAtivos > 0 && (
             <ExecutivePipelineCard resumo={indicadores.pipeline} />

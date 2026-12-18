@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   criticidadeTarefa,
+  filtrarTarefas,
+  type MinhaTarefa,
   montarMinhasTarefas,
   type ProcessoMinhaTarefa,
   type EtapaMinhaTarefa,
@@ -241,5 +243,33 @@ describe("radar de desabastecimento em minhas tarefas", () => {
     expect(
       tasks([item(10, movements.slice(0, 1))]).filter((task) => task.tipo === "saldo_critico"),
     ).toHaveLength(1);
+  });
+});
+
+describe("filtros da central de tarefas", () => {
+  const tarefas: MinhaTarefa[] = [-1, 0, 1, 7, 8, null].map((dias) => ({
+    id: String(dias),
+    entityId: "p1",
+    tipo: "processo",
+    destino: "/processos",
+    titulo: "Aquisição de insumos",
+    descricao: "Farmácia central",
+    dias,
+  }));
+  const saldo: MinhaTarefa = { ...tarefas[1], tipo: "saldo_critico", id: "saldo" };
+  const lista = [...tarefas, saldo];
+
+  it("combina categoria, termos sem acentos e próximos sete dias", () => {
+    const itens = filtrarTarefas(lista, "processo", " FARMACIA  aquisicao ", "semana");
+    expect(itens.map((t) => t.dias)).toEqual([1, 7]);
+    expect(filtrarTarefas(lista, "contrato", "", "todos")).toEqual([]);
+    expect(filtrarTarefas(lista, "todas", "insumos hospital", "todos")).toEqual([]);
+  });
+
+  it("distingue estoque urgente de vencimentos e conserva a ordem", () => {
+    expect(filtrarTarefas(lista, "todas", "", "vencidas")).toEqual([tarefas[0]]);
+    expect(filtrarTarefas(lista, "urgentes", "", "hoje")).toEqual([tarefas[1]]);
+    expect(filtrarTarefas(lista, "todas", "", "sem_prazo")).toEqual([tarefas[5], saldo]);
+    expect(filtrarTarefas(lista, "urgentes", "", "todos")).toContain(saldo);
   });
 });

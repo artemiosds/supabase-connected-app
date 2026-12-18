@@ -7,6 +7,7 @@ import {
 } from "react";
 import {
   Building2,
+  ClipboardList,
   FileText,
   History,
   HeartPulse,
@@ -613,6 +614,25 @@ function MenuLateral({
             )}
           </button>,
         )}
+        {personalNavigation &&
+          !isPlatformStaff &&
+          allowedItems.some((item) => item.para === "/painel") &&
+          compactTooltip(
+            "Central de tarefas",
+            <Link
+              to="/painel"
+              hash="minhas-tarefas-titulo"
+              aria-label="Central de tarefas"
+              onClick={onNavigate}
+              className={cn(
+                "flex min-h-10 items-center gap-3 rounded-md px-2.5 text-sm font-medium text-sidebar-foreground hover:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-sidebar-ring",
+                compact && "justify-center",
+              )}
+            >
+              <ClipboardList className="size-4 shrink-0" aria-hidden />
+              {!compact && "Central de tarefas"}
+            </Link>,
+          )}
         {(isPlatformAdmin || isPlatformStaff) && !supportAccess?.session_id && (
           <Link
             to="/admin-master"

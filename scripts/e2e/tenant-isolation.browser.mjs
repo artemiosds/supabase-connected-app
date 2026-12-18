@@ -166,6 +166,30 @@ async function verifyAuthenticatedTenant(scenario) {
     await page
       .getByRole("heading", { name: "Seu trabalho, com mais clareza.", exact: true })
       .waitFor();
+    await page.getByRole("link", { name: "Central de tarefas", exact: true }).first().click();
+    await page.waitForURL(/#minhas-tarefas-titulo$/);
+    const tasks = page.getByRole("region", { name: "Minhas Tarefas e Obrigações" });
+    const taskSearch = tasks.getByLabel("Pesquisar tarefas");
+    const deadline = tasks.getByLabel("Filtrar tarefas por prazo");
+    await taskSearch.waitFor();
+    await page.keyboard.press("Control+/");
+    assert.ok(await taskSearch.evaluate((el) => el === document.activeElement));
+    await taskSearch.fill("teste de filtro");
+    await deadline.selectOption("hoje");
+    const originalSize = page.viewportSize();
+    for (const width of [390, 768]) {
+      await page.setViewportSize({ width, height: 844 });
+      for (const control of [taskSearch, deadline, tasks.getByText("Limpar filtros")]) {
+        const box = await control.boundingBox();
+        assert.ok(box && box.x >= 0 && box.x + box.width <= width + 1);
+      }
+    }
+    await tasks.getByRole("button", { name: "Limpar filtros" }).click();
+    assert.equal(await deadline.inputValue(), "todos");
+    assert.equal(await taskSearch.inputValue(), "");
+    if (originalSize) await page.setViewportSize(originalSize);
+    console.log("PASS tasks: menu, keyboard, filters, mobile and tablet controls");
+
     const supplierReads = [];
     const observeSuppliers = (request) => {
       const url = new URL(request.url());
@@ -1424,6 +1448,10 @@ async function verifyProcurementLifecycle() {
     const contractComboboxes = contractDialog.getByRole("combobox");
     await contractComboboxes.nth(2).click();
     await page.getByRole("option", { name: new RegExp(processNumber) }).click();
+    assert.equal(
+      await contractDialog.getByLabel("Objeto *", { exact: true }).inputValue(),
+      "FORNECIMENTO SINTÉTICO DE SERINGAS E2E",
+    );
     await contractComboboxes.nth(3).click();
     await page.getByPlaceholder("Nome, CNPJ ou município").fill("sintetico exclusivo");
     await page

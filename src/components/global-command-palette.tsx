@@ -322,6 +322,21 @@ export function GlobalCommandPalette({
             {acoesVisiveis.map((comando) => renderizarComando(comando, true))}
           </CommandGroup>
         )}
+        {selecionado && !loading && rotaPermitida("/painel") && (
+          <CommandGroup heading="Trabalho pessoal">
+            <CommandItem
+              value="Central de tarefas"
+              keywords={["obrigações", "pendências", "prazos"]}
+              onSelect={() => {
+                onOpenChange(false);
+                void navigate({ to: "/painel", hash: "minhas-tarefas-titulo" });
+              }}
+            >
+              <CalendarClock aria-hidden />
+              Central de tarefas
+            </CommandItem>
+          </CommandGroup>
+        )}
         {selecionado && !loading && rotaPermitida("/contratos") && (
           <CommandGroup heading="Centrais de contratos">
             {centrais.map(({ aba, nome, termo }) => (

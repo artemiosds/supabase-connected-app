@@ -672,7 +672,7 @@ function Contratos() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">Contratos e vencimentos</h1>
+          <h1 className="primus-module-title">Contratos e vencimentos</h1>
           <p className="text-sm text-muted-foreground">
             Régua de alertas: 120, 90, 60 e 30 dias antes do fim da vigência.
           </p>
@@ -1582,16 +1582,45 @@ function NovoContrato(props: {
       formId,
       currentData: f,
       onRestore: (recuperado) => {
+        objetoAutomatico.current = "";
         setF(recuperado);
         toast.info("Rascunho de contrato recuperado com sucesso.");
       },
     });
+  const objetoAutomatico = useRef("");
   const set = (k: keyof ContratoForm) => (v: string) => setF((current) => ({ ...current, [k]: v }));
+  function vincularProcesso(value: string) {
+    const process_id = value === "sem_processo" ? "" : value;
+    const origem = props.processos.find((item) => item.id === process_id);
+    const sugestao = sugerirDadosContrato(origem, MODALIDADES);
+    const preencher =
+      !props.contrato && (!f.object.trim() || f.object === objetoAutomatico.current);
+    objetoAutomatico.current = preencher ? (sugestao?.object ?? "") : "";
+    const object = preencher ? objetoAutomatico.current : f.object;
+    setF((current) => ({ ...current, process_id, object }));
+  }
+
+  function vincularPessoa(papel: "manager" | "inspector", uid: string) {
+    const chave = `${papel}_user_id` as const;
+    const nome = `${papel}_name` as const;
+    const perfil = (id: string) => members?.find((m) => m.user_id === id)?.profiles?.full_name;
+    setF((atual) => {
+      const anterior = perfil(atual[chave]);
+      const preencher = !atual[nome].trim() || (!!anterior && atual[nome] === anterior);
+      return {
+        ...atual,
+        [chave]: uid,
+        [nome]: preencher ? (perfil(uid)?.slice(0, 180) ?? "") : atual[nome],
+      };
+    });
+  }
+
   const processoVinculado = props.processos.find((item) => item.id === f.process_id);
   const sugestaoProcesso = sugerirDadosContrato(processoVinculado, MODALIDADES);
 
   useEffect(() => {
     if (!props.aberto) return;
+    objetoAutomatico.current = "";
     const contrato = props.contrato;
     setF(
       contrato
@@ -1821,6 +1850,7 @@ function NovoContrato(props: {
         <form onSubmit={salvar} className="grid gap-4 sm:grid-cols-2">
           <Campo label="Número/ano *">
             <Input
+              aria-label="Número/ano *"
               required
               maxLength={60}
               className="uppercase"
@@ -1846,7 +1876,7 @@ function NovoContrato(props: {
           </Campo>
           <Campo label="Modalidade">
             <Select value={f.modality} onValueChange={set("modality")}>
-              <SelectTrigger>
+              <SelectTrigger aria-label="Modalidade">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -1861,21 +1891,22 @@ function NovoContrato(props: {
           <div className="sm:col-span-2">
             <Campo label="Objeto *">
               <Textarea
+                aria-label="Objeto *"
                 required
                 minLength={3}
                 maxLength={500}
                 className="uppercase"
                 value={f.object}
-                onChange={(e) => set("object")(paraCaixaAlta(e.target.value))}
+                onChange={(e) => {
+                  objetoAutomatico.current = "";
+                  set("object")(paraCaixaAlta(e.target.value));
+                }}
               />
             </Campo>
           </div>
           <Campo label="Processo de contratação">
-            <Select
-              value={f.process_id || "sem_processo"}
-              onValueChange={(value) => set("process_id")(value === "sem_processo" ? "" : value)}
-            >
-              <SelectTrigger>
+            <Select value={f.process_id || "sem_processo"} onValueChange={vincularProcesso}>
+              <SelectTrigger aria-label="Processo de contratação">
                 <SelectValue placeholder="Vincular a um processo (opcional)" />
               </SelectTrigger>
               <SelectContent>
@@ -1948,6 +1979,7 @@ function NovoContrato(props: {
           )}
           <Campo label="Valor global (R$)">
             <Input
+              aria-label="Valor global (R$)"
               inputMode="decimal"
               value={f.total_value}
               disabled={!!props.contrato && props.hasAditivos}
@@ -1956,6 +1988,7 @@ function NovoContrato(props: {
           </Campo>
           <Campo label="Início da vigência *">
             <Input
+              aria-label="Início da vigência *"
               type="date"
               required
               value={f.start_date}
@@ -1964,8 +1997,10 @@ function NovoContrato(props: {
           </Campo>
           <Campo label="Fim da vigência *">
             <Input
+              aria-label="Fim da vigência *"
               type="date"
               required
+              min={f.start_date || undefined}
               value={f.end_date}
               disabled={!!props.contrato && props.hasAditivos}
               onChange={(e) => set("end_date")(e.target.value)}
@@ -1976,11 +2011,12 @@ function NovoContrato(props: {
               label="Gestor"
               members={members}
               value={f.manager_user_id}
-              onChange={set("manager_user_id")}
+              onChange={(uid) => vincularPessoa("manager", uid)}
             />
           </Campo>
           <Campo label="Gestor do contrato">
             <Input
+              aria-label="Gestor do contrato"
               maxLength={180}
               value={f.manager_name}
               onChange={(e) => set("manager_name")(e.target.value)}
@@ -1991,11 +2027,12 @@ function NovoContrato(props: {
               label="Fiscal"
               members={members}
               value={f.inspector_user_id}
-              onChange={set("inspector_user_id")}
+              onChange={(uid) => vincularPessoa("inspector", uid)}
             />
           </Campo>
           <Campo label="Fiscal do contrato">
             <Input
+              aria-label="Fiscal do contrato"
               maxLength={180}
               value={f.inspector_name}
               onChange={(e) => set("inspector_name")(e.target.value)}
@@ -2003,6 +2040,7 @@ function NovoContrato(props: {
           </Campo>
           <Campo label="Portaria de designação">
             <Input
+              aria-label="Portaria de designação"
               maxLength={120}
               value={f.ordinance}
               onChange={(e) => set("ordinance")(e.target.value)}
@@ -2011,7 +2049,7 @@ function NovoContrato(props: {
           {props.contrato && (
             <Campo label="Situação">
               <Select value={f.status} onValueChange={set("status")}>
-                <SelectTrigger>
+                <SelectTrigger aria-label="Situação">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -2026,6 +2064,7 @@ function NovoContrato(props: {
           <div className="sm:col-span-2">
             <Campo label="Observações">
               <Textarea
+                aria-label="Observações"
                 rows={3}
                 maxLength={5000}
                 value={f.notes}
@@ -2048,7 +2087,7 @@ function NovoContrato(props: {
               vinculados a este contrato. O banco preserva esses vínculos e registra cada alteração.
             </p>
           )}
-          <DialogFooter className="sm:col-span-2">
+          <DialogFooter className="primus-form-footer sm:col-span-2">
             <Button
               type="button"
               variant="outline"

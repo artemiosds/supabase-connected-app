@@ -548,7 +548,7 @@ function FluxosPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Fluxos personalizados</h1>
+          <h1 className="primus-module-title">Fluxos personalizados</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             Crie fluxos próprios, com etapas e ordem definidas pela Secretaria, para usar em
             processos, contratos, fornecedores, documentos ou outras rotinas.

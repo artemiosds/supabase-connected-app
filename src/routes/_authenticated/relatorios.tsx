@@ -658,9 +658,7 @@ function RelatoriosPage() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-bold tracking-tight">
-              Central de Inteligência e Relatórios Executivos
-            </h1>
+            <h1 className="primus-module-title">Central de Inteligência e Relatórios Executivos</h1>
             <Badge
               variant="outline"
               className="text-xs bg-primary/5 text-primary border-primary/20"
