@@ -260,8 +260,14 @@ async function verifyAuthenticatedTenant(scenario) {
     const taskSearch = tasks.getByLabel("Pesquisar tarefas");
     const deadline = tasks.getByLabel("Filtrar tarefas por prazo");
     await taskSearch.waitFor();
+    await tasks
+      .getByRole("button", { name: "Atualizar tarefas" })
+      .and(page.locator(":enabled"))
+      .waitFor();
     await page.keyboard.press("Control+/");
-    assert.ok(await taskSearch.evaluate((el) => el === document.activeElement));
+    await page.waitForFunction(
+      () => document.activeElement?.getAttribute("aria-label") === "Pesquisar tarefas",
+    );
     await taskSearch.fill("teste de filtro");
     await deadline.selectOption("hoje");
     const originalSize = page.viewportSize();

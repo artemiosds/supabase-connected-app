@@ -84,7 +84,9 @@ function Painel() {
   });
   const [loading, setLoading] = useState(false);
   const dashboardHash = useRouterState({ select: (state) => state.location.hash });
+  const ultimoDestino = useRef("");
   useEffect(() => {
+    if (!dashboardHash) ultimoDestino.current = "";
     if (
       carregandoTenant ||
       loading ||
@@ -95,8 +97,14 @@ function Painel() {
     )
       return;
     const destino = document.getElementById(dashboardHash);
-    destino?.focus({ preventScroll: true });
-    destino?.scrollIntoView({ block: "start" });
+    if (!destino) return;
+    const chave = `${selecionado.id}:${dashboardHash}`;
+    if (ultimoDestino.current === chave) return;
+    ultimoDestino.current = chave;
+    // Do not steal focus if the user has already started working during loading.
+    if (document.activeElement?.matches("main input, main textarea, main select")) return;
+    destino.focus({ preventScroll: true });
+    destino.scrollIntoView({ block: "start" });
   }, [dashboardHash, carregandoTenant, loading, selecionado]);
   const [erro, setErro] = useState<string | null>(null);
   const [radarGestor, setRadarGestor] = useState<ResumoRadarGestor | null>(null);
