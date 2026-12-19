@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   AlertOctagon,
@@ -22,10 +22,13 @@ import { carregarTodasAsPaginas, db } from "@/lib/db";
 import { AnimatedList, FlowingMenu, type FlowingMenuItem } from "@/components/ui/primus-motion";
 import {
   criticidadeTarefa,
+  destinoMinhaTarefa,
   filtrarTarefas,
   type PrazoTarefa,
   montarMinhasTarefas,
   type ContratoMinhaTarefa,
+  type FluxoMinhaTarefa,
+  type FiscalizacaoMinhaTarefa,
   type DocumentoMinhaTarefa,
   type EtapaMinhaTarefa,
   type ItemSaldoContratoMinhaTarefa,
@@ -33,6 +36,7 @@ import {
   type ProcessoMinhaTarefa,
   type TarefaRenovacaoMinhaTarefa,
 } from "@/lib/my-tasks";
+import { useOperationalRefresh } from "@/hooks/use-operational-refresh";
 import type { Tables } from "@/integrations/supabase/types";
 
 type ContractItemRow = Pick<
@@ -87,6 +91,7 @@ export function MyTasks({ tenantId, userId }: { tenantId: string; userId: string
   const [busca, setBusca] = useState("");
   const [prazo, setPrazo] = useState<PrazoTarefa>("todos");
   const [revisao, setRevisao] = useState(0);
+  const atualizar = useCallback(() => setRevisao((value) => value + 1), []);
 
   useEffect(() => {
     let active = true;
@@ -102,6 +107,7 @@ export function MyTasks({ tenantId, userId }: { tenantId: string; userId: string
         stagesResult,
         contractsResult,
         renewalTasksResult,
+        workflowsResult,
         profileResult,
         documentCap,
         supplierCap,
@@ -145,6 +151,16 @@ export function MyTasks({ tenantId, userId }: { tenantId: string; userId: string
             .order("id")
             .range(start, end),
         ),
+        carregarTodasAsPaginas<FluxoMinhaTarefa>((start, end) =>
+          db
+            .from("workflow_instances")
+            .select("id,title,template_name,status,assigned_to,due_date")
+            .eq("tenant_id", tenantId)
+            .eq("assigned_to", userId)
+            .eq("status", "em_andamento")
+            .order("id")
+            .range(start, end),
+        ),
         db.from("profiles").select("full_name").eq("id", userId).maybeSingle(),
         db.rpc("get_document_capabilities", { p_tenant_id: tenantId }),
         db.rpc("get_supplier_capabilities", { p_tenant_id: tenantId }),
@@ -155,6 +171,7 @@ export function MyTasks({ tenantId, userId }: { tenantId: string; userId: string
       const contracts = contractsResult.status === "fulfilled" ? contractsResult.value : [];
       const renewalTasks =
         renewalTasksResult.status === "fulfilled" ? renewalTasksResult.value : [];
+      const workflows = workflowsResult.status === "fulfilled" ? workflowsResult.value : [];
       const fullName =
         profileResult.status === "fulfilled" && !profileResult.value.error
           ? (profileResult.value.data?.full_name ?? null)
@@ -225,6 +242,32 @@ export function MyTasks({ tenantId, userId }: { tenantId: string; userId: string
         }
       }
 
+      let fiscalizacoes: FiscalizacaoMinhaTarefa[] = [];
+      let fiscalizacoesFailed = false;
+      if (meusContratos.length > 0) {
+        try {
+          for (let index = 0; index < meusContratos.length; index += 100) {
+            const ids = meusContratos.slice(index, index + 100).map((contract) => contract.id);
+            fiscalizacoes.push(
+              ...(await carregarTodasAsPaginas<FiscalizacaoMinhaTarefa>((start, end) =>
+                db
+                  .from("contract_inspection_records")
+                  .select("id,contract_id,title,record_number,status,defense_deadline")
+                  .eq("tenant_id", tenantId)
+                  .in("contract_id", ids)
+                  .eq("status", "aguardando_defesa")
+                  .not("defense_deadline", "is", null)
+                  .order("id")
+                  .range(start, end),
+              )),
+            );
+          }
+        } catch {
+          fiscalizacoesFailed = true;
+          fiscalizacoes = [];
+        }
+      }
+
       let documents: DocumentoMinhaTarefa[] = [];
       let documentsFailed = false;
       if (suppliers.length > 0) {
@@ -267,6 +310,10 @@ export function MyTasks({ tenantId, userId }: { tenantId: string; userId: string
           stagesResult.status === "rejected" ||
           contractsResult.status === "rejected" ||
           renewalTasksResult.status === "rejected" ||
+          workflowsResult.status === "rejected" ||
+          fiscalizacoesFailed ||
+          profileResult.status === "rejected" ||
+          !!(profileResult.status === "fulfilled" && profileResult.value.error) ||
           documentsFailed ||
           saldoFailed,
         items: montarMinhasTarefas(
@@ -279,6 +326,8 @@ export function MyTasks({ tenantId, userId }: { tenantId: string; userId: string
           new Date(),
           renewalTasks,
           saldoFailed ? [] : itensSaldo,
+          workflows,
+          fiscalizacoes,
         ),
         canCreateDocuments,
         canViewSuppliers,
@@ -286,13 +335,16 @@ export function MyTasks({ tenantId, userId }: { tenantId: string; userId: string
       });
     }
 
-    void load();
+    void load().catch(() => {
+      if (active) setState({ ...EMPTY, tenantId, userId, pending: false, partial: true });
+    });
     return () => {
       active = false;
     };
   }, [tenantId, userId, revisao]);
 
   const current = state.tenantId === tenantId && state.userId === userId ? state : EMPTY;
+  useOperationalRefresh(atualizar, !!tenantId && !!userId, current.pending);
   const urgentes = current.items.filter(
     (task) => criticidadeTarefa(task.dias) === "critical",
   ).length;
@@ -301,10 +353,16 @@ export function MyTasks({ tenantId, userId }: { tenantId: string; userId: string
   const certidoes = current.items.filter((task) => task.tipo === "certidao").length;
   const renovacoes = current.items.filter((task) => task.tipo === "renovacao").length;
   const saldoCriticoCount = current.items.filter((task) => task.tipo === "saldo_critico").length;
+  const atencao = current.items.filter((task) => task.tipo === "saldo_atencao").length;
+  const fluxos = current.items.filter((task) => task.tipo === "fluxo").length;
+  const fiscalizacoes = current.items.filter((task) => task.tipo === "fiscalizacao").length;
   const filtros = [
     { value: "todas", label: "Todas", count: current.items.length },
     { value: "urgentes", label: "Urgentes", count: urgentes },
     { value: "saldo_critico", label: "Desabastecimento", count: saldoCriticoCount },
+    { value: "saldo_atencao", label: "Saldo em atenção", count: atencao },
+    { value: "fluxo", label: "Fluxos", count: fluxos },
+    { value: "fiscalizacao", label: "Fiscalização", count: fiscalizacoes },
     { value: "processo", label: "Processos", count: processos },
     { value: "contrato", label: "Contratos", count: contratos },
     { value: "certidao", label: "Certidões", count: certidoes },
@@ -443,7 +501,7 @@ export function MyTasks({ tenantId, userId }: { tenantId: string; userId: string
                 type="button"
                 variant="outline"
                 disabled={current.pending}
-                onClick={() => setRevisao((valor) => valor + 1)}
+                onClick={atualizar}
               >
                 <RefreshCw aria-hidden />
                 Atualizar tarefas
@@ -524,12 +582,12 @@ export function MyTasks({ tenantId, userId }: { tenantId: string; userId: string
               <p className="mt-5 text-lg font-semibold tracking-tight">
                 {current.partial
                   ? "Nenhuma pendência disponível"
-                  : "Tudo em dia com seus processos e contratos!"}
+                  : "Tudo em dia com suas responsabilidades!"}
               </p>
               <p className="mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">
                 {current.partial
                   ? "Não foi possível verificar todas as fontes de informação neste momento."
-                  : "Quando houver processos, contratos ou certidões sob sua responsabilidade, eles aparecerão aqui com os próximos passos."}
+                  : "As suas pendências aparecerão aqui com os próximos passos."}
               </p>
               {!current.partial && (
                 <span className="mt-5 inline-flex items-center gap-1.5 rounded-full bg-success/10 px-3 py-1.5 text-xs font-semibold text-success">
@@ -563,13 +621,9 @@ export function MyTasks({ tenantId, userId }: { tenantId: string; userId: string
                           ? CalendarClock
                           : FileText;
                 const critical = criticidadeTarefa(task.dias) === "critical";
-                const attention = criticidadeTarefa(task.dias) === "attention";
-                const detalhe =
-                  task.tipo === "saldo_critico"
-                    ? `${task.destino}?contrato=${encodeURIComponent(task.entityId)}&saldo=1`
-                    : task.tipo === "renovacao" || task.tipo === "contrato"
-                      ? `${task.destino}?contrato=${encodeURIComponent(task.entityId)}&renovacao=1`
-                      : `${task.destino}?${task.tipo === "processo" ? "processo" : "documento"}=${encodeURIComponent(task.entityId)}`;
+                const attention =
+                  task.tipo === "saldo_atencao" || criticidadeTarefa(task.dias) === "attention";
+                const detalhe = destinoMinhaTarefa(task);
                 return (
                   <div className="group relative bg-card transition-colors hover:bg-muted/25">
                     <div
@@ -587,8 +641,15 @@ export function MyTasks({ tenantId, userId }: { tenantId: string; userId: string
                           <p className="text-sm font-semibold leading-relaxed sm:text-base">
                             {task.titulo}
                           </p>
-                          <Badge variant="outline" className={classePrazo(task.dias)}>
-                            {task.tipo === "saldo_critico" ? "Saldo crítico" : verPrazo(task.dias)}
+                          <Badge
+                            variant="outline"
+                            className={classePrazo(task.tipo === "saldo_atencao" ? 50 : task.dias)}
+                          >
+                            {task.tipo === "saldo_critico"
+                              ? "Saldo crítico"
+                              : task.tipo === "saldo_atencao"
+                                ? "Saldo em atenção"
+                                : verPrazo(task.dias)}
                           </Badge>
                         </div>
                         <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-muted-foreground sm:text-sm">
@@ -597,13 +658,19 @@ export function MyTasks({ tenantId, userId }: { tenantId: string; userId: string
                         <p className="mt-1 text-[11px] font-medium text-muted-foreground">
                           {task.tipo === "saldo_critico"
                             ? "Risco de desabastecimento na rede"
-                            : task.tipo === "processo"
-                              ? "Processo administrativo"
-                              : task.tipo === "contrato"
-                                ? "Gestão e fiscalização"
-                                : task.tipo === "renovacao"
-                                  ? "Providência de renovação contratual"
-                                  : "Regularidade documental"}
+                            : task.tipo === "saldo_atencao"
+                              ? "Planejamento de abastecimento"
+                              : task.tipo === "fluxo"
+                                ? "Fluxo atribuído"
+                                : task.tipo === "fiscalizacao"
+                                  ? "Prazo de defesa"
+                                  : task.tipo === "processo"
+                                    ? "Processo administrativo"
+                                    : task.tipo === "contrato"
+                                      ? "Gestão e fiscalização"
+                                      : task.tipo === "renovacao"
+                                        ? "Providência de renovação contratual"
+                                        : "Regularidade documental"}
                         </p>
                       </div>
                       <Button

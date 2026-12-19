@@ -277,6 +277,19 @@ async function verifyAuthenticatedTenant(scenario) {
     assert.equal(await taskSearch.inputValue(), "");
     if (originalSize) await page.setViewportSize(originalSize);
     console.log("PASS tasks: menu, keyboard, filters, mobile and tablet controls");
+    for (const name of [/^Fluxos/, /^Fiscalização/, /^Saldo em atenção/]) {
+      const filter = tasks.getByRole("button", { name });
+      await filter.click();
+      assert.equal(await filter.getAttribute("aria-pressed"), "true");
+      await tasks.getByRole("button", { name: "Limpar filtros" }).click();
+    }
+    await tasks.getByRole("button", { name: "Atualizar tarefas" }).click();
+    await tasks.getByRole("button", { name: "Atualizar tarefas" }).waitFor();
+    const bell = page.getByRole("button", { name: /Alertas de vencimento/ });
+    await bell.click();
+    await page.getByRole("button", { name: "Atualizar alertas" }).waitFor();
+    await page.keyboard.press("Escape");
+    console.log("PASS automation: preventive categories and notification refresh controls");
 
     const supplierReads = [];
     const observeSuppliers = (request) => {

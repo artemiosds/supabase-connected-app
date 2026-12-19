@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   criticidadeTarefa,
+  destinoMinhaTarefa,
+  type FluxoMinhaTarefa,
+  type FiscalizacaoMinhaTarefa,
   filtrarTarefas,
   type MinhaTarefa,
   montarMinhasTarefas,
@@ -212,12 +215,28 @@ describe("radar de desabastecimento em minhas tarefas", () => {
     expect(criticidadeTarefa(result[0]?.dias ?? null)).toBe("critical");
   });
 
-  it("não alerta com saldo acima de 20%", () => {
+  it("acima de 20% gera atenção preventiva sem criar alerta crítico", () => {
     expect(
       tasks([item(10, [{ movement_type: "consumption", quantity: 7.9 }])]).filter(
         (task) => task.tipo === "saldo_critico",
       ),
     ).toHaveLength(0);
+  });
+
+  it("emite apenas um alerta preventivo por contrato e elimina ao normalizar", () => {
+    const emAtencao = item(10, [{ movement_type: "consumption", quantity: 5 }]);
+    const resultado = tasks([emAtencao, { ...emAtencao, item_id: "i2" }]);
+    const preventivos = resultado.filter((task) => task.tipo === "saldo_atencao");
+    expect(preventivos).toHaveLength(1);
+    expect(preventivos[0]).toMatchObject({ dias: null, entityId: "c1" });
+    expect(destinoMinhaTarefa(preventivos[0] as MinhaTarefa)).toBe("/contratos?contrato=c1&saldo=1");
+    expect(tasks([item(10, [])]).some((task) => task.tipo === "saldo_atencao")).toBe(false);
+    const critico = item(10, [{ movement_type: "consumption", quantity: 9 }]);
+    expect(
+      tasks([emAtencao, { ...critico, item_id: "i3" }]).some(
+        (task) => task.tipo === "saldo_atencao",
+      ),
+    ).toBe(false);
   });
 
   it("ignora contratos sem vínculo e instrumentos encerrados", () => {
@@ -279,5 +298,70 @@ describe("filtros da central de tarefas", () => {
     expect(filtrarTarefas(lista, "urgentes", "", "hoje")).toEqual([tarefas[1]]);
     expect(filtrarTarefas(lista, "todas", "", "sem_prazo")).toEqual([tarefas[5], saldo]);
     expect(filtrarTarefas(lista, "urgentes", "", "todos")).toContain(saldo);
+  });
+});
+
+describe("automação de prazos operacionais", () => {
+  const fluxo: FluxoMinhaTarefa = {
+    id: "f1",
+    title: "Conferir etapa",
+    template_name: "Compras",
+    status: "em_andamento",
+    assigned_to: "user-1",
+    due_date: "2026-11-19",
+  };
+  const fiscalizacao: FiscalizacaoMinhaTarefa = {
+    id: "fisc1",
+    contract_id: "c1",
+    title: "Conferir defesa",
+    record_number: "01/2026",
+    status: "aguardando_defesa",
+    defense_deadline: "2026-11-17",
+  };
+
+  it("inclui apenas fluxos em andamento atribuídos ao usuário", () => {
+    const resultado = montarMinhasTarefas(
+      "user-1",
+      null,
+      [],
+      [],
+      [],
+      [],
+      hoje,
+      [],
+      [],
+      [
+        fluxo,
+        { ...fluxo, id: "f2", assigned_to: "outro" },
+        { ...fluxo, id: "f3", status: "concluido" },
+      ],
+    );
+    expect(resultado).toHaveLength(1);
+    expect(resultado[0]).toMatchObject({ tipo: "fluxo", dias: 1 });
+    expect(destinoMinhaTarefa(resultado[0] as MinhaTarefa)).toBe("/fluxos?fluxo=f1");
+  });
+
+  it("destaca defesas vencidas apenas de contratos sob responsabilidade", () => {
+    const resultado = montarMinhasTarefas(
+      "user-1",
+      null,
+      [],
+      [],
+      [contrato()],
+      [],
+      hoje,
+      [],
+      [],
+      [],
+      [
+        fiscalizacao,
+        { ...fiscalizacao, id: "fisc2", contract_id: "outro" },
+        { ...fiscalizacao, id: "fisc3", status: "regularizada" },
+        { ...fiscalizacao, id: "fisc4", defense_deadline: null },
+      ],
+    ).filter((task) => task.tipo === "fiscalizacao");
+    expect(resultado).toHaveLength(1);
+    expect(resultado[0]).toMatchObject({ dias: -1, entityId: "c1" });
+    expect(destinoMinhaTarefa(resultado[0] as MinhaTarefa)).toBe("/contratos?contrato=c1&aba=fiscalizacao");
   });
 });

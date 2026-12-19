@@ -416,6 +416,9 @@ function Contratos() {
       const contrato = lista.find((item) => item.id === contractId);
       if (!contrato) {
         toast.error("O contrato solicitado não está disponível nesta Secretaria.");
+      } else if (abaParam === "fiscalizacao") {
+        setAba("fiscalizacao");
+        setBusca(contrato.number);
       } else if (renovacao) {
         setBusca(contrato.number);
       } else if (novoAditivo) {
@@ -432,12 +435,13 @@ function Contratos() {
         });
       }
     }
+    const abaDestino = abaParam === "fiscalizacao" ? "fiscalizacao" : "contratos";
     void navigateTab({
       search: ({ aba: currentTab }) => ({
         ...(renovacao
           ? { aba: "renovacoes" as const }
           : contractId && !novoAditivo
-            ? { aba: "contratos" as const }
+            ? { aba: abaDestino }
             : currentTab
               ? { aba: currentTab }
               : {}),
@@ -450,6 +454,7 @@ function Contratos() {
     tenantCarregadoId,
     lista,
     contratoParam,
+    abaParam,
     novoParam,
     aditivoParam,
     renovacaoParam,

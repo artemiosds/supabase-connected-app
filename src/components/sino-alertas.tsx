@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   ArrowRight,
@@ -9,10 +9,12 @@ import {
   ClipboardCheck,
   Loader2,
   PackagePlus,
+  RefreshCw,
 } from "lucide-react";
 import { toast } from "sonner";
 import { ContractExtensionDialog } from "@/components/contracts/contract-extension-dialog";
 import { StockReplenishmentDialog } from "@/components/contracts/stock-replenishment-dialog";
+import { useOperationalRefresh } from "@/hooks/use-operational-refresh";
 import { useAuth } from "@/hooks/use-auth";
 import { Badge } from "@/components/ui/badge";
 import { db, carregarTodasAsPaginas } from "@/lib/db";
@@ -71,6 +73,13 @@ type CotacaoRecebidaAlerta = {
 };
 
 export function SinoAlertas() {
+  const { selecionado, loading } = useTenant();
+  const { session } = useAuth();
+  if (loading || !selecionado || !session) return null;
+  return <SinoAlertasInterno key={`${selecionado.id}:${session.user.id}`} />;
+}
+
+function SinoAlertasInterno() {
   const { selecionado } = useTenant();
   const { session } = useAuth();
   const tenantIdAtual = selecionado?.id ?? "";
@@ -103,6 +112,11 @@ export function SinoAlertas() {
   );
   const [reposicaoAlvo, setReposicaoAlvo] = useState<ContratoComSaldoCritico | null>(null);
   const [refresh, setRefresh] = useState(0);
+  const atualizar = useCallback(() => setRefresh((value) => value + 1), []);
+  const [fluxosTotal, setFluxosTotal] = useState(0);
+  const [fluxosFalhou, setFluxosFalhou] = useState(false);
+  const [fluxosCarregando, setFluxosCarregando] = useState(true);
+  useOperationalRefresh(atualizar, !!tenantIdAtual, carregando || fluxosCarregando);
   const [fluxosPrazo, setFluxosPrazo] = useState<
     { id: string; title: string; due_date: string; template_name: string }[]
   >([]);
@@ -112,25 +126,32 @@ export function SinoAlertas() {
     const userId = session?.user.id ?? "";
     if (!tenantId || !userId) {
       setFluxosPrazo([]);
+      setFluxosTotal(0);
+      setFluxosCarregando(false);
       return;
     }
     let ativo = true;
+    setFluxosCarregando(true);
     const limite = new Date();
     limite.setDate(limite.getDate() + 7);
     const limiteISO = limite.toISOString().slice(0, 10);
 
     void db
       .from("workflow_instances")
-      .select("id,title,due_date,template_name")
+      .select("id,title,due_date,template_name", { count: "exact" })
       .eq("tenant_id", tenantId)
       .eq("status", "em_andamento")
       .eq("assigned_to", userId)
       .not("due_date", "is", null)
       .lte("due_date", limiteISO)
       .order("due_date")
+      .order("id")
       .limit(5)
-      .then(({ data, error }) => {
+      .then(({ data, error, count }) => {
         if (!ativo) return;
+        setFluxosFalhou(!!error);
+        setFluxosTotal(error ? 0 : (count ?? 0));
+        setFluxosCarregando(false);
         setFluxosPrazo(
           error
             ? []
@@ -146,13 +167,7 @@ export function SinoAlertas() {
     return () => {
       ativo = false;
     };
-  }, [selecionado?.id, session?.user.id]);
-
-  useEffect(() => {
-    const atualize = () => setRefresh((value) => value + 1);
-    window.addEventListener("primus:renewal-followup", atualize);
-    return () => window.removeEventListener("primus:renewal-followup", atualize);
-  }, []);
+  }, [selecionado?.id, session?.user.id, refresh]);
 
   const marcados =
     andamento.tenantId === tenantIdAtual ? new Set(andamento.ids) : new Set<string>();
@@ -429,10 +444,12 @@ export function SinoAlertas() {
   }
 
   const totalAlertas =
-    avisos.length + alertasSaldo.length + cotacoesRecebidas.length + fluxosPrazo.length;
-  const ariaLabel = carregando
+    avisos.length + alertasSaldo.length + cotacoesRecebidas.length + fluxosTotal;
+  const carregandoTudo = carregando || fluxosCarregando;
+  const falhou = falhaParcial || fluxosFalhou;
+  const ariaLabel = carregandoTudo
     ? "Carregando alertas de vencimento"
-    : falhaParcial
+    : falhou
       ? `Alertas de vencimento, saldo e cotações parcialmente carregados: ${totalAlertas}`
       : `Alertas de vencimento e saldo: ${totalAlertas}`;
 
@@ -465,12 +482,19 @@ export function SinoAlertas() {
                 Vencimentos em 120 dias e itens com saldo esgotado ou crítico.
               </p>
             </div>
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-primary/10 bg-primary/10 text-primary">
-              <CalendarClock className="size-5" aria-hidden="true" />
-            </span>
+            <Button
+              type="button"
+              size="icon"
+              variant="outline"
+              aria-label="Atualizar alertas"
+              disabled={carregandoTudo}
+              onClick={atualizar}
+            >
+              <RefreshCw aria-hidden className="size-4" />
+            </Button>
           </div>
           <div className="px-4 py-4">
-            {carregando ? (
+            {carregandoTudo ? (
               <p
                 className="flex items-center gap-2 px-1 py-5 text-sm text-muted-foreground"
                 role="status"
@@ -480,7 +504,7 @@ export function SinoAlertas() {
               </p>
             ) : (
               <>
-                {falhaParcial && (
+                {falhou && (
                   <p role="status" className="mb-2 text-xs text-destructive">
                     Alguns alertas não puderam ser carregados. Verifique a conexão ou as permissões.
                   </p>
@@ -488,7 +512,7 @@ export function SinoAlertas() {
                 {fluxosPrazo.length > 0 && (
                   <div className="mb-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3">
                     <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-amber-600 dark:text-amber-400">
-                      Fluxos com prazo próximo
+                      Fluxos vencidos ou nos próximos 7 dias ({fluxosTotal})
                     </p>
                     <ul className="mt-2 space-y-1.5">
                       {fluxosPrazo.map((fluxo) => (
@@ -504,6 +528,7 @@ export function SinoAlertas() {
                           </span>
                           <Link
                             to="/fluxos"
+                            search={{ fluxo: fluxo.id }}
                             onClick={() => setPopoverAberto(false)}
                             className="shrink-0 font-medium text-amber-700 hover:underline dark:text-amber-300"
                           >
@@ -512,6 +537,16 @@ export function SinoAlertas() {
                         </li>
                       ))}
                     </ul>
+                    {fluxosTotal > fluxosPrazo.length && (
+                      <Link
+                        to="/painel"
+                        hash="minhas-tarefas-titulo"
+                        className="mt-2 block text-xs font-medium text-primary hover:underline"
+                        onClick={() => setPopoverAberto(false)}
+                      >
+                        Ver todos na Central de Tarefas
+                      </Link>
+                    )}
                   </div>
                 )}
                 {totalAlertas === 0 ? (
@@ -749,7 +784,6 @@ export function SinoAlertas() {
         onSucesso={() => {
           setProrrogacaoAlvo(null);
           setAditivosProrrogacao([]);
-          setRefresh((value) => value + 1);
           window.dispatchEvent(new Event("primus:renewal-followup"));
         }}
         onIrParaRenovacoes={() => {

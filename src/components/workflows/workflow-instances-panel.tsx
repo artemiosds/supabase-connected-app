@@ -78,6 +78,7 @@ type ItemCheck = Tables<"workflow_instance_item_checks">;
 type EventRow = Tables<"workflow_instance_events">;
 
 interface Props {
+  initialInstanceId?: string | undefined;
   tenantId: string;
   templates: Template[];
   stepsByTemplate: Map<string, TemplateStep[]>;
@@ -135,6 +136,7 @@ function rotaVinculo(instance: Instance): { to: string; search?: Record<string, 
 }
 
 export function WorkflowInstancesPanel({
+  initialInstanceId,
   tenantId,
   templates,
   stepsByTemplate,
@@ -188,6 +190,7 @@ export function WorkflowInstancesPanel({
   const [escalando, setEscalando] = useState(false);
 
   const [busca, setBusca] = useState("");
+  const [instanceId, setInstanceId] = useState(initialInstanceId ?? "");
   const [filtroStatus, setFiltroStatus] = useState<FiltroStatusInstancia>("todos");
   const [filtroResponsavel, setFiltroResponsavel] = useState("todos");
   const [filtroTipo, setFiltroTipo] = useState<WorkflowEntityType | "todos">("todos");
@@ -198,7 +201,7 @@ export function WorkflowInstancesPanel({
   const instanciasFiltradas = useMemo(
     () =>
       filtrarInstanciasFluxo(
-        instances,
+        instanceId ? instances.filter((instance) => instance.id === instanceId) : instances,
         {
           busca,
           status: filtroStatus,
@@ -207,7 +210,7 @@ export function WorkflowInstancesPanel({
         },
         hoje,
       ),
-    [instances, busca, filtroStatus, filtroResponsavel, filtroTipo, hoje],
+    [instances, instanceId, busca, filtroStatus, filtroResponsavel, filtroTipo, hoje],
   );
 
   const { itensPaginados, totalPaginas, totalItens, indiceInicio, indiceFim } = useMemo(
@@ -220,12 +223,14 @@ export function WorkflowInstancesPanel({
   }, [paginaAtual, totalPaginas]);
 
   const temFiltroAtivo =
+    Boolean(instanceId) ||
     Boolean(busca.trim()) ||
     filtroStatus !== "todos" ||
     filtroResponsavel !== "todos" ||
     filtroTipo !== "todos";
 
   function limparFiltros() {
+    setInstanceId("");
     setBusca("");
     setFiltroStatus("todos");
     setFiltroResponsavel("todos");
@@ -575,6 +580,14 @@ export function WorkflowInstancesPanel({
         )}
       </div>
 
+      {instanceId && (
+        <div className="flex items-center justify-between gap-2 rounded-lg border p-3 text-sm">
+          <span>Fluxo aberto pela Central de Tarefas ou pelo sino.</span>
+          <Button type="button" variant="outline" size="sm" onClick={limparFiltros}>
+            Ver todos
+          </Button>
+        </div>
+      )}
       {instances.length > 0 && (
         <div className="space-y-3 rounded-2xl border border-border/70 bg-card/90 p-3 shadow-2xs">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">

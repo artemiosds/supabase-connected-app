@@ -65,6 +65,9 @@ import type { Tables } from "@/integrations/supabase/types";
 export const Route = createFileRoute("/_authenticated/fluxos")({
   head: () => ({ meta: [{ title: "Fluxos personalizados — Primus Gestão" }] }),
   component: FluxosPage,
+  validateSearch: (search: Record<string, unknown>) => ({
+    ...(typeof search.fluxo === "string" && search.fluxo ? { fluxo: search.fluxo } : {}),
+  }),
 });
 
 type Template = Tables<"workflow_templates">;
@@ -87,6 +90,7 @@ function parseChecklist(texto: string): string[] {
 }
 
 function FluxosPage() {
+  const { fluxo: fluxoSolicitado } = Route.useSearch();
   const { selecionado, loading: carregandoTenant } = useTenant();
   const { session } = useAuth();
 
@@ -561,7 +565,11 @@ function FluxosPage() {
         )}
       </div>
 
-      <Tabs defaultValue="modelos" className="space-y-4">
+      <Tabs
+        key={`${selecionado?.id ?? ""}:${fluxoSolicitado ?? ""}`}
+        defaultValue={fluxoSolicitado ? "acompanhamento" : "modelos"}
+        className="space-y-4"
+      >
         <TabsList>
           <TabsTrigger value="modelos">Modelos ({templates.length})</TabsTrigger>
           <TabsTrigger value="acompanhamento">Acompanhamento ({instancias.length})</TabsTrigger>
@@ -726,6 +734,7 @@ function FluxosPage() {
             </div>
           ) : (
             <WorkflowInstancesPanel
+              initialInstanceId={fluxoSolicitado}
               tenantId={selecionado.id}
               templates={templates}
               stepsByTemplate={etapasPorTemplate}

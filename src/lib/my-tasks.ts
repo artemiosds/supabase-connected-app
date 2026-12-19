@@ -39,13 +39,30 @@ export type ItemSaldoContratoMinhaTarefa = {
   movements: Array<{ movement_type: string; quantity: number }>;
 };
 
+export type FluxoMinhaTarefa = Pick<
+  Tables<"workflow_instances">,
+  "id" | "title" | "template_name" | "status" | "assigned_to" | "due_date"
+>;
+export type FiscalizacaoMinhaTarefa = Pick<
+  Tables<"contract_inspection_records">,
+  "id" | "contract_id" | "title" | "record_number" | "status" | "defense_deadline"
+>;
+
 export type MinhaTarefa = {
   id: string;
-  tipo: "processo" | "contrato" | "certidao" | "renovacao" | "saldo_critico";
+  tipo:
+    | "processo"
+    | "contrato"
+    | "certidao"
+    | "renovacao"
+    | "saldo_critico"
+    | "saldo_atencao"
+    | "fluxo"
+    | "fiscalizacao";
   titulo: string;
   descricao: string;
   dias: number | null;
-  destino: "/processos" | "/contratos" | "/documentos";
+  destino: "/processos" | "/contratos" | "/documentos" | "/fluxos";
   entityId: string;
 };
 
@@ -79,6 +96,8 @@ export function montarMinhasTarefas(
   hoje = new Date(),
   tarefasRenovacao: TarefaRenovacaoMinhaTarefa[] = [],
   itensSaldo: ItemSaldoContratoMinhaTarefa[] = [],
+  fluxos: FluxoMinhaTarefa[] = [],
+  fiscalizacoes: FiscalizacaoMinhaTarefa[] = [],
 ): MinhaTarefa[] {
   if (!userId) return [];
   const tarefas: MinhaTarefa[] = [];
@@ -152,14 +171,25 @@ export function montarMinhasTarefas(
     itensPorContrato.set(item.contract_id, lista);
   }
   for (const contrato of meusContratos) {
-    const emRisco = (itensPorContrato.get(contrato.id) ?? [])
-      .map((item) => ({
-        item,
-        nivel: classificarNivelSaldo(
-          calcularPercentualDisponivel(item.quantity_total, item.movements),
-        ),
-      }))
-      .filter(({ nivel }) => nivel === "esgotado" || nivel === "critico");
+    const niveis = (itensPorContrato.get(contrato.id) ?? []).map((item) => ({
+      item,
+      nivel: classificarNivelSaldo(
+        calcularPercentualDisponivel(item.quantity_total, item.movements),
+      ),
+    }));
+    const emRisco = niveis.filter(({ nivel }) => nivel === "esgotado" || nivel === "critico");
+    const emAtencao = niveis.filter(({ nivel }) => nivel === "atencao");
+    if (emRisco.length === 0 && emAtencao.length > 0) {
+      tarefas.push({
+        id: `saldo-atencao-${contrato.id}`,
+        tipo: "saldo_atencao",
+        titulo: `Monitorar saldo: Contrato nº ${contrato.number}`,
+        descricao: `${emAtencao.length} item(ns) entre 20% e 50% de saldo; confira o consumo e planeje a reposição.`,
+        dias: null,
+        destino: "/contratos",
+        entityId: contrato.id,
+      });
+    }
     if (emRisco.length === 0) continue;
     const esgotados = emRisco.filter(({ nivel }) => nivel === "esgotado").length;
     const criticos = emRisco.length - esgotados;
@@ -220,6 +250,35 @@ export function montarMinhasTarefas(
     });
   }
 
+  for (const fluxo of fluxos) {
+    if (fluxo.status !== "em_andamento" || fluxo.assigned_to !== userId) continue;
+    tarefas.push({
+      id: `fluxo-${fluxo.id}`,
+      tipo: "fluxo",
+      titulo: fluxo.title,
+      descricao: `Etapa atribuída · ${fluxo.template_name}`,
+      dias: fluxo.due_date ? diasAte(fluxo.due_date, hoje) : null,
+      destino: "/fluxos",
+      entityId: fluxo.id,
+    });
+  }
+
+  const contratosPorId = new Map(meusContratos.map((contrato) => [contrato.id, contrato]));
+  for (const registro of fiscalizacoes) {
+    const contrato = contratosPorId.get(registro.contract_id);
+    if (!contrato || registro.status !== "aguardando_defesa" || !registro.defense_deadline)
+      continue;
+    tarefas.push({
+      id: `fiscalizacao-${registro.id}`,
+      tipo: "fiscalizacao",
+      titulo: registro.title,
+      descricao: `Prazo de defesa · Contrato nº ${contrato.number} · ${registro.record_number}`,
+      dias: diasAte(registro.defense_deadline, hoje),
+      destino: "/contratos",
+      entityId: contrato.id,
+    });
+  }
+
   return tarefas.sort((a, b) => {
     if (a.dias === null && b.dias !== null) return 1;
     if (b.dias === null && a.dias !== null) return -1;
@@ -267,4 +326,24 @@ export function filtrarTarefas(
     const texto = normalizarBusca(`${titulo} ${descricao}`);
     return termos.every((termo) => texto.includes(termo));
   });
+}
+
+export function destinoMinhaTarefa(task: MinhaTarefa): string {
+  const id = encodeURIComponent(task.entityId);
+  switch (task.tipo) {
+    case "saldo_critico":
+    case "saldo_atencao":
+      return `/contratos?contrato=${id}&saldo=1`;
+    case "contrato":
+    case "renovacao":
+      return `/contratos?contrato=${id}&renovacao=1`;
+    case "fiscalizacao":
+      return `/contratos?contrato=${id}&aba=fiscalizacao`;
+    case "fluxo":
+      return `/fluxos?fluxo=${id}`;
+    case "processo":
+      return `/processos?processo=${id}`;
+    case "certidao":
+      return `/documentos?documento=${id}`;
+  }
 }
