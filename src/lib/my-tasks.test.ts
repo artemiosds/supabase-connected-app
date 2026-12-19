@@ -229,7 +229,9 @@ describe("radar de desabastecimento em minhas tarefas", () => {
     const preventivos = resultado.filter((task) => task.tipo === "saldo_atencao");
     expect(preventivos).toHaveLength(1);
     expect(preventivos[0]).toMatchObject({ dias: null, entityId: "c1" });
-    expect(destinoMinhaTarefa(preventivos[0] as MinhaTarefa)).toBe("/contratos?contrato=c1&saldo=1");
+    expect(destinoMinhaTarefa(preventivos[0] as MinhaTarefa)).toBe(
+      "/contratos?contrato=c1&saldo=1",
+    );
     expect(tasks([item(10, [])]).some((task) => task.tipo === "saldo_atencao")).toBe(false);
     const critico = item(10, [{ movement_type: "consumption", quantity: 9 }]);
     expect(
@@ -362,6 +364,8 @@ describe("automação de prazos operacionais", () => {
     ).filter((task) => task.tipo === "fiscalizacao");
     expect(resultado).toHaveLength(1);
     expect(resultado[0]).toMatchObject({ dias: -1, entityId: "c1" });
-    expect(destinoMinhaTarefa(resultado[0] as MinhaTarefa)).toBe("/contratos?contrato=c1&aba=fiscalizacao");
+    expect(destinoMinhaTarefa(resultado[0] as MinhaTarefa)).toBe(
+      "/contratos?contrato=c1&aba=fiscalizacao",
+    );
   });
 });

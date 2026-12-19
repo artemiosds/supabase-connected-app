@@ -443,8 +443,7 @@ function SinoAlertasInterno() {
     setPopoverAberto(false);
   }
 
-  const totalAlertas =
-    avisos.length + alertasSaldo.length + cotacoesRecebidas.length + fluxosTotal;
+  const totalAlertas = avisos.length + alertasSaldo.length + cotacoesRecebidas.length + fluxosTotal;
   const carregandoTudo = carregando || fluxosCarregando;
   const falhou = falhaParcial || fluxosFalhou;
   const ariaLabel = carregandoTudo

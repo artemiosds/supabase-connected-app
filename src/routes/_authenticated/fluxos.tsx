@@ -66,7 +66,7 @@ export const Route = createFileRoute("/_authenticated/fluxos")({
   head: () => ({ meta: [{ title: "Fluxos personalizados — Primus Gestão" }] }),
   component: FluxosPage,
   validateSearch: (search: Record<string, unknown>) => ({
-    ...(typeof search.fluxo === "string" && search.fluxo ? { fluxo: search.fluxo } : {}),
+    ...(typeof search["fluxo"] === "string" && search["fluxo"] ? { fluxo: search["fluxo"] } : {}),
   }),
 });
 
