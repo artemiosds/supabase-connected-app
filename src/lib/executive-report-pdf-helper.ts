@@ -46,6 +46,8 @@ export interface ExecutiveReportPayload {
   periodoRotulo: string; // Ex: "Exercício 2026", "Últimos 12 Meses"
   kpis: ExecutiveReportKpis;
   governanca: ExecutiveReportGovernanca;
+  governanceNotes?: string[];
+  strategicSummary?: string[];
   topFornecedores: ExecutiveReportFornecedor[];
   contratos: ExecutiveReportItemContrato[];
   generatedBy: string;
@@ -160,15 +162,17 @@ export function buildExecutiveReportDocumentText(payload: ExecutiveReportPayload
     `Total Contratado: ${formatBrl(kpis.totalContratado)}`,
     `Executado via Ordens de Fornecimento: ${formatBrl(kpis.totalConsumido)}`,
     `Saldo a Executar: ${formatBrl(kpis.saldoRestante)}`,
-    `Taxa Global de Liquidação: ${formatPercent(kpis.percentualConsumo)}`,
+    `Taxa de execução das OFs: ${formatPercent(kpis.percentualConsumo)}`,
     `Instrumentos Monitorados: ${Math.max(0, Math.trunc(safeFinite(kpis.totalContratos)))} (${Math.max(0, Math.trunc(safeFinite(kpis.contratosVigentes)))} vigentes)`,
     "",
     "3. CONFORMIDADE LEGAL & GOVERNANÇA (LEI 14.133/2021 & PCA)",
-    `Aderência ao Plano de Contratações Anual (PCA): ${formatPercent(gov.aderenciaPcaPercent)} de demandas cumpridas (${Math.max(0, Math.trunc(safeFinite(gov.demandasConvertidas)))} de ${Math.max(0, Math.trunc(safeFinite(gov.totalDemandasPca)))}).`,
-    "Limites de Dispensa de Licitação (art. 75, I e II):",
-    `- Obras e Serviços de Engenharia (art. 75, I): Consumido ${formatBrl(obras.consumido)} de ${formatBrl(obras.limite)} (${formatPercent(obras.percentual)} consumido | Margem restante: ${formatBrl(obras.margemRestante)})`,
-    `- Compras e Serviços Gerais (art. 75, II): Consumido ${formatBrl(compras.consumido)} de ${formatBrl(compras.limite)} (${formatPercent(compras.percentual)} consumido | Margem restante: ${formatBrl(compras.margemRestante)})`,
-    "",
+    ...(payload.governanceNotes ?? [
+      `Aderência ao Plano de Contratações Anual (PCA): ${formatPercent(gov.aderenciaPcaPercent)} de demandas cumpridas (${Math.max(0, Math.trunc(safeFinite(gov.demandasConvertidas)))} de ${Math.max(0, Math.trunc(safeFinite(gov.totalDemandasPca)))}).`,
+      "Limites de Dispensa de Licitação (art. 75, I e II):",
+      `- Obras e Serviços de Engenharia (art. 75, I): Consumido ${formatBrl(obras.consumido)} de ${formatBrl(obras.limite)} (${formatPercent(obras.percentual)} consumido | Margem restante: ${formatBrl(obras.margemRestante)})`,
+      `- Compras e Serviços Gerais (art. 75, II): Consumido ${formatBrl(compras.consumido)} de ${formatBrl(compras.limite)} (${formatPercent(compras.percentual)} consumido | Margem restante: ${formatBrl(compras.margemRestante)})`,
+      "",
+    ]),
     "4. TOP FORNECEDORES (CONCENTRAÇÃO DE MERCADO)",
   ];
 
@@ -198,10 +202,14 @@ export function buildExecutiveReportDocumentText(payload: ExecutiveReportPayload
     });
   }
 
+  if (payload.strategicSummary?.length) {
+    linhas.push("", "ANEXO — INTELIGÊNCIA GERENCIAL", ...payload.strategicSummary);
+  }
+
   linhas.push(
     "",
     "6. DESPACHO DE ENCERRAMENTO E ASSINATURA",
-    "Declaração: Os dados consolidados neste relatório refletem fielmente os registros lançados nos módulos de planejamento, processos licitatórios, contratos e ordens de fornecimento do Primus Gestão, em conformidade com a Lei Federal nº 14.133/2021.",
+    "Declaração: Os dados consolidados neste relatório foram extraídos dos registros disponíveis do Primus Gestão e estão sujeitos à conferência e validação pelos responsáveis.",
     "",
     "__________________________________________________",
     "Gestor / Fiscal de Contratos",

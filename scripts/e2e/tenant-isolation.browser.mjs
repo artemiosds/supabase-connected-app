@@ -297,6 +297,20 @@ async function verifyAuthenticatedTenant(scenario) {
     await page.keyboard.press("Escape");
     console.log("PASS automation: preventive categories and notification refresh controls");
 
+    await page.goto(`${appUrl}/relatorios`, { waitUntil: "domcontentloaded" });
+    const bi = page.getByRole("region", { name: "Inteligência gerencial avançada" });
+    await bi.getByText(scenario.ownSupplier, { exact: true }).waitFor();
+    assert.equal(await bi.getByText(scenario.otherSupplier, { exact: true }).count(), 0);
+    await bi.getByLabel("Filtrar riscos de saldo").selectOption("critico");
+    const [biDownload] = await Promise.all([
+      page.waitForEvent("download"),
+      bi.getByRole("button", { name: "Baixar CSV", exact: true }).click(),
+    ]);
+    const biCsv = await readFile(await biDownload.path(), "utf8");
+    assert.ok(biCsv.includes(scenario.ownSupplier));
+    assert.ok(!biCsv.includes(scenario.otherSupplier));
+    console.log("PASS BI: supplier isolation, risk filter and scoped CSV export");
+
     const supplierReads = [];
     const observeSuppliers = (request) => {
       const url = new URL(request.url());

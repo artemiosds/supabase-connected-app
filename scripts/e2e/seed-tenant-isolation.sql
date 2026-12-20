@@ -144,7 +144,7 @@ VALUES
     'active',
     '90000000-0000-4000-8000-000000000001',
     'active',
-    '{"fornecedores":true,"contratos":true,"documentos":true,"modelos":true,"processos":true,"auditoria":true,"pca":true}'::jsonb
+    '{"fornecedores":true,"contratos":true,"relatorios":true,"documentos":true,"modelos":true,"processos":true,"auditoria":true,"pca":true}'::jsonb
   ),
   (
     '91000000-0000-4000-8000-000000000002',
@@ -153,7 +153,7 @@ VALUES
     'active',
     '90000000-0000-4000-8000-000000000002',
     'active',
-    '{"fornecedores":true,"contratos":true,"documentos":true,"modelos":true,"processos":true}'::jsonb
+    '{"fornecedores":true,"contratos":true,"relatorios":true,"documentos":true,"modelos":true,"processos":true}'::jsonb
   )
 ON CONFLICT (id) DO NOTHING;
 

@@ -40,6 +40,14 @@ describe("reports-metrics-helper: calcularMetricasBI", () => {
     expect(metricas.totalContratosAtivos).toBe(2);
   });
 
+  it("não inclui consumo histórico quando não há contratos vigentes", () => {
+    const result = calcularMetricasBI(
+      [{ id: "c1", supplier_name: "A", total_value: 100, status: "encerrado" }],
+      [{ contract_id: "c1", total_value: 50, movement_type: "consumption" }],
+    );
+    expect(result.totalExecutadoOF).toBe(0);
+  });
+
   it("deve agrupar e ranquear corretamente os 5 maiores fornecedores por valor total", () => {
     const contratos: ContratoResumo[] = [
       { id: "c1", supplier_name: "Empresa A", total_value: 30000, status: "vigente" },

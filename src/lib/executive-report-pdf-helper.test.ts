@@ -79,7 +79,7 @@ describe("executive-report-pdf-helper", () => {
     expect(texto).toContain("Total Contratado: R$ 1.250.000,50");
     expect(texto).toContain("Executado via Ordens de Fornecimento: R$ 500.000,25");
     expect(texto).toContain("Saldo a Executar: R$ 750.000,25");
-    expect(texto).toContain("Taxa Global de Liquidação: 40,0%");
+    expect(texto).toContain("Taxa de execução das OFs: 40,0%");
     expect(texto).toContain("Instrumentos Monitorados: 8 (6 vigentes)");
 
     expect(texto).toContain("3. CONFORMIDADE LEGAL & GOVERNANÇA (LEI 14.133/2021 & PCA)");

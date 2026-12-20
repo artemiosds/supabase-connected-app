@@ -32,6 +32,14 @@ import {
   YAxis,
 } from "recharts";
 import { toast } from "sonner";
+import { StrategicBIPanel, strategicSummary } from "@/components/reports/strategic-bi-panel";
+import {
+  calculateStrategicBI,
+  type BIItem,
+  type BIProcess,
+  type BIDocument,
+  type BIInspection,
+} from "@/lib/strategic-bi";
 import { ReportExportActions } from "@/components/reports/report-export-actions";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -89,12 +97,11 @@ interface ContratoCompleto {
   start_date: string | null;
   end_date: string | null;
   supplier_id: string | null;
+  process_id: string | null;
   supplier_name: string;
 }
 
-interface ItemContrato {
-  id: string;
-  contract_id: string;
+interface ItemContrato extends BIItem {
   unit_value: number;
 }
 
@@ -142,6 +149,11 @@ const INSTRUMENTO_ROTULOS: Record<string, string> = {
 };
 
 function RelatoriosPage() {
+  const { selecionado } = useTenant();
+  return <RelatoriosConteudo key={selecionado?.id ?? ""} />;
+}
+
+function RelatoriosConteudo() {
   const { selecionado, loading: carregandoTenant, bancoPendente, erro: erroTenant } = useTenant();
   const tenantId = selecionado?.id;
 
@@ -162,6 +174,13 @@ function RelatoriosPage() {
 
   const [contratos, setContratos] = useState<ContratoCompleto[]>([]);
   const [movimentos, setMovimentos] = useState<MovimentoOFResumo[]>([]);
+  const [sources, setSources] = useState<{
+    items: ItemContrato[];
+    movements: MovimentoBruto[];
+    processes: BIProcess[] | null;
+    documents: BIDocument[] | null;
+    inspections: BIInspection[] | null;
+  } | null>(null);
   const [governanca, setGovernanca] = useState<{
     processosAtivos: number;
     processosConcluidos: number;
@@ -188,88 +207,122 @@ function RelatoriosPage() {
       setLoading(true);
       setErro(null);
 
-      const [contractsData, suppliersData, itemsData, movementsData, processosRes, pcaRes] =
-        await Promise.all([
-          carregarTodasAsPaginas<{
-            id: string;
-            number: string;
-            object: string | null;
-            instrument_type: string | null;
-            total_value: number;
-            status: string;
-            start_date: string | null;
-            end_date: string | null;
-            supplier_id: string | null;
-          }>((inicio, fim) =>
+      const [
+        contractsData,
+        suppliersData,
+        itemsData,
+        movementsData,
+        processosRes,
+        pcaRes,
+        documents,
+        inspections,
+      ] = await Promise.all([
+        carregarTodasAsPaginas<{
+          id: string;
+          number: string;
+          object: string | null;
+          instrument_type: string | null;
+          total_value: number;
+          status: string;
+          start_date: string | null;
+          end_date: string | null;
+          supplier_id: string | null;
+          process_id: string | null;
+        }>((inicio, fim) =>
+          db
+            .from("contracts")
+            .select(
+              "id,number,object,instrument_type,total_value,status,start_date,end_date,supplier_id,process_id",
+            )
+            .eq("tenant_id", tenantId)
+            .order("total_value", { ascending: false })
+            .order("id", { ascending: true })
+            .range(inicio, fim),
+        ),
+        carregarTodasAsPaginas<{ id: string; legal_name: string; trade_name: string | null }>(
+          (inicio, fim) =>
             db
-              .from("contracts")
-              .select(
-                "id,number,object,instrument_type,total_value,status,start_date,end_date,supplier_id",
-              )
+              .from("suppliers")
+              .select("id,legal_name,trade_name")
               .eq("tenant_id", tenantId)
-              .order("total_value", { ascending: false })
               .order("id", { ascending: true })
               .range(inicio, fim),
-          ),
-          carregarTodasAsPaginas<{ id: string; legal_name: string; trade_name: string | null }>(
-            (inicio, fim) =>
-              db
-                .from("suppliers")
-                .select("id,legal_name,trade_name")
-                .eq("tenant_id", tenantId)
-                .order("id", { ascending: true })
-                .range(inicio, fim),
-          ),
-          carregarTodasAsPaginas<ItemContrato>((inicio, fim) =>
-            db
-              .from("contract_items")
-              .select("id,contract_id,unit_value")
-              .eq("tenant_id", tenantId)
-              .order("id", { ascending: true })
-              .range(inicio, fim),
-          ),
-          carregarTodasAsPaginas<MovimentoBruto>((inicio, fim) =>
-            db
-              .from("contract_item_movements")
-              .select("id,contract_item_id,movement_type,quantity,unit_value_snapshot,created_at")
-              .eq("tenant_id", tenantId)
-              .order("created_at", { ascending: true })
-              .order("id", { ascending: true })
-              .range(inicio, fim),
-          ),
-          carregarTodasAsPaginas<{
-            id: string;
-            modality: string;
-            status: string;
-            estimated_value: number | null;
-          }>((inicio, fim) =>
-            db
-              .from("procurement_processes")
-              .select("id,modality,status,estimated_value")
-              .eq("tenant_id", tenantId)
-              .neq("status", "arquivado")
-              .order("id")
-              .range(inicio, fim),
-          ).catch(() => []),
-          carregarTodasAsPaginas<{
-            id: string;
-            review_status: string | null;
-            process_id: string | null;
-          }>((inicio, fim) =>
-            db
-              .from("annual_procurement_demands")
-              .select("id,review_status,process_id")
-              .eq("tenant_id", tenantId)
-              .eq("plan_year", new Date().getFullYear())
-              .order("id")
-              .range(inicio, fim),
-          ).catch(() => []),
-        ]);
+        ),
+        carregarTodasAsPaginas<ItemContrato>((inicio, fim) =>
+          db
+            .from("contract_items")
+            .select("id,contract_id,unit_value,description,unit,quantity_total,created_at")
+            .eq("tenant_id", tenantId)
+            .order("id", { ascending: true })
+            .range(inicio, fim),
+        ),
+        carregarTodasAsPaginas<MovimentoBruto>((inicio, fim) =>
+          db
+            .from("contract_item_movements")
+            .select("id,contract_item_id,movement_type,quantity,unit_value_snapshot,created_at")
+            .eq("tenant_id", tenantId)
+            .order("created_at", { ascending: true })
+            .order("id", { ascending: true })
+            .range(inicio, fim),
+        ),
+        carregarTodasAsPaginas<{
+          id: string;
+          modality: string;
+          status: string;
+          estimated_value: number | null;
+        }>((inicio, fim) =>
+          db
+            .from("procurement_processes")
+            .select("id,modality,status,estimated_value")
+            .eq("tenant_id", tenantId)
+            .neq("status", "arquivado")
+            .order("id")
+            .range(inicio, fim),
+        ).catch(() => null),
+        carregarTodasAsPaginas<{
+          id: string;
+          review_status: string | null;
+          process_id: string | null;
+        }>((inicio, fim) =>
+          db
+            .from("annual_procurement_demands")
+            .select("id,review_status,process_id")
+            .eq("tenant_id", tenantId)
+            .eq("plan_year", new Date().getFullYear())
+            .order("id")
+            .range(inicio, fim),
+        ).catch(() => null),
+        carregarTodasAsPaginas<BIDocument>((inicio, fim) =>
+          db
+            .from("supplier_documents")
+            .select("supplier_id,expires_at,status")
+            .eq("tenant_id", tenantId)
+            .order("id")
+            .range(inicio, fim),
+        ).catch(() => null),
+        carregarTodasAsPaginas<BIInspection>((inicio, fim) =>
+          db
+            .from("contract_inspection_records")
+            .select("contract_id,status")
+            .eq("tenant_id", tenantId)
+            .order("id")
+            .range(inicio, fim),
+        ).catch(() => null),
+      ]);
 
       if (req !== requisicaoRef.current) return;
 
-      const processosAtivosList = processosRes.filter((p) => p.status !== "concluido");
-      const processosConcluidos = processosRes.filter((p) => p.status === "concluido").length;
+      setSources({
+        items: itemsData,
+        movements: movementsData,
+        processes: processosRes,
+        documents,
+        inspections,
+      });
+      const processosAtivosList = (processosRes ?? []).filter((p) => p.status !== "concluido");
+      const processosConcluidos = (processosRes ?? []).filter(
+        (p) => p.status === "concluido",
+      ).length;
       const valorEmTramitacao = processosAtivosList.reduce(
         (acc, p) => acc + (typeof p.estimated_value === "number" ? p.estimated_value : 0),
         0,
@@ -280,7 +333,7 @@ function RelatoriosPage() {
           typeof p.estimated_value === "number" &&
           p.estimated_value > LIMITES_LEI_14133.dispensaComprasServicos,
       ).length;
-      const pcaAprovadasList = pcaRes.filter(
+      const pcaAprovadasList = (pcaRes ?? []).filter(
         (d) =>
           d.review_status === "approved" ||
           d.review_status === "converted" ||
@@ -293,15 +346,19 @@ function RelatoriosPage() {
         pcaAprovadasList.length > 0
           ? Math.round((pcaConvertidas / pcaAprovadasList.length) * 100)
           : 0;
-      setGovernanca({
-        processosAtivos: processosAtivosList.length,
-        processosConcluidos,
-        valorEmTramitacao,
-        dispensasAcimaTeto,
-        pcaAprovadas: pcaAprovadasList.length,
-        pcaConvertidas,
-        pcaPercentual,
-      });
+      setGovernanca(
+        processosRes !== null && pcaRes !== null
+          ? {
+              processosAtivos: processosAtivosList.length,
+              processosConcluidos,
+              valorEmTramitacao,
+              dispensasAcimaTeto,
+              pcaAprovadas: pcaAprovadasList.length,
+              pcaConvertidas,
+              pcaPercentual,
+            }
+          : null,
+      );
 
       const supplierMap = new Map<string, string>();
       for (const s of suppliersData) {
@@ -323,6 +380,7 @@ function RelatoriosPage() {
         start_date: c.start_date,
         end_date: c.end_date,
         supplier_id: c.supplier_id,
+        process_id: c.process_id,
         supplier_name:
           (c.supplier_id && supplierMap.get(c.supplier_id)) || "Fornecedor não informado",
       }));
@@ -350,6 +408,8 @@ function RelatoriosPage() {
         : msg;
       setContratos([]);
       setMovimentos([]);
+      setSources(null);
+      setGovernanca(null);
       setErro(textoErro);
       toast.error("Falha ao carregar relatórios", { description: textoErro });
     } finally {
@@ -359,6 +419,9 @@ function RelatoriosPage() {
 
   useEffect(() => {
     void carregarDados();
+    return () => {
+      requisicaoRef.current += 1;
+    };
   }, [carregarDados]);
 
   const contratosFiltrados = useMemo(() => {
@@ -386,6 +449,19 @@ function RelatoriosPage() {
     });
   }, [contratos, periodo, filtroStatus, filtroInstrumento, busca]);
 
+  const strategicBI = useMemo(
+    () =>
+      sources
+        ? calculateStrategicBI({
+            allContracts: contratos,
+            selected: contratosFiltrados,
+            ...sources,
+            today: dataHojeLocalISO(),
+          })
+        : null,
+    [contratos, contratosFiltrados, sources],
+  );
+
   const movimentosFiltrados = useMemo(() => {
     const idsValidos = new Set(contratosFiltrados.map((c) => c.id));
     return movimentos.filter((m) => idsValidos.has(m.contract_id));
@@ -395,6 +471,7 @@ function RelatoriosPage() {
     const contratosResumo: ContratoResumo[] = contratosFiltrados.map((c) => ({
       id: c.id,
       supplier_name: c.supplier_name,
+      supplier_id: c.supplier_id,
       total_value: c.total_value,
       status: c.status,
     }));
@@ -429,7 +506,7 @@ function RelatoriosPage() {
           : (Number(m.quantity) || 0) * (Number(m.unit_price) || 0);
       if (!Number.isFinite(subtotal)) continue;
       const atual = map.get(m.contract_id) || 0;
-      if (m.movement_type === "consumption" || m.movement_type === "adjustment") {
+      if (m.movement_type === "consumption") {
         map.set(m.contract_id, atual + subtotal);
       } else if (m.movement_type === "reversal") {
         map.set(m.contract_id, atual - subtotal);
@@ -506,7 +583,8 @@ function RelatoriosPage() {
   ];
 
   async function exportarPdfOficial() {
-    if (!tenantId || !selecionado || gerandoPdfOficial) return;
+    if (!tenantId || !selecionado || gerandoPdfOficial || loading || erro) return;
+    const req = requisicaoRef.current;
 
     const periodoRotulo =
       periodo === "ano_atual"
@@ -535,6 +613,14 @@ function RelatoriosPage() {
         limiteDispensaCompras: LIMITES_LEI_14133.dispensaComprasServicos,
         consumoDispensaCompras: governanca?.valorEmTramitacao ?? 0,
       },
+      strategicSummary: strategicBI ? strategicSummary(strategicBI) : [],
+      governanceNotes: governanca
+        ? [
+            `PCA da Secretaria: ${governanca.pcaConvertidas} de ${governanca.pcaAprovadas} demandas aprovadas convertidas em processo.`,
+            `Processos em tramitação: ${governanca.processosAtivos}.`,
+            "A base não permite apurar conformidade legal ou limites consumidos de dispensa.",
+          ]
+        : ["Consulta de governança indisponível."],
       topFornecedores: metricasBI.rankingFornecedores.slice(0, 5).map((f) => ({
         name: f.fornecedor,
         total: f.valorTotal,
@@ -584,6 +670,7 @@ function RelatoriosPage() {
         useTemplatePageSize: true,
       });
 
+      if (req !== requisicaoRef.current) return;
       const blob = new Blob([pdfBytes.slice().buffer as ArrayBuffer], {
         type: "application/pdf",
       });
@@ -687,7 +774,7 @@ function RelatoriosPage() {
             filename={`relatorio-executivo-contratos-${dataHojeLocalISO()}`}
             columns={colunasExportacao}
             rows={linhasExportacao}
-            disabled={loading}
+            disabled={loading || !!erro}
             onExportPdfOfficial={exportarPdfOficial}
             gerandoPdfOfficial={gerandoPdfOficial}
             pdfOfficialLabel="Baixar PDF Oficial"
@@ -844,7 +931,18 @@ function RelatoriosPage() {
       </div>
 
       {/* Governança Cruzada: PCA, Processos & Conformidade Lei 14.133 */}
-      {governanca && (
+      {!loading && !erro && strategicBI && (
+        <StrategicBIPanel bi={strategicBI} tenant={selecionado.nome} />
+      )}
+      {!loading && !erro && !governanca && (
+        <Alert>
+          <AlertTitle>Governança indisponível</AlertTitle>
+          <AlertDescription>
+            Não foi possível consultar todos os dados de processos e PCA.
+          </AlertDescription>
+        </Alert>
+      )}
+      {!loading && !erro && governanca && (
         <Card className="rounded-2xl border border-border/70 bg-card/90 shadow-2xs">
           <CardHeader className="pb-3">
             <CardTitle className="text-base flex items-center gap-2">
@@ -852,8 +950,8 @@ function RelatoriosPage() {
               Governança do Ciclo de Contratações ({new Date().getFullYear()})
             </CardTitle>
             <CardDescription className="text-xs">
-              Integração entre Planejamento (PCA), Processos Licitatórios e Enquadramento do Decreto
-              nº 12.343/2024.
+              Indicadores gerais de planejamento e processos da Secretaria, fora dos filtros
+              contratuais.
             </CardDescription>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-3">
@@ -879,26 +977,26 @@ function RelatoriosPage() {
               </p>
             </div>
             <div className="space-y-1 rounded-xl border border-border/60 bg-muted/20 p-3.5">
-              <p className="text-xs text-muted-foreground">Conformidade de Dispensas (Art. 75)</p>
+              <p className="text-xs text-muted-foreground">Triagem de estimativas de dispensa</p>
               <div className="flex items-center gap-2">
                 {governanca.dispensasAcimaTeto > 0 ? (
                   <Badge
                     variant="outline"
                     className="border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300"
                   >
-                    {governanca.dispensasAcimaTeto} acima de R$ 62.725,58
+                    {governanca.dispensasAcimaTeto} acima da referência configurada
                   </Badge>
                 ) : (
                   <Badge
                     variant="outline"
                     className="border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
                   >
-                    Dentro do teto vigente
+                    Nenhuma estimativa acima da referência
                   </Badge>
                 )}
               </div>
               <p className="text-xs text-muted-foreground">
-                Referência: Decreto Federal nº 12.343/2024
+                Triagem indicativa, não atesta conformidade legal.
               </p>
             </div>
           </CardContent>

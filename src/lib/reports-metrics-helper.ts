@@ -12,6 +12,7 @@ export interface ProcessoResumo {
 export interface ContratoResumo {
   id: string;
   supplier_name: string;
+  supplier_id?: string | null;
   total_value: number;
   status: string;
 }
@@ -58,7 +59,7 @@ export function calcularMetricasBI(
   // Soma consumos líquidos (descontando estornos / reversals) apenas dos contratos na base ativa apurada
   let executedRaw = 0;
   for (const m of movimentos) {
-    if (contratosAtivos.length > 0 && !activeContractIds.has(m.contract_id)) continue;
+    if (!activeContractIds.has(m.contract_id)) continue;
     // total_value tem precedência (vem do banco); fallback: quantity * unit_price
     const subtotal =
       m.total_value != null
@@ -75,24 +76,17 @@ export function calcularMetricasBI(
   const percentualExecucao = totalContratado > 0 ? (totalExecutadoOF / totalContratado) * 100 : 0;
 
   // Agrupamento por fornecedor (considerando contratos da base filtrada ativa)
-  const mapaFornecedor: Record<string, { valorTotal: number; qtdContratos: number }> = {};
+  const mapaFornecedor = new Map<string, MetricasBI["rankingFornecedores"][number]>();
   for (const c of contratosAtivos) {
     const nome = c.supplier_name?.trim() || "Fornecedor não identificado";
-    if (!mapaFornecedor[nome]) {
-      mapaFornecedor[nome] = { valorTotal: 0, qtdContratos: 0 };
-    }
-    mapaFornecedor[nome].valorTotal = roundMoney(
-      mapaFornecedor[nome].valorTotal + (Number(c.total_value) || 0),
-    );
-    mapaFornecedor[nome].qtdContratos += 1;
+    const chave = c.supplier_id ? `id:${c.supplier_id}` : `nome:${nome}`;
+    const dados = mapaFornecedor.get(chave) ?? { fornecedor: nome, valorTotal: 0, qtdContratos: 0 };
+    dados.valorTotal = roundMoney(dados.valorTotal + (Number(c.total_value) || 0));
+    dados.qtdContratos += 1;
+    mapaFornecedor.set(chave, dados);
   }
 
-  const rankingFornecedores = Object.entries(mapaFornecedor)
-    .map(([fornecedor, dados]) => ({
-      fornecedor,
-      valorTotal: dados.valorTotal,
-      qtdContratos: dados.qtdContratos,
-    }))
+  const rankingFornecedores = [...mapaFornecedor.values()]
     .sort((a, b) => b.valorTotal - a.valorTotal)
     .slice(0, 5);
 
