@@ -19,7 +19,11 @@ function parsePortalEntrada(value: unknown): PortalEntrada | undefined {
 export const Route = createFileRoute("/entrar")({
   validateSearch: (search: Record<string, unknown>) => {
     const portal = parsePortalEntrada(search["portal"]);
-    return portal ? { portal } : {};
+    return portal
+      ? { portal }
+      : search["demonstracao"] === true || search["demonstracao"] === "true"
+        ? { demonstracao: true }
+        : {};
   },
   head: () => ({
     meta: [
@@ -42,7 +46,7 @@ export const Route = createFileRoute("/entrar")({
 });
 
 function Entrar() {
-  const { portal } = Route.useSearch();
+  const { portal, demonstracao } = Route.useSearch();
   const { signIn, session, loading } = useAuth();
   const navigate = useNavigate();
   const irParaPortal = useCallback(
@@ -55,9 +59,13 @@ function Entrar() {
         void navigate({ to: "/suporte", replace });
         return;
       }
+      if (demonstracao) {
+        void navigate({ to: "/cadastro", search: { plano: "" }, replace });
+        return;
+      }
       void navigate({ to: "/painel", replace });
     },
-    [navigate, portal],
+    [navigate, portal, demonstracao],
   );
   const [email, setEmail] = useState("");
   const [senha, setSenha] = useState("");

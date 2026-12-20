@@ -1,6 +1,7 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { CheckCircle2, Loader2 } from "lucide-react";
+import { CommercialTrialForm } from "@/components/commercial-trial-form";
 import { AuthShell } from "@/components/auth-shell";
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
@@ -8,6 +9,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 export const Route = createFileRoute("/cadastro")({
+  validateSearch: (search: Record<string, unknown>) =>
+    typeof search["plano"] === "string" ? { plano: search["plano"] } : {},
   head: () => ({
     meta: [
       { title: "Criar conta — Gestão de Fornecedores da Saúde" },
@@ -29,8 +32,8 @@ export const Route = createFileRoute("/cadastro")({
 });
 
 function Cadastro() {
-  const { signUp } = useAuth();
-  const navigate = useNavigate();
+  const { signUp, session, loading } = useAuth();
+  const { plano } = Route.useSearch();
   const [nome, setNome] = useState("");
   const [email, setEmail] = useState("");
   const [senha, setSenha] = useState("");
@@ -56,7 +59,30 @@ function Cadastro() {
       setConfirmacaoPendente(true);
       return;
     }
-    navigate({ to: "/painel" });
+    // The authenticated form appears when Auth publishes the new session.
+  }
+
+  if (loading)
+    return (
+      <AuthShell title="Cadastro" subtitle="Consultando sessão.">
+        <Loader2 className="h-5 w-5 animate-spin" aria-hidden />
+      </AuthShell>
+    );
+
+  if (session) {
+    return (
+      <AuthShell
+        title="Demonstração de 15 dias"
+        subtitle="Solicite seu ambiente institucional ou acesse o portal existente."
+      >
+        <CommercialTrialForm
+          key={session.user.id}
+          userId={session.user.id}
+          initialPlan={plano ?? ""}
+          emailConfirmed={!!session.user.email_confirmed_at}
+        />
+      </AuthShell>
+    );
   }
 
   if (confirmacaoPendente) {
@@ -68,19 +94,24 @@ function Cadastro() {
         <div className="flex items-start gap-3 rounded-md bg-primary/10 p-3 text-sm">
           <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
           <p className="text-foreground">
-            Confirme seu cadastro acessando o link enviado a <strong>{email}</strong>. Depois, faça
-            login normalmente.
+            Confirme seu cadastro acessando o link enviado a <strong>{email}</strong>. Depois, entre
+            para completar a solicitação de demonstração.
           </p>
         </div>
         <Button asChild variant="outline" className="mt-4 w-full">
-          <Link to="/entrar">Ir para o login</Link>
+          <Link to="/entrar" search={{ demonstracao: true }}>
+            Confirmar e entrar
+          </Link>
         </Button>
       </AuthShell>
     );
   }
 
   return (
-    <AuthShell title="Criar conta" subtitle="Cadastre-se para acessar a plataforma.">
+    <AuthShell
+      title="Criar conta"
+      subtitle="Crie sua conta para solicitar 15 dias de demonstração, sem cobrança automática."
+    >
       <form onSubmit={aoEnviar} className="space-y-4">
         <div className="space-y-2">
           <Label htmlFor="nome">Nome completo</Label>
@@ -132,7 +163,11 @@ function Cadastro() {
       </form>
       <p className="mt-4 text-center text-sm text-muted-foreground">
         Já tem conta?{" "}
-        <Link to="/entrar" className="text-primary underline-offset-4 hover:underline">
+        <Link
+          to="/entrar"
+          search={{ demonstracao: true }}
+          className="text-primary underline-offset-4 hover:underline"
+        >
           Entrar
         </Link>
       </p>

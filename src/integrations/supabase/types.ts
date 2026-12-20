@@ -1954,6 +1954,38 @@ export type Database = {
         }
         Relationships: []
       }
+      platform_trial_requests: {
+        Row: {
+          id: string
+          requester_id: string
+          organization_name: string
+          contact_email: string
+          plan_id: string
+          status: string
+          tenant_id: string | null
+          created_at: string
+          reviewed_at: string | null
+          reviewed_by: string | null
+        }
+        Insert: never
+        Update: never
+        Relationships: [
+          {
+            foreignKeyName: "platform_trial_requests_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "platform_plans"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "platform_trial_requests_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: true
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       platform_staff: {
         Row: {
           activated_at: string | null
@@ -4898,6 +4930,37 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      confirm_verified_platform_payment: {
+        Args: {
+          p_invoice_id: string
+          p_external_reference: string
+          p_provider: string
+          p_event_id: string
+          p_amount_cents: number
+          p_currency: string
+          p_live: boolean
+        }
+        Returns: Json
+      }
+      list_public_commercial_plans: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          id: string
+          name: string
+          description: string
+          monthly_fee: number
+          max_users: number
+          modules: Json
+        }[]
+      }
+      submit_platform_trial_request: {
+        Args: { p_organization_name: string; p_plan_id: string }
+        Returns: string
+      }
+      review_platform_trial_request: {
+        Args: { p_request_id: string; p_approve: boolean }
+        Returns: string | null
+      }
       accept_my_tenant_invitations: {
         Args: Record<PropertyKey, never>
         Returns: number

@@ -237,6 +237,11 @@ async function verifyAuthenticatedTenant(scenario) {
   });
 
   try {
+    await page.goto(`${appUrl}/`, { waitUntil: "domcontentloaded" });
+    await page.getByRole("heading", { name: "Planos para sua organização" }).waitFor();
+    await page.getByRole("link", { name: "Solicitar demonstração", exact: true }).first().click();
+    await page.getByRole("heading", { name: "Criar conta", exact: true }).waitFor();
+    console.log("PASS SaaS: public plan catalogue and trial registration");
     await page.goto(`${appUrl}/entrar?portal=secretaria`, {
       waitUntil: "networkidle",
     });

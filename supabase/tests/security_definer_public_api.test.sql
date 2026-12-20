@@ -37,13 +37,14 @@ SELECT extensions.is(
      AND p.prosecdef
      AND pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE')
      AND p.oid NOT IN (
+       'public.list_public_commercial_plans()'::regprocedure,
        'public.get_supplier_portal_data(text)'::regprocedure,
        'public.submit_supplier_portal_document(text,uuid,text,text,text,text,text,date)'::regprocedure,
        'public.get_procurement_quote_portal_data(text)'::regprocedure,
        'public.submit_procurement_quote_portal(text,jsonb)'::regprocedure
      )),
   0,
-  'only the four individually named token portal SECURITY DEFINER functions can be executed by anon'
+  'only the four token portals and explicit read-only public catalogue are executable by anon'
 );
 
 SELECT extensions.is(
@@ -69,6 +70,7 @@ SELECT extensions.is(
    WHERE n.nspname = 'public'
      AND p.prosecdef
      AND pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE')
+     AND p.oid <> 'public.list_public_commercial_plans()'::regprocedure
      AND pg_catalog.pg_get_functiondef(p.oid) NOT ILIKE '%auth.uid()%'
      AND pg_catalog.pg_get_functiondef(p.oid) NOT ILIKE '%app_auth.%'),
   0,

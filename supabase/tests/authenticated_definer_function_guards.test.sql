@@ -3,7 +3,7 @@
 -- All checks run against a disposable local Supabase database in CI.
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT extensions.plan(98);
+SELECT extensions.plan(101);
 
 SELECT extensions.is(
  (SELECT count(*)::integer
@@ -11,8 +11,8 @@ SELECT extensions.is(
   JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace
   WHERE n.nspname='public' AND p.prosecdef
     AND pg_catalog.has_function_privilege('authenticated',p.oid,'EXECUTE')),
- 83,
- 'the explicitly inventoried authenticated SECURITY DEFINER API surface remains exactly 83 functions'
+ 86,
+ 'the explicitly inventoried authenticated SECURITY DEFINER API surface remains exactly 86 functions'
 );
 
 SELECT extensions.is(
@@ -23,13 +23,14 @@ SELECT extensions.is(
     AND pg_catalog.has_function_privilege('authenticated',p.oid,'EXECUTE')
     AND pg_catalog.has_function_privilege('anon',p.oid,'EXECUTE')
     AND p.oid NOT IN (
+      'public.list_public_commercial_plans()'::regprocedure,
       'public.get_supplier_portal_data(text)'::regprocedure,
       'public.submit_supplier_portal_document(text,uuid,text,text,text,text,text,date)'::regprocedure,
       'public.get_procurement_quote_portal_data(text)'::regprocedure,
       'public.submit_procurement_quote_portal(text,jsonb)'::regprocedure
     )),
  0,
- 'no authenticated SECURITY DEFINER function outside the four token portals is executable by anon'
+ 'no authenticated SECURITY DEFINER function outside the four token portals and read-only public catalogue is executable by anon'
 );
 
 SELECT extensions.is(
@@ -45,6 +46,9 @@ SELECT extensions.is(
 
 WITH reviewed(signature, test_name, required_fragments) AS (
  VALUES
+ ('public.list_public_commercial_plans()','public catalogue returns only active commercial plans',ARRAY['%FROM public.platform_plans%','%WHERE p.is_active%']::text[]),
+ ('public.submit_platform_trial_request(text,text)','trial request binds confirmed applicant and serializes retries',ARRAY['%auth.uid()%','%email_confirmed_at%','%pg_advisory_xact_lock%']::text[]),
+ ('public.review_platform_trial_request(uuid,boolean)','trial approval is Master-only and atomic',ARRAY['%app_auth.is_platform_admin()%','%FOR UPDATE%','%create_tenant_with_admin_commercial%']::text[]),
  ('public.activate_my_platform_staff()','activate_my_platform_staff binds activation to the current authenticated and confirmed account',ARRAY['%auth.uid()%','%email_confirmed_at%']::text[]),
  ('public.activate_my_platform_support_agent()','activate_my_platform_support_agent binds activation to the current authenticated and confirmed account',ARRAY['%auth.uid()%','%email_confirmed_at%']::text[]),
  ('public.can_invite_platform_staff(text)','can_invite_platform_staff requires Master authorization',ARRAY['%app_auth.is_platform_admin()%']::text[]),

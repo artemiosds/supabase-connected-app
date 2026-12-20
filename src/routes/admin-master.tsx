@@ -30,6 +30,8 @@ import {
 } from "@/lib/admin-master-helper";
 import { MasterBillingSettings } from "@/components/admin-master-billing";
 import { AdminMasterOverview } from "@/components/admin-master-overview";
+import { AdminMasterTrialRequests } from "@/components/admin-master-trial-requests";
+import { getDefaultTrialWindow } from "@/lib/commercial-access";
 import { AdminMasterClients } from "@/components/admin-master-clients";
 import { AdminMasterPlans } from "@/components/admin-master-plans";
 import { AdminMasterAudit } from "@/components/admin-master-audit";
@@ -405,8 +407,7 @@ function AdminMaster() {
     const defaultPlan = planById.get("profissional");
     const baseDraft: Draft = {
       ...EMPTY_DRAFT,
-      trial_starts_at: new Date().toISOString(),
-      trial_ends_at: new Date(Date.now() + 14 * 86_400_000).toISOString(),
+      ...getDefaultTrialWindow(),
     };
     setDraft(
       defaultPlan
@@ -920,9 +921,9 @@ function AdminMaster() {
 
               {/* 2. CLIENTES E SECRETARIAS */}
               <TabsContent value="clientes" className="mt-0 space-y-6">
+                <AdminMasterTrialRequests onChange={refresh} />
                 <AdminMasterClients
                   tenants={tenants}
-
                   activeUsersByTenant={activeUsersByTenant}
                   aiEnabledByTenant={aiEnabledByTenant}
                   aiUsageByTenant={aiUsageByTenant}

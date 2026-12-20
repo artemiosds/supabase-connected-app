@@ -1,3 +1,11 @@
+## Fase 19 — Comercialização e demonstração (20/12/2026)
+
+- Página pública de planos usa projeção de catálogo ativo do banco, sem inventar mensalidades.
+- Cadastro de conta confirmada e solicitação de demonstração; análise Master em Clientes e Secretarias. Aprovação reutiliza provisionamento existente, cria uma organização isolada e inicia 15 dias. Sem cobrança automática. Um pedido por conta; aprovação idempotente.
+- Demonstração limitada a 5 usuários e cotas de IA conservadoras (até US$ 5 / 100 mil tokens, respeitando limites menores do plano). Ajuste de limites e ativação comercial após contratação são ações do Master.
+- Gate de rollout: migration nova, prova CI SQL/E2E e revisão SMS2. Não ativar gateway, alterar credenciais, disparar cobranças ou publicar preços estáticos. Restauração permanece manual.
+- Webhook valida provedor, referência, valor, moeda e ambiente de produção antes de quitar; a API legada sem verificação é desativada. Transação real depende de configuração e homologação do provedor.
+
 ## Fase 18 — Inteligência gerencial (20/12/2026)
 
 - Implementação em `/relatorios`: indicadores de vigência, comparação indicativa de estimativas e contratações, previsão de saldo contratual, fornecedores e fiscalização, exportação CSV/XLSX/impressão e anexo ao PDF executivo.

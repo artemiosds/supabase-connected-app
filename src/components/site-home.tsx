@@ -1,3 +1,4 @@
+import { PublicCommercialPlans } from "@/components/public-commercial-plans";
 import { Link } from "@tanstack/react-router";
 import {
   ArrowRight,
@@ -154,10 +155,10 @@ export function SiteHome() {
                 <ArrowRight className="h-4 w-4" aria-hidden />
               </Link>
               <a
-                href="#recursos"
+                href="#planos"
                 className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg border bg-background/80 px-6 text-sm font-semibold text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
               >
-                Conhecer os recursos
+                Planos e demonstração
                 <ChevronRight className="h-4 w-4" aria-hidden />
               </a>
             </div>
@@ -450,6 +451,7 @@ export function SiteHome() {
         </div>
       </section>
 
+      <PublicCommercialPlans />
       <section id="acesso" className="border-t bg-background">
         <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-6 px-5 py-12 sm:px-8 sm:py-14 md:flex-row md:items-center">
           <div>

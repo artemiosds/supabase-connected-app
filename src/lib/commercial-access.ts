@@ -74,3 +74,14 @@ export function calculateEstimatedMrr(tenants: CommercialTenant[]): number {
     return total + Math.max(0, Number(tenant.monthly_fee ?? 0));
   }, 0);
 }
+
+export const COMMERCIAL_TRIAL_DURATION_DAYS = 15;
+
+export function getDefaultTrialWindow(now = new Date()) {
+  return {
+    trial_starts_at: now.toISOString(),
+    trial_ends_at: new Date(
+      now.getTime() + COMMERCIAL_TRIAL_DURATION_DAYS * 86_400_000,
+    ).toISOString(),
+  };
+}

@@ -48,9 +48,10 @@ Deno.serve(async (request: Request) => {
   const gw = gwData as {
     provider: string;
     payments_enabled: boolean;
+    environment: string;
     credentials: Record<string, string>;
   };
-  if (!gw.payments_enabled) {
+  if (!gw.payments_enabled || gw.environment !== "production") {
     return jsonResponse({ ignored: true, reason: "payments_disabled" }, 200);
   }
 
@@ -59,7 +60,10 @@ Deno.serve(async (request: Request) => {
   const stripeSigHeader = request.headers.get("stripe-signature");
   const mpSigHeader = request.headers.get("x-signature");
 
-  if (gw.provider === "stripe" || providerHint === "stripe" || stripeSigHeader) {
+  if (providerHint && providerHint !== gw.provider)
+    return jsonResponse({ ignored: true, reason: "provider_mismatch" });
+
+  if (gw.provider === "stripe") {
     const signatureCheck = await verifyStripeWebhookSignature({
       webhookSecret: gw.credentials.webhook_secret,
       signatureHeader: stripeSigHeader,
@@ -82,7 +86,8 @@ Deno.serve(async (request: Request) => {
     const eventType = event.type ?? "";
     const isPaidCheckout =
       eventType === "checkout.session.completed" && obj["payment_status"] === "paid";
-    const isAsyncPaid = eventType === "checkout.session.async_payment_succeeded";
+    const isAsyncPaid =
+      eventType === "checkout.session.async_payment_succeeded" && obj["payment_status"] === "paid";
 
     if (!isPaidCheckout && !isAsyncPaid) {
       return jsonResponse({ received: true, ignored: true, type: eventType }, 200);
@@ -95,15 +100,32 @@ Deno.serve(async (request: Request) => {
         : typeof obj["client_reference_id"] === "string"
           ? obj["client_reference_id"]
           : null;
-    const externalRef = typeof obj["id"] === "string" ? obj["id"] : rawInvoiceId;
+    const externalRef = typeof obj["id"] === "string" ? obj["id"] : null;
+    const amount = obj["amount_total"];
+    if (
+      !rawInvoiceId ||
+      !UUID_REGEX.test(rawInvoiceId) ||
+      !externalRef ||
+      !event.id ||
+      typeof amount !== "number" ||
+      !Number.isSafeInteger(amount) ||
+      amount <= 0 ||
+      obj["currency"] !== "brl" ||
+      obj["livemode"] !== true
+    ) {
+      return jsonResponse({ ignored: true, reason: "payment_not_verified" });
+    }
 
     const { data: confirmResult, error: confirmError } = await adminClient.rpc(
-      "platform_billing_confirm_webhook_payment",
+      "confirm_verified_platform_payment",
       {
         p_external_reference: externalRef,
-        p_invoice_id: rawInvoiceId && UUID_REGEX.test(rawInvoiceId) ? rawInvoiceId : null,
+        p_invoice_id: rawInvoiceId,
         p_provider: "stripe",
-        p_event_id: event.id ?? null,
+        p_event_id: event.id,
+        p_amount_cents: amount,
+        p_currency: "BRL",
+        p_live: true,
       },
     );
     if (confirmError) {
@@ -114,7 +136,7 @@ Deno.serve(async (request: Request) => {
     return jsonResponse({ received: true, result: confirmResult }, 200);
   }
 
-  if (gw.provider === "mercado_pago" || providerHint === "mercado_pago") {
+  if (gw.provider === "mercado_pago") {
     const bodyJson = safeParseJsonObject(rawBody) as {
       type?: string;
       action?: string;
@@ -162,6 +184,9 @@ Deno.serve(async (request: Request) => {
       id?: string | number;
       status?: string;
       external_reference?: string;
+      transaction_amount?: number;
+      currency_id?: string;
+      live_mode?: boolean;
     };
 
     if (mpPayment.status !== "approved") {
@@ -169,13 +194,30 @@ Deno.serve(async (request: Request) => {
     }
 
     const extRef = mpPayment.external_reference ?? null;
+    const amount = mpPayment.transaction_amount;
+    if (
+      !extRef ||
+      !UUID_REGEX.test(extRef) ||
+      typeof amount !== "number" ||
+      !Number.isFinite(amount) ||
+      amount <= 0 ||
+      !Number.isSafeInteger(Math.round(amount * 100)) ||
+      mpPayment.currency_id !== "BRL" ||
+      mpPayment.live_mode !== true ||
+      String(mpPayment.id) !== paymentId
+    ) {
+      return jsonResponse({ ignored: true, reason: "payment_not_verified" });
+    }
     const { data: confirmResult, error: confirmError } = await adminClient.rpc(
-      "platform_billing_confirm_webhook_payment",
+      "confirm_verified_platform_payment",
       {
-        p_external_reference: extRef ?? paymentId,
-        p_invoice_id: extRef && UUID_REGEX.test(extRef) ? extRef : null,
+        p_external_reference: extRef,
+        p_invoice_id: extRef,
         p_provider: "mercado_pago",
-        p_event_id: String(mpPayment.id ?? paymentId),
+        p_event_id: paymentId,
+        p_amount_cents: Math.round(amount * 100),
+        p_currency: "BRL",
+        p_live: true,
       },
     );
     if (confirmError) {
