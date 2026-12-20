@@ -1,3 +1,12 @@
+## Fase 18 — Inteligência gerencial (20/12/2026)
+
+- Implementação em `/relatorios`: indicadores de vigência, comparação indicativa de estimativas e contratações, previsão de saldo contratual, fornecedores e fiscalização, exportação CSV/XLSX/impressão e anexo ao PDF executivo.
+- Comparação abrange processos concluídos com estimativa positiva e contratos elegíveis no recorte. Não certifica economia homologada nem conformidade legal.
+- Projeção linear com consumo líquido, descontando estornos, até 90 dias, mínimo de 30 dias de observação e consumo em dois dias distintos. Não mede estoque físico.
+- Dados submetidos às permissões RLS existentes, sem novas migrations ou registros de produção. Falhas nas fontes complementares são sinalizadas.
+- Validação automatizada: `strategic-bi.test.ts`, regressão de métricas/PDF e E2E de isolamento e CSV em duas Secretarias descartáveis. Consultar o GitHub Actions no SHA atual para comprovação.
+- Próximas etapas: Fase 19 (SaaS e comercialização) e Fase 20 (revisão geral e lançamento). Aceite operacional, restauração manual e integrações externas mantêm seus gates próprios.
+
 > **Estado consolidado em 16/11/2026.** O diagnóstico operacional detalhado está em [docs/GO-LIVE-CHECKLIST.md](docs/GO-LIVE-CHECKLIST.md).
 
 ## Correção do acesso ao assistente — 02/12/2026

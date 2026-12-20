@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatarMoeda } from "@/lib/contratacao";
 import type { CsvColumn } from "@/lib/csv-export";
-import type { StrategicBI } from "@/lib/strategic-bi";
+import { strategicSummary, type StrategicBI } from "@/lib/strategic-bi";
 
 type Row = { category: string; reference: string; indicator: string; value: string; note: string };
 const columns: CsvColumn<Row>[] = [
@@ -16,17 +16,6 @@ const columns: CsvColumn<Row>[] = [
 ];
 
 const number = (value: number | null) => (value === null ? "Indisponível" : String(value));
-
-export function strategicSummary(bi: StrategicBI): string[] {
-  return [
-    `Comparação indicativa estimado x contratado: ${bi.comparisonAvailable && bi.comparisons.length ? formatarMoeda(bi.difference) : "Sem base comparável"} (${bi.comparisons.length} processos).`,
-    "Diferença não representa economia homologada; verificar escopo e aditivos.",
-    `Vigências: ${bi.renewals} até 90 dias; ${bi.overdue} com data final vencida e status vigente.`,
-    `Saldo contratual: ${bi.critical} itens críticos/esgotados; ${bi.projected} esgotados ou com projeção até 30 dias.`,
-    `Fornecedores com vínculo vigente: ${bi.suppliers.length}. Documentação: ${bi.documentsAvailable ? "consultada" : "indisponível"}. Fiscalização: ${bi.inspectionsAvailable ? "consultada" : "indisponível"}.`,
-    "Projeção linear: consumo líquido dos últimos 90 dias, mínimo de 30 dias de cobertura e consumo em dois dias distintos. Não representa estoque físico.",
-  ];
-}
 
 export function StrategicBIPanel({ bi, tenant }: { bi: StrategicBI; tenant: string }) {
   const [risk, setRisk] = useState("todos");
@@ -79,14 +68,22 @@ export function StrategicBIPanel({ bi, tenant }: { bi: StrategicBI; tenant: stri
           rows={rows}
         />
       </div>
+      <p className="text-xs text-muted-foreground">
+        Indicadores dos registros visíveis na Secretaria. Exportação abrange o recorte contratual
+        principal, independentemente do filtro de risco da tabela.
+      </p>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {[
           [
             "Diferença estimado x contratado",
-            bi.comparisonAvailable && bi.comparisons.length
-              ? formatarMoeda(bi.difference)
-              : "Sem base comparável",
-            `${bi.comparisons.length} processos comparáveis`,
+            !bi.comparisonAvailable
+              ? "Indisponível"
+              : bi.comparisons.length
+                ? formatarMoeda(bi.difference)
+                : "Sem base comparável",
+            bi.comparisonAvailable
+              ? `${bi.comparisons.length} processos comparáveis`
+              : "Consulta de processos não concluída",
           ],
           ["Vigências em até 90 dias", bi.renewals, `${bi.overdue} com data final vencida`],
           ["Itens críticos ou esgotados", bi.critical, "Até 20% de saldo contratual"],

@@ -32,9 +32,10 @@ import {
   YAxis,
 } from "recharts";
 import { toast } from "sonner";
-import { StrategicBIPanel, strategicSummary } from "@/components/reports/strategic-bi-panel";
+import { StrategicBIPanel } from "@/components/reports/strategic-bi-panel";
 import {
   calculateStrategicBI,
+  strategicSummary,
   type BIItem,
   type BIProcess,
   type BIDocument,
@@ -431,8 +432,8 @@ function RelatoriosConteudo() {
     const termo = busca.trim().toLocaleLowerCase("pt-BR");
 
     return contratos.filter((c) => {
-      if (periodo === "ano_atual" && c.start_date && c.start_date < limiteAnoAtual) return false;
-      if (periodo === "12m" && c.start_date && c.start_date < limite12m) return false;
+      if (periodo === "ano_atual" && (!c.start_date || c.start_date < limiteAnoAtual)) return false;
+      if (periodo === "12m" && (!c.start_date || c.start_date < limite12m)) return false;
 
       if (filtroStatus === "vigentes") {
         if (c.status !== "active" && c.status !== "vigente") return false;

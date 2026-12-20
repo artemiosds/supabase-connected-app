@@ -144,3 +144,15 @@ describe("executive-report-pdf-helper", () => {
     expect(semLimite.margemRestante).toBe(0);
   });
 });
+
+it("usa governança verificada e anexo estratégico sem afirmar limites não apurados", () => {
+  const texto = buildExecutiveReportDocumentText({
+    ...criarPayloadBase(),
+    governanceNotes: ["Consulta de governança indisponível."],
+    strategicSummary: ["Saldo contratual: 2 itens críticos."],
+  });
+  expect(texto).toContain("Consulta de governança indisponível.");
+  expect(texto).toContain("ANEXO — INTELIGÊNCIA GERENCIAL");
+  expect(texto).toContain("Saldo contratual: 2 itens críticos.");
+  expect(texto).not.toContain("Limites de Dispensa de Licitação");
+});

@@ -165,7 +165,9 @@ export function buildExecutiveReportDocumentText(payload: ExecutiveReportPayload
     `Taxa de execução das OFs: ${formatPercent(kpis.percentualConsumo)}`,
     `Instrumentos Monitorados: ${Math.max(0, Math.trunc(safeFinite(kpis.totalContratos)))} (${Math.max(0, Math.trunc(safeFinite(kpis.contratosVigentes)))} vigentes)`,
     "",
-    "3. CONFORMIDADE LEGAL & GOVERNANÇA (LEI 14.133/2021 & PCA)",
+    payload.governanceNotes
+      ? "3. GOVERNANÇA E PLANEJAMENTO (PCA)"
+      : "3. CONFORMIDADE LEGAL & GOVERNANÇA (LEI 14.133/2021 & PCA)",
     ...(payload.governanceNotes ?? [
       `Aderência ao Plano de Contratações Anual (PCA): ${formatPercent(gov.aderenciaPcaPercent)} de demandas cumpridas (${Math.max(0, Math.trunc(safeFinite(gov.demandasConvertidas)))} de ${Math.max(0, Math.trunc(safeFinite(gov.totalDemandasPca)))}).`,
       "Limites de Dispensa de Licitação (art. 75, I e II):",

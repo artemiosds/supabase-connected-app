@@ -1,3 +1,4 @@
+import { formatarMoeda } from "./contratacao";
 import {
   calcularQuantidadeConsumida,
   calcularSaldoDisponivel,
@@ -209,3 +210,14 @@ export function calculateStrategicBI(input: {
 }
 
 export type StrategicBI = ReturnType<typeof calculateStrategicBI>;
+
+export function strategicSummary(bi: StrategicBI): string[] {
+  return [
+    `Comparação indicativa estimado x contratado: ${!bi.comparisonAvailable ? "Consulta indisponível" : bi.comparisons.length ? `${formatarMoeda(bi.difference)} (${bi.comparisons.length} processos)` : "Sem base comparável"}.`,
+    "Diferença não representa economia homologada; verificar escopo e aditivos.",
+    `Vigências: ${bi.renewals} até 90 dias; ${bi.overdue} com data final vencida e status vigente.`,
+    `Saldo contratual: ${bi.critical} itens críticos/esgotados; ${bi.projected} esgotados ou com projeção até 30 dias.`,
+    `Fornecedores com vínculo vigente: ${bi.suppliers.length}. Documentação: ${bi.documentsAvailable ? "consultada" : "indisponível"}. Fiscalização: ${bi.inspectionsAvailable ? "consultada" : "indisponível"}.`,
+    "Projeção linear: consumo líquido dos últimos 90 dias, mínimo de 30 dias de cobertura e consumo em dois dias distintos. Não representa estoque físico.",
+  ];
+}
