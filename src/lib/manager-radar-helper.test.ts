@@ -73,7 +73,7 @@ describe("manager-radar-helper", () => {
   });
 
   describe("consolidarRadarGestor", () => {
-    it("para Oriximiná (IBGE 1505304), consolida SIOPS em 19,5% e FNS estimado corretamente", () => {
+    it("não atesta conformidade do SIOPS com referências ilustrativas", () => {
       const resumo = consolidarRadarGestor({
         tenant: {
           id: "t-orx",
@@ -89,7 +89,9 @@ describe("manager-radar-helper", () => {
       expect(resumo.saude.siops.cumpreLimite).toBe(true);
       expect(resumo.saude.siops.percentualAplicado).toBe(19.5);
       expect(resumo.saude.totalFns).toBe(32450000);
-      expect(resumo.riscoGeral).toBe("estavel");
+      expect(resumo.riscoGeral).toBe("alerta");
+      expect(resumo.diagnosticoExecutivo).toContain("não homologados");
+      expect(resumo.diagnosticoExecutivo).not.toContain("19,5%");
     });
 
     it("distribui corretamente contratos vigentes em vencidos, dias30, dias60 e emDia e soma valores", () => {
@@ -119,19 +121,26 @@ describe("manager-radar-helper", () => {
       expect(resumo.diagnosticoExecutivo).toContain("14.133/2021");
     });
 
-    it("resiste a contratos nulos/vazios e tenant sem IBGE usando fallback padrão", () => {
+    it("não atribui município fictício a tenant sem IBGE", () => {
       const resumo = consolidarRadarGestor({
         tenant: null,
         contratos: null,
       });
 
-      expect(resumo.saude.codIbge).toBe("1505304");
+      expect(resumo.saude.codIbge).toBe("");
       expect(resumo.contratos.totalVigentes).toBe(0);
       expect(resumo.contratos.valorTotalVigente).toBe(0);
       expect(resumo.contratos.totalEmRiscoImediato).toBe(0);
       expect(resumo.processosParadosTotal).toBe(0);
-      expect(resumo.riscoGeral).toBe("estavel");
+      expect(resumo.riscoGeral).toBe("alerta");
     });
+  });
+
+  it("não apresenta processos indisponíveis como zero", () => {
+    const resumo = consolidarRadarGestor({ processosParadosTotal: null });
+    expect(resumo.processosParadosTotal).toBeNull();
+    expect(resumo.riscoGeral).toBe("alerta");
+    expect(resumo.diagnosticoExecutivo).toContain("indicadores de processos indisponíveis");
   });
 
   describe("gerarDiagnosticoExecutivo", () => {

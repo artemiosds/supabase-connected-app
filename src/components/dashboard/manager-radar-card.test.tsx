@@ -13,7 +13,7 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 
 describe("ManagerRadarCard", () => {
-  it("renderiza no estado estável com badge verde 'Governança Regular' e percentual SIOPS", () => {
+  it("não exibe como oficiais dados ilustrativos do SIOPS e FNS", () => {
     const radar = consolidarRadarGestor({
       tenant: { ibge_code: "1505304", trade_name: "Oriximiná" },
       contratos: [{ id: "c1", status: "vigente", end_date: "2027-03-01", total_value: 150000 }],
@@ -24,9 +24,9 @@ describe("ManagerRadarCard", () => {
     render(<ManagerRadarCard radar={radar} />);
 
     expect(screen.getByText("Radar do Gestor Executivo")).toBeInTheDocument();
-    expect(screen.getByText("Governança Regular")).toBeInTheDocument();
-    expect(screen.getByText("19,5%")).toBeInTheDocument();
-    expect(screen.getByText("Meta Cumprida")).toBeInTheDocument();
+    expect(screen.getByText("Atenção de Gestão")).toBeInTheDocument();
+    expect(screen.queryByText("19,5%")).not.toBeInTheDocument();
+    expect(screen.getByText("Dados não homologados")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Gerenciar Aditivos e Prazos/i })).toHaveAttribute(
       "href",
       "/contratos",

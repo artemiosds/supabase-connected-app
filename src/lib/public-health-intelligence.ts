@@ -61,11 +61,13 @@ export function obterDadosInteligenciaSaude(params: {
   totalFns?: number | undefined;
   bimestreReferencia?: string | undefined;
 }): DadosSaudeMunicipal {
-  const cod = params.codIbge?.replace(/\D/g, "").slice(0, 7) || "1505304";
+  const cod = params.codIbge?.replace(/\D/g, "").slice(0, 7) || "";
   const isOriximina =
     cod === "1505304" || (params.municipio ?? "").toLowerCase().includes("oriximin");
-  const mun = params.municipio?.trim() || (isOriximina ? "Oriximiná" : `Município IBGE ${cod}`);
-  const estado = (params.uf?.trim() || "PA").toUpperCase().slice(0, 2);
+  const mun =
+    params.municipio?.trim() ||
+    (isOriximina ? "Oriximiná" : cod ? `Município IBGE ${cod}` : "Município não informado");
+  const estado = (params.uf?.trim() || (isOriximina ? "PA" : "")).toUpperCase().slice(0, 2);
   const ano = params.exercicio || new Date().getFullYear();
 
   const receitaOverride = sanitizePositiveNumber(params.receitaImpostosTransferencias);
@@ -74,7 +76,10 @@ export function obterDadosInteligenciaSaude(params: {
   const bimestre = params.bimestreReferencia?.trim() || undefined;
 
   const hasCustomValues =
-    receitaOverride !== undefined || despesaOverride !== undefined || fnsOverride !== undefined;
+    receitaOverride !== undefined &&
+    receitaOverride > 0 &&
+    despesaOverride !== undefined &&
+    fnsOverride !== undefined;
 
   const totalFns = fnsOverride ?? (isOriximina ? 32450000 : 25000000);
   const blocosFns: BlocoRepasseFns[] = [
@@ -199,8 +204,8 @@ export function buildParecerTecnicoSaudeDocumentText(
 
   const fonteResumo =
     dados.origemDados === "informado"
-      ? `Dados Oficiais Homologados Informados${dados.bimestreReferencia ? ` (${dados.bimestreReferencia})` : ""}`
-      : `Parâmetros de Referência${dados.bimestreReferencia ? ` (${dados.bimestreReferencia})` : ""}`;
+      ? `Valores informados manualmente, não verificados${dados.bimestreReferencia ? ` (${dados.bimestreReferencia})` : ""}`
+      : `SIMULAÇÃO — parâmetros ilustrativos, não oficiais${dados.bimestreReferencia ? ` (${dados.bimestreReferencia})` : ""}`;
 
   const impacto =
     opcoes?.valorContratacao != null
@@ -208,8 +213,8 @@ export function buildParecerTecnicoSaudeDocumentText(
       : null;
 
   const situacaoSiops = dados.siops.cumpreLimite
-    ? `CUMPRIDO COM FOLGA FISCAL (Percentual de ${dados.siops.percentualAplicado.toFixed(1).replace(".", ",")}% frente ao mínimo constitucional de 15,0%)`
-    : `ALERTA DE ATENÇÃO FISCAL (Percentual de ${dados.siops.percentualAplicado.toFixed(1).replace(".", ",")}% abaixo do mínimo constitucional de 15,0%)`;
+    ? `ACIMA DO LIMITE NA SIMULAÇÃO (Percentual de ${dados.siops.percentualAplicado.toFixed(1).replace(".", ",")}% frente ao mínimo constitucional de 15,0%)`
+    : `ABAIXO DO LIMITE NA SIMULAÇÃO (Percentual de ${dados.siops.percentualAplicado.toFixed(1).replace(".", ",")}% abaixo do mínimo constitucional de 15,0%)`;
 
   const linhasBlocos = dados.blocosFns
     .map(
@@ -224,7 +229,8 @@ export function buildParecerTecnicoSaudeDocumentText(
 
   const numeroConclusao = impacto ? "5" : "4";
 
-  return `# PARECER TÉCNICO DE DISPONIBILIDADE E CONFORMIDADE EM SAÚDE PÚBLICA
+  return `# MINUTA DE PARECER TÉCNICO EM SAÚDE PÚBLICA
+RASCUNHO — NÃO ATESTA CONFORMIDADE OU DISPONIBILIDADE ORÇAMENTÁRIA.
 SECRETARIA / ÓRGÃO: ${sec.toUpperCase()}
 MUNICÍPIO: ${dados.municipio.toUpperCase()} - ${dados.uf} | CÓDIGO IBGE: ${dados.codIbge}
 EXERCÍCIO DE REFERÊNCIA: ${dados.exercicio} | FONTE: ${fonteResumo.toUpperCase()}
@@ -246,12 +252,12 @@ Nos termos do art. 198, § 2º, inciso III da Constituição Federal e da Lei Co
 - Situação do Enquadramento Constitucional: ${situacaoSiops}
 
 ## 3. TRANSFERÊNCIAS FEDERAIS — FUNDO NACIONAL DE SAÚDE (FNS)
-Para o exercício de ${dados.exercicio}, o montante de transferências federais fundo a fundo via FNS totaliza R$ ${dados.totalFns.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}, distribuídos nos blocos de custeio:
+Para o exercício de ${dados.exercicio}, o montante de referência/informado de transferências FNS é R$ ${dados.totalFns.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}, com distribuição meramente ilustrativa nos blocos de custeio:
 
 ${linhasBlocos}
 ${blocoImpacto}
-## ${numeroConclusao}. CONCLUSÃO E ATESTADO DE INSTRUÇÃO PROCESSUAL
-Atesta-se, para os devidos fins de instrução de Estudos Técnicos Preliminares (ETP), Termos de Referência (TR) e procedimentos de dispensa, inexigibilidade ou licitação sob a égide da Lei Federal nº 14.133/2021, que o município mantém conformidade com as diretrizes da Lei Complementar nº 141/2012 e conta com previsão orçamentária no FMS para a cobertura das despesas inerentes à assistência à saúde pública.
+## ${numeroConclusao}. CONCLUSÃO PRELIMINAR
+Conferir valores, fontes, período, demonstrativos oficiais e dotação orçamentária com os responsáveis competentes antes de qualquer utilização processual. Esta minuta não certifica cumprimento constitucional, saldo disponível, habilitação ou autorização de despesa.
 
 ${opcoes?.responsavelNome ? `\n___________________________________\n${opcoes.responsavelNome}\n${opcoes?.cargo || "Responsável Técnico / Gestor do FMS"}` : ""}`;
 }
@@ -285,7 +291,8 @@ export function gerarMinutaFundamentacaoSaude14133(
     : "";
 
   return `ADEQUAÇÃO ORÇAMENTÁRIA E CONFORMIDADE CONSTITUCIONAL (LEI 14.133/2021 E EC 29/2000):
-Declara-se que a presente contratação destina-se a atender às demandas assistenciais e operacionais do Sistema Único de Saúde no Município de ${dados.municipio}/${dados.uf} (Código IBGE ${dados.codIbge}).${trechoObjeto}
-A despesa encontra respaldo no orçamento do Fundo Municipal de Saúde (FMS), integrando as Ações e Serviços Públicos de Saúde (ASPS), cuja execução orçamentária atende ao piso constitucional do art. 198, § 2º da CF/88 e Lei Complementar nº 141/2012 (percentual ${dados.origemDados === "informado" ? "homologado" : "estimado"} de ${percFmt}% frente ao mínimo exigido de 15,0%, com margem de conformidade de R$ ${folgaFmt}).
-Recursos vinculados adicionais: Transferências regulares fundo a fundo do Fundo Nacional de Saúde (FNS), nos blocos de custeio pertinentes ao objeto desta contratação.${trechoImpacto}`;
+MINUTA PARA REVISÃO — NÃO ATESTA DISPONIBILIDADE ORÇAMENTÁRIA.
+A contratação proposta destina-se a atender às demandas assistenciais e operacionais do Sistema Único de Saúde no Município de ${dados.municipio}/${dados.uf} (Código IBGE ${dados.codIbge}).${trechoObjeto}
+Conferir dotação no FMS e enquadramento em ASPS. O cálculo ${dados.origemDados === "informado" ? "com valores informados e não verificados" : "ilustrativo, sem dados oficiais"} resulta em ${percFmt}% frente ao mínimo de referência de 15,0%, com diferença calculada de R$ ${folgaFmt}.
+Verificar eventuais recursos vinculados do FNS e sua pertinência ao objeto antes de concluir a instrução.${trechoImpacto}`;
 }

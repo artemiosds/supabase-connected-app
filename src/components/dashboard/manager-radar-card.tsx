@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatarMoeda } from "@/lib/contratacao";
+import { DIAS_PROCESSO_PARADO } from "@/lib/process-stagnation";
 import type { NivelRiscoGestao, ResumoRadarGestor } from "@/lib/manager-radar-helper";
 
 export interface ManagerRadarCardProps {
@@ -83,6 +84,7 @@ export function ManagerRadarCard({
   const riscoMeta = RISCO_CONFIG[radar.riscoGeral];
   const RiscoIcon = riscoMeta.Icon;
 
+  const saudeInformada = radar.saude.origemDados === "informado";
   const percentualSiopsFmt = radar.saude.siops.percentualAplicado.toFixed(1).replace(".", ",");
   const metaSiopsFmt = radar.saude.siops.metaConstitucional.toFixed(1).replace(".", ",");
   const valorRiscoImediato =
@@ -133,7 +135,8 @@ export function ManagerRadarCard({
                   Saúde &amp; Constitucional
                 </span>
                 <Badge variant="secondary" className="text-[10px]">
-                  {radar.saude.municipio}/{radar.saude.uf} · SIOPS
+                  {radar.saude.municipio}
+                  {radar.saude.uf ? `/${radar.saude.uf}` : ""} · SIOPS
                 </Badge>
               </div>
 
@@ -141,15 +144,17 @@ export function ManagerRadarCard({
                 <div>
                   <p className="text-[11px] text-muted-foreground">Aplicação em ASPS (EC 29)</p>
                   <p className="text-2xl font-bold tracking-tight text-foreground">
-                    {percentualSiopsFmt}%
+                    {saudeInformada ? `${percentualSiopsFmt}%` : "—"}
                   </p>
                 </div>
-                {radar.saude.siops.cumpreLimite ? (
+                {!saudeInformada ? (
+                  <Badge variant="secondary">Dados não homologados</Badge>
+                ) : radar.saude.siops.cumpreLimite ? (
                   <Badge
                     variant="outline"
                     className="border-emerald-500/30 bg-emerald-500/15 text-[11px] text-emerald-700 dark:text-emerald-400"
                   >
-                    Meta Cumprida
+                    Acima do mínimo informado
                   </Badge>
                 ) : (
                   <Badge
@@ -172,7 +177,7 @@ export function ManagerRadarCard({
                 <div className="flex items-center justify-between text-muted-foreground">
                   <span>Repasses FNS (anual)</span>
                   <span className="font-semibold text-foreground">
-                    {formatarMoeda(radar.saude.totalFns)}
+                    {saudeInformada ? formatarMoeda(radar.saude.totalFns) : "—"}
                   </span>
                 </div>
               </div>
@@ -296,11 +301,15 @@ export function ManagerRadarCard({
                 <div className="space-y-0.5">
                   <p className="inline-flex items-center gap-1 text-xs font-medium text-foreground">
                     <Clock className="size-3.5 text-muted-foreground" aria-hidden />
-                    Processos parados (&gt; 15 dias)
+                    Processos parados (&gt; {DIAS_PROCESSO_PARADO} dias)
                   </p>
-                  <p className="text-lg font-bold text-foreground">{radar.processosParadosTotal}</p>
+                  <p className="text-lg font-bold text-foreground">
+                    {radar.processosParadosTotal ?? "—"}
+                  </p>
                 </div>
-                {radar.processosParadosTotal > 0 ? (
+                {radar.processosParadosTotal === null ? (
+                  <Badge variant="secondary">Dados indisponíveis</Badge>
+                ) : radar.processosParadosTotal > 0 ? (
                   <Badge
                     variant="outline"
                     className="border-amber-500/30 bg-amber-500/15 text-[11px] text-amber-700 dark:text-amber-400"

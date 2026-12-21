@@ -33,6 +33,14 @@
 - Adicionados testes unitários do catálogo e teste E2E de reflow em 320, 390, 768 e 1280 px para ações comerciais, cadastro, login e visibilidade da senha. Testes em CI descartável; não registrar usuários nem disparar e-mails no SMS2.
 - CI de `618add0`: validação da aplicação e Bun nativo aprovados, formatação e monitoramento aprovados; banco/E2E aguardando conclusão na hora da revisão. Conferir resultados do novo SHA de implementação antes de declarar homologação completa.
 
+### Evidências da homologação e integridade dos indicadores (20/12/2026)
+
+- CI do commit `2fb3781`: 778 testes Vitest, 741 verificações pgTAP, Bun nativo, build, lint, TypeScript, Deno, formatação, auditoria de dependências/segredos e E2E autenticado aprovados. Restore sintético em banco descartável aprovado; não é restore real do SMS2.
+- E2E inclui fluxo comercial público, isolamento, compras/contratos, PCA, mapa comparativo, documentos Word privados, assinatura, relatórios e controles responsivos.
+- SMS2: 172 migrations registradas, 78 tabelas públicas com RLS e FORCE RLS, zero views acessíveis sem security_invoker, dois índices de pedidos de demonstração válidos e 22 Edge Functions ACTIVE. Advisor sem FK não indexada; proteção contra senhas vazadas continua desabilitada e exige revisão do plano/configuração.
+- Encontrados valores ilustrativos SIOPS/FNS exibidos como oficiais e relatórios de dossiê com indicadores de consumo e PCA preenchidos artificialmente. Correção: não atestar conformidade fiscal com referências, identificar minutas/simulações e encaminhar relatórios executivos e termos de recebimento aos módulos com dados reais. O CI da correção deve ser conferido.
+- Decisão: GO para piloto interno controlado após validação da revisão; NO-GO para venda irrestrita ou cobrança real até homologação externa e aceite institucional. Recuperação real segue manual; nenhum registro do SMS2 foi alterado.
+
 ## Fase 19 — Rollout controlado (20/12/2026)
 
 **Rollout SMS2 (20/12/2026):** migration `20261221000845_phase19_trial_intake` aplicada e reconciliada com o histórico remoto; Edge Function `platform-billing-webhook` versão 40 ativa, três arquivos conferidos com o código-fonte. CI de implementação no commit `740ad802` aprovado (773 testes unitários, 734 testes de banco e E2E). Verificados quatro planos ativos, RLS forçada nos pedidos, ausência de acesso direto anônimo e confirmação de pagamento exclusiva da função de serviço verificada. Uma organização existente preservada, zero pedidos, zero faturas e zero gateways habilitados. Não houve restauração de backup, nem cobrança ou contratação real; homologação do provedor e aceite operacional continuam como gates de lançamento.

@@ -54,9 +54,9 @@ const ATALHOS_OFICIAIS_SAUDE = [
 ] as const;
 
 export function PublicHealthTab({ tenantId }: PublicHealthTabProps) {
-  const [codIbge, setCodIbge] = useState("1505304");
-  const [municipio, setMunicipio] = useState("Oriximiná");
-  const [uf, setUf] = useState("PA");
+  const [codIbge, setCodIbge] = useState("");
+  const [municipio, setMunicipio] = useState("");
+  const [uf, setUf] = useState("");
   const [exercicio, setExercicio] = useState(String(new Date().getFullYear()));
   const [tenantNome, setTenantNome] = useState<string | null>(null);
   const [gerandoPdf, setGerandoPdf] = useState(false);
@@ -182,7 +182,7 @@ export function PublicHealthTab({ tenantId }: PublicHealthTabProps) {
         valorContratacao: valorContratacaoNumero,
         objetoContratacao: objetoContratacao.trim() || undefined,
       });
-      const title = `Parecer Técnico de Saúde — ${dados.municipio}/${dados.uf}`;
+      const title = `Minuta de Parecer Técnico de Saúde — ${dados.municipio}/${dados.uf}`;
 
       const docxBytes = await buildDocxFromText(docText, title, "portrait");
       const model = await docxToModel(docxBytes);
@@ -198,18 +198,18 @@ export function PublicHealthTab({ tenantId }: PublicHealthTabProps) {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `Parecer_Tecnico_Saude_FMS_${dados.municipio}_${dados.exercicio}.pdf`;
+      a.download = `Minuta_Parecer_Tecnico_Saude_FMS_${dados.municipio}_${dados.exercicio}.pdf`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 
-      toast.success("Parecer Técnico Oficial gerado com sucesso!", {
+      toast.success("Minuta de parecer técnico gerada!", {
         description: "O arquivo PDF timbrado foi baixado para o seu computador.",
       });
     } catch (err) {
       console.error("Erro ao gerar PDF do parecer de saúde:", err);
-      toast.error("Erro ao gerar PDF do Parecer Técnico Oficial.");
+      toast.error("Erro ao gerar PDF da minuta de parecer.");
     } finally {
       setGerandoPdf(false);
     }
@@ -239,11 +239,11 @@ export function PublicHealthTab({ tenantId }: PublicHealthTabProps) {
               </Badge>
               {dados.origemDados === "informado" ? (
                 <Badge className="bg-emerald-600 text-[11px] hover:bg-emerald-600">
-                  Valores Oficiais Informados
+                  Valores informados (não verificados)
                 </Badge>
               ) : (
                 <Badge variant="secondary" className="text-[11px]">
-                  Parâmetros de Referência FNS/SIOPS
+                  Simulação ilustrativa FNS/SIOPS
                 </Badge>
               )}
             </div>
@@ -303,8 +303,8 @@ export function PublicHealthTab({ tenantId }: PublicHealthTabProps) {
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
             <span>
-              Painel com referências orçamentárias do SUS; você pode informar valores homologados do
-              SIOPS/FNS ou simular uma contratação abaixo.
+              Valores ilustrativos não são dados oficiais. Informe todos os valores e confira suas
+              fontes antes de utilizá-los; a ferramenta não certifica conformidade.
             </span>
             <div className="flex flex-wrap items-center gap-1.5">
               <Button
@@ -469,11 +469,11 @@ export function PublicHealthTab({ tenantId }: PublicHealthTabProps) {
         <CardHeader className="pb-2">
           <CardTitle className="flex items-center gap-2 text-sm text-primary">
             <FileText className="h-4 w-4" aria-hidden />
-            Instrução Processual e Dossiê Oficial (Lei nº 14.133/2021)
+            Minutas para instrução processual (Lei nº 14.133/2021)
           </CardTitle>
           <CardDescription className="text-xs">
-            Exporte documentos com timbrado oficial para juntada em processos de contratação ou
-            copie minutas de adequação orçamentária para ETPs e Termos de Referência da Saúde.
+            Exporte rascunhos timbrados para revisão técnica ou copie minutas para ETPs e TRs.
+            Não são atestados de conformidade ou disponibilidade orçamentária.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap items-center gap-2.5 pt-1">
@@ -488,7 +488,7 @@ export function PublicHealthTab({ tenantId }: PublicHealthTabProps) {
             ) : (
               <FileDown className="h-3.5 w-3.5" aria-hidden />
             )}
-            Emitir Parecer Técnico Oficial (PDF Timbrado)
+            Gerar Minuta de Parecer (PDF Timbrado)
           </Button>
           <Button
             type="button"
@@ -523,19 +523,19 @@ export function PublicHealthTab({ tenantId }: PublicHealthTabProps) {
             {dados.siops.cumpreLimite ? (
               <Badge className="gap-1 bg-emerald-600 text-white hover:bg-emerald-600">
                 <CheckCircle2 className="h-3 w-3" aria-hidden />
-                Limite Constitucional Cumprido (Mínimo {dados.siops.metaConstitucional}%)
+                Acima do mínimo no cálculo ({dados.siops.metaConstitucional}%)
               </Badge>
             ) : (
               <Badge variant="destructive" className="gap-1">
                 <ShieldAlert className="h-3 w-3" aria-hidden />
-                Abaixo do Mínimo Constitucional ({dados.siops.metaConstitucional}%)
+                Abaixo do mínimo no cálculo ({dados.siops.metaConstitucional}%)
               </Badge>
             )}
           </div>
         </CardHeader>
         <CardContent className="grid gap-3 sm:grid-cols-4">
           <div className="rounded-md border bg-background p-2.5">
-            <p className="text-[11px] text-muted-foreground">Percentual Aplicado em ASPS</p>
+            <p className="text-[11px] text-muted-foreground">Percentual calculado em ASPS</p>
             <p className="text-xl font-bold text-emerald-700 dark:text-emerald-400">
               {percentualFormatado}%
             </p>
@@ -571,7 +571,7 @@ export function PublicHealthTab({ tenantId }: PublicHealthTabProps) {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <CardTitle className="flex items-center gap-2 text-sm">
               <Building2 className="h-4 w-4 text-primary" aria-hidden />
-              Repasses por Bloco de Financiamento do FNS
+              Distribuição ilustrativa por bloco FNS
             </CardTitle>
             <Badge variant="outline" className="text-xs font-semibold">
               Total FNS estimado: {formatarMoeda(dados.totalFns)}

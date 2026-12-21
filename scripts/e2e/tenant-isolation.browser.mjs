@@ -309,6 +309,9 @@ async function verifyAuthenticatedTenant(scenario) {
     await page
       .getByRole("heading", { name: "Seu trabalho, com mais clareza.", exact: true })
       .waitFor();
+    await page.getByText("Dados não homologados", { exact: true }).waitFor();
+    assert.equal(await page.getByText("Meta Cumprida", { exact: true }).count(), 0);
+    console.log("PASS radar: reference health indicators cannot attest official compliance");
     await page.getByRole("link", { name: "Central de tarefas", exact: true }).first().click();
     await page.waitForURL(/#minhas-tarefas-titulo$/);
     const tasks = page.getByRole("region", { name: "Minhas Tarefas e Obrigações" });

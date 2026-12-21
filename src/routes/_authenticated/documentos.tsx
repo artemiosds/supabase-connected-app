@@ -586,20 +586,20 @@ function Documentos() {
       });
     }
 
-    const mun = municipioSecretaria.trim() || "Oriximiná";
-    const uf = ufSecretaria.trim().toUpperCase() || "PA";
-    const ibge = codigoIbgeSecretaria.replace(/\D/g, "") || "1505304";
+    const mun = municipioSecretaria.trim() || "Município não informado";
+    const uf = ufSecretaria.trim().toUpperCase();
+    const ibge = codigoIbgeSecretaria.replace(/\D/g, "");
     items.push({
       id: "saude-fms-referencia",
       type: "parecer_saude",
-      title: `Parecer Técnico de Saúde / FMS (${mun}/${uf})`,
+      title: `Minuta de Parecer de Saúde / FMS (${mun}/${uf})`,
       referenceNumber: `SIOPS-${ibge}`,
       category: "Saúde & FMS",
       date: hoje,
       ...(selecionado?.nome ? { responsibleName: selecionado.nome } : {}),
-      badgeLabel: "EC 29 / FNS",
+      badgeLabel: "Rascunho",
       badgeVariant: "secondary",
-      summary: "Demonstrativo constitucional ASPS (mínimo 15%) e blocos de repasse FNS.",
+      summary: "Parâmetros ilustrativos; exige conferência de fontes e homologação.",
     });
 
     items.push({
@@ -610,9 +610,9 @@ function Documentos() {
       category: "Executivo",
       date: hoje,
       ...(selecionado?.nome ? { responsibleName: selecionado.nome } : {}),
-      badgeLabel: "Timbrado",
+      badgeLabel: "Relatórios & BI",
       badgeVariant: "outline",
-      summary: `Consolidado gerencial com ${processos.length} processo(s), ${contratos.length} contrato(s) e ${fornecedores.length} fornecedor(es).`,
+      summary: "Abra o módulo de relatórios para consultar e exportar os indicadores reais.",
     });
 
     return items;
@@ -674,9 +674,9 @@ function Documentos() {
       if (item.type === "parecer_saude") {
         const { buildParecerTecnicoSaudeDocumentText, obterDadosInteligenciaSaude } =
           await import("@/lib/public-health-intelligence");
-        const mun = municipioSecretaria.trim() || "Oriximiná";
-        const uf = ufSecretaria.trim().toUpperCase() || "PA";
-        const ibge = codigoIbgeSecretaria.replace(/\D/g, "") || "1505304";
+        const mun = municipioSecretaria.trim() || "Município não informado";
+        const uf = ufSecretaria.trim().toUpperCase();
+        const ibge = codigoIbgeSecretaria.replace(/\D/g, "");
         const dadosSaude = obterDadosInteligenciaSaude({
           codIbge: ibge,
           municipio: mun,
@@ -686,83 +686,18 @@ function Documentos() {
         const texto = buildParecerTecnicoSaudeDocumentText(dadosSaude, { secretariaNome });
         await renderizarEBaixarPdfDossie({
           texto,
-          titulo: `Parecer Técnico de Saúde — ${dadosSaude.municipio}/${dadosSaude.uf}`,
-          arquivo: `Parecer_Tecnico_Saude_FMS_${dadosSaude.municipio}_${dadosSaude.exercicio}.pdf`,
+          titulo: `Minuta de Parecer Técnico de Saúde — ${dadosSaude.municipio}/${dadosSaude.uf}`,
+          arquivo: `Minuta_Parecer_Tecnico_Saude_FMS_${dadosSaude.municipio}_${dadosSaude.exercicio}.pdf`,
           orientacao: "landscape",
         });
-        toast.success("Parecer Técnico Oficial de Saúde gerado em PDF timbrado!");
+        toast.success("Minuta de parecer gerada para revisão, sem atestado de conformidade.");
         return;
       }
 
       if (item.type === "relatorio_executivo") {
-        const { buildExecutiveReportDocumentText } =
-          await import("@/lib/executive-report-pdf-helper");
-        const totalContratado = contratos.reduce((acc, c) => acc + Number(c.total_value || 0), 0);
-        const contratosVigentes = contratos.filter((c) => c.status === "vigente").length;
-        const nomeFornecedorMap = new Map(fornecedores.map((f) => [f.id, f.legal_name]));
-        const gastoPorFornecedor = new Map<string, number>();
-        for (const c of contratos) {
-          const nome =
-            (c.supplier_id && nomeFornecedorMap.get(c.supplier_id)) || "Fornecedor não informado";
-          gastoPorFornecedor.set(
-            nome,
-            (gastoPorFornecedor.get(nome) ?? 0) + Number(c.total_value || 0),
-          );
-        }
-        const topFornecedores = Array.from(gastoPorFornecedor.entries())
-          .sort((a, b) => b[1] - a[1])
-          .slice(0, 5)
-          .map(([name, total]) => ({
-            name,
-            total,
-            percentual: totalContratado > 0 ? Math.round((total / totalContratado) * 1000) / 10 : 0,
-          }));
-
-        const anoAtual = new Date().getFullYear();
-        const texto = buildExecutiveReportDocumentText({
-          tenantName: secretariaNome,
-          periodoRotulo: `Exercício ${anoAtual}`,
-          kpis: {
-            totalContratado,
-            totalConsumido: 0,
-            saldoRestante: totalContratado,
-            percentualConsumo: 0,
-            totalContratos: contratos.length,
-            contratosVigentes,
-          },
-          governanca: {
-            aderenciaPcaPercent: 0,
-            totalDemandasPca: 0,
-            demandasConvertidas: 0,
-            limiteDispensaObras: 125451.15,
-            consumoDispensaObras: 0,
-            limiteDispensaCompras: 62725.59,
-            consumoDispensaCompras: 0,
-          },
-          topFornecedores,
-          contratos: contratos.slice(0, 25).map((c) => ({
-            numero: c.number,
-            tipo: c.instrument_type || "Contrato",
-            fornecedor: (c.supplier_id && nomeFornecedorMap.get(c.supplier_id)) || "—",
-            objeto: c.object,
-            total: Number(c.total_value || 0),
-            consumido: 0,
-            saldo: Number(c.total_value || 0),
-            percentual: 0,
-            status: c.status,
-            vigenciaFim: c.end_date,
-          })),
-          generatedBy: session?.user?.email ?? "Gestor Público",
-          generatedAt: new Date(),
-        });
-
-        await renderizarEBaixarPdfDossie({
-          texto,
-          titulo: `Relatório Executivo Timbrado — ${secretariaNome}`,
-          arquivo: `Relatorio_Executivo_${anoAtual}.pdf`,
-          orientacao: "landscape",
-        });
-        toast.success("Relatório Executivo Timbrado gerado com sucesso!");
+        toast.info("Gere o relatório timbrado em Relatórios & BI, com os indicadores consultados.");
+        setDossieSelecionado(null);
+        await navigateShortcut({ to: "/relatorios" });
         return;
       }
 
@@ -803,32 +738,9 @@ function Documentos() {
       }
 
       if (item.type === "termo_recebimento") {
-        const { baixarPdfTermoRecebimento } = await import("@/lib/health-receipt-term-pdf-helper");
-        await baixarPdfTermoRecebimento(
-          {
-            termoType: item.referenceNumber.startsWith("TRP") ? "provisorio" : "definitivo",
-            termNumber: item.referenceNumber,
-            issueDate: item.date,
-            contractNumber: item.referenceNumber,
-            supplierName: item.responsibleName ?? "Fornecedor Contratado",
-            supplierCnpj: "Conforme contrato vigente",
-            invoiceNumber: "Espelho Hub de Dossiês",
-            invoiceDate: item.date,
-            invoiceTotalValue: 0,
-            healthUnitName: "Almoxarifado Central / FMS",
-            blockFns: "Geral",
-            items: [],
-            fiscalName: item.responsibleName ?? "Fiscal de Contrato",
-            fiscalRegistration: "Conforme portaria de designação",
-            conclusionText: item.summary,
-            isApproved: true,
-          },
-          {
-            tenantId: selecionado?.id,
-            tenantName: secretariaNome,
-          },
-        );
-        toast.success("PDF Timbrado do Termo de Recebimento (Art. 140) baixado!");
+        toast.info("Emita o termo a partir do recebimento registrado no contrato.");
+        setDossieSelecionado(null);
+        await navigateShortcut({ to: "/contratos" });
         return;
       }
 

@@ -778,7 +778,7 @@ export function PublicIntelligenceDialog({
 
               {/* Aba 6: Saúde Municipal & FMS (FNS + SIOPS EC 29/2000) */}
               <TabsContent value="saude" className="space-y-3">
-                <PublicHealthTab tenantId={selecionado?.id ?? ""} />
+                <PublicHealthTab key={selecionado?.id ?? ""} tenantId={selecionado?.id ?? ""} />
               </TabsContent>
             </div>
           </Tabs>

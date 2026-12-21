@@ -33,7 +33,7 @@ export interface ResumoRadarGestor {
     emDia: FaixaAlertaContratos;
     totalEmRiscoImediato: number; // vencidos + dias30
   };
-  processosParadosTotal: number;
+  processosParadosTotal: number | null;
   riscoGeral: NivelRiscoGestao;
   diagnosticoExecutivo: string;
 }
@@ -49,7 +49,7 @@ export interface ConsolidarRadarParams {
     | null
     | undefined;
   contratos?: readonly ContratoRadarInput[] | null | undefined;
-  processosParadosTotal?: number | undefined;
+  processosParadosTotal?: number | null | undefined;
   dataBaseISO?: string | undefined;
 }
 
@@ -72,18 +72,23 @@ function safeValor(value: number | null | undefined): number {
 export function classificarRiscoGestao(params: {
   contratosVencidos: number;
   contratos30Dias: number;
-  cumpreLimiteSiops: boolean;
-  processosParados: number;
+  cumpreLimiteSiops: boolean | null;
+  processosParados: number | null;
 }): NivelRiscoGestao {
   if (
     params.contratosVencidos > 0 ||
     params.cumpreLimiteSiops === false ||
-    params.processosParados >= 5
+    (params.processosParados ?? 0) >= 5
   ) {
     return "critico";
   }
 
-  if (params.contratos30Dias > 0 || params.processosParados > 0) {
+  if (
+    params.contratos30Dias > 0 ||
+    (params.processosParados ?? 0) > 0 ||
+    params.processosParados === null ||
+    params.cumpreLimiteSiops === null
+  ) {
     return "alerta";
   }
 
@@ -98,11 +103,13 @@ export function gerarDiagnosticoExecutivo(params: {
   risco: NivelRiscoGestao;
   contratosVencidos: number;
   contratos30: number;
-  cumpreSiops: boolean;
-  percentualSiops: number;
-  processosParados: number;
+  cumpreSiops: boolean | null;
+  percentualSiops: number | null;
+  processosParados: number | null;
 }): string {
-  const percFmt = params.percentualSiops.toFixed(1).replace(".", ",");
+  const percFmt = params.percentualSiops?.toFixed(1).replace(".", ",");
+  const saudeNaoVerificada =
+    "SIOPS/FNS ainda não homologados; não é possível atestar conformidade fiscal";
   const prioridades: string[] = [];
 
   if (params.contratosVencidos > 0) {
@@ -115,23 +122,26 @@ export function gerarDiagnosticoExecutivo(params: {
       `${params.contratos30} contrato(s) vencendo em até 30 dias — priorizar termos aditivos de prorrogação (Art. 106/107 da Lei nº 14.133/2021) ou nova licitação`,
     );
   }
-  if (!params.cumpreSiops) {
+  if (params.cumpreSiops === false && percFmt !== undefined) {
     prioridades.push(
       `aplicação em ASPS/SIOPS em ${percFmt}% (abaixo do mínimo constitucional de 15,0% da EC nº 29/2000)`,
     );
   }
-  if (params.processosParados > 0) {
+  if (params.processosParados !== null && params.processosParados > 0) {
     prioridades.push(
       `${params.processosParados} processo(s) estagnado(s) aguardando despacho ou saneamento`,
     );
   }
+
+  if (params.cumpreSiops === null) prioridades.push(saudeNaoVerificada);
+  if (params.processosParados === null) prioridades.push("indicadores de processos indisponíveis");
 
   if (params.risco === "critico") {
     return `Atenção imediata da gestão: ${prioridades.join("; ")}. Recomenda-se despacho prioritário ainda nesta semana.`;
   }
 
   if (params.risco === "alerta") {
-    return `Monitoramento preventivo ativo: ${prioridades.join("; ")}. Aplicação em Saúde (SIOPS) regular em ${percFmt}% frente ao mínimo constitucional de 15,0%.`;
+    return `Monitoramento preventivo ativo: ${prioridades.join("; ")}.${params.cumpreSiops === true ? ` Aplicação em Saúde (SIOPS) informada em ${percFmt}% frente ao mínimo constitucional de 15,0%.` : ""}`;
   }
 
   return `Cenário de governança estável: nenhum contrato vencido ou crítico em 30 dias, fluxo processual regular e aplicação constitucional em ASPS/SIOPS mantida em ${percFmt}% (mínimo de 15,0% cumprido).`;
@@ -176,11 +186,14 @@ export function consolidarRadarGestor(params: ConsolidarRadarParams): ResumoRada
     faixas[nivel].valorTotal += valor;
   }
 
-  const processosParadosTotal = Math.max(0, Math.trunc(params.processosParadosTotal ?? 0));
+  const processosParadosTotal =
+    params.processosParadosTotal === null
+      ? null
+      : Math.max(0, Math.trunc(params.processosParadosTotal ?? 0));
   const riscoGeral = classificarRiscoGestao({
     contratosVencidos: faixas.vencido.total,
     contratos30Dias: faixas["30"].total,
-    cumpreLimiteSiops: saude.siops.cumpreLimite,
+    cumpreLimiteSiops: saude.origemDados === "informado" ? saude.siops.cumpreLimite : null,
     processosParados: processosParadosTotal,
   });
 
@@ -188,8 +201,8 @@ export function consolidarRadarGestor(params: ConsolidarRadarParams): ResumoRada
     risco: riscoGeral,
     contratosVencidos: faixas.vencido.total,
     contratos30: faixas["30"].total,
-    cumpreSiops: saude.siops.cumpreLimite,
-    percentualSiops: saude.siops.percentualAplicado,
+    cumpreSiops: saude.origemDados === "informado" ? saude.siops.cumpreLimite : null,
+    percentualSiops: saude.origemDados === "informado" ? saude.siops.percentualAplicado : null,
     processosParados: processosParadosTotal,
   });
 

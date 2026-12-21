@@ -50,7 +50,7 @@ describe("public-health-intelligence", () => {
 
   it("garante cumpreLimite consistente com a regra constitucional de 15%", () => {
     const padrao = obterDadosInteligenciaSaude({});
-    expect(padrao.codIbge).toBe("1505304");
+    expect(padrao.codIbge).toBe("");
     expect(padrao.siops.cumpreLimite).toBe(
       padrao.siops.percentualAplicado >= padrao.siops.metaConstitucional,
     );
@@ -69,6 +69,9 @@ describe("public-health-intelligence", () => {
     });
 
     expect(doc).toContain("PARECER TÉCNICO");
+    expect(doc).toContain("RASCUNHO");
+    expect(doc).toContain("SIMULAÇÃO");
+    expect(doc).not.toContain("Atesta-se");
     expect(doc).toContain("14.133/2021");
     expect(doc).toContain("EC Nº 29/2000");
     expect(doc).toContain("ORIXIMINÁ");
@@ -86,6 +89,7 @@ describe("public-health-intelligence", () => {
     const minuta = gerarMinutaFundamentacaoSaude14133(dados);
 
     expect(minuta).toContain("ADEQUAÇÃO ORÇAMENTÁRIA");
+    expect(minuta).toContain("NÃO ATESTA");
     expect(minuta).toContain("LEI 14.133/2021");
     expect(minuta).toContain("Oriximiná/PA");
     expect(minuta).toContain("15,0%");
@@ -110,6 +114,11 @@ describe("public-health-intelligence", () => {
     expect(dados.siops.saldoDiferencaLimite).toBe(-1000000);
     expect(dados.totalFns).toBe(40000000);
     expect(dados.blocosFns[0]?.valorEstimadoExercicio).toBe(20800000);
+  });
+
+  it("mantém origem de referência quando apenas parte dos valores é informada", () => {
+    const dados = obterDadosInteligenciaSaude({ receitaImpostosTransferencias: 100000000 });
+    expect(dados.origemDados).toBe("referencia");
   });
 
   it("calcula impacto orçamentário da contratação e inclui no parecer e minuta 14.133", () => {

@@ -327,7 +327,7 @@ function Painel() {
           ibge_code: tenantRes.data?.ibge_code,
         },
         contratos: contratosRows,
-        processosParadosTotal: stalledProcesses?.length ?? 0,
+        processosParadosTotal: stalledProcesses?.length ?? null,
         dataBaseISO: hoje,
       });
     } catch (err) {
