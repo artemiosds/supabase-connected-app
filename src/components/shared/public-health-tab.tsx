@@ -472,8 +472,8 @@ export function PublicHealthTab({ tenantId }: PublicHealthTabProps) {
             Minutas para instrução processual (Lei nº 14.133/2021)
           </CardTitle>
           <CardDescription className="text-xs">
-            Exporte rascunhos timbrados para revisão técnica ou copie minutas para ETPs e TRs.
-            Não são atestados de conformidade ou disponibilidade orçamentária.
+            Exporte rascunhos timbrados para revisão técnica ou copie minutas para ETPs e TRs. Não
+            são atestados de conformidade ou disponibilidade orçamentária.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap items-center gap-2.5 pt-1">
