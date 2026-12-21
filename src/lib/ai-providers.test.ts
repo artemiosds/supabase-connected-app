@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   AiProviderError,
+  aiAttemptTimeoutMs,
   invokeAiProvider,
   type AiProviderConfig,
 } from "../../supabase/functions/_shared/ai-providers";
@@ -269,5 +270,32 @@ describe("adaptadores multiprovedor de IA", () => {
     expect(body.max_tokens).toBe(512);
     expect(body.reasoning).toEqual({ effort: "low" });
     expect(result.text).toBe("OK");
+  });
+});
+
+describe("orçamento compartilhado de latência da IA", () => {
+  it("reserva tempo para a alternativa e não reinicia o prazo", () => {
+    expect(aiAttemptTimeoutMs(30_000, 2)).toBe(15_000);
+    expect(aiAttemptTimeoutMs(15_000, 1)).toBe(15_000);
+    expect(aiAttemptTimeoutMs(28_000, 1)).toBe(28_000);
+    expect(aiAttemptTimeoutMs(45_000, 1)).toBe(45_000);
+    expect(aiAttemptTimeoutMs(999, 2)).toBe(0);
+    expect(aiAttemptTimeoutMs(-1, 1)).toBe(0);
+  });
+
+  it("classifica o timeout ao ler o corpo da resposta", async () => {
+    globalThis.fetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const signal = init?.signal;
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            signal?.addEventListener("abort", () => controller.error(signal.reason), { once: true });
+          },
+        }),
+      );
+    }) as typeof fetch;
+    await expect(
+      invokeAiProvider(provider("openai"), "fake-key", messages, "Instruções", 100, 10),
+    ).rejects.toMatchObject({ details: { errorType: "timeout", retryable: true } });
   });
 });

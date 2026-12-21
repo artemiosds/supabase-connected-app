@@ -1,5 +1,10 @@
 import { getAllowedOrigins } from "../_shared/origins.ts";
-import { invokeAiProvider, type AiProviderConfig } from "../_shared/ai-providers.ts";
+import {
+  AiProviderError,
+  aiAttemptTimeoutMs,
+  invokeAiProvider,
+  type AiProviderConfig,
+} from "../_shared/ai-providers.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 
 type JsonObject = Record<string, unknown>;
@@ -593,7 +598,14 @@ Deno.serve(async (request: Request) => {
           : message.content,
     }));
 
-    for (const provider of providerCandidates) {
+    const providerBudgetMs = featureKey === "assistant" || featureKey === "tasks" ? 30_000 : 45_000;
+    const providerDeadline = performance.now() + providerBudgetMs;
+    let timedOut = false;
+    for (const [index, provider] of providerCandidates.entries()) {
+      if (aiAttemptTimeoutMs(providerDeadline - performance.now(), 1) === 0) {
+        timedOut = true;
+        break;
+      }
       const { data: apiKey, error: secretError } = await adminClient.rpc(
         "platform_ai_get_provider_api_key",
         { p_provider_id: provider.id },
@@ -611,6 +623,15 @@ Deno.serve(async (request: Request) => {
         continue;
       }
 
+      const attemptTimeout = aiAttemptTimeoutMs(
+        providerDeadline - performance.now(),
+        providerCandidates.length - index,
+      );
+      if (attemptTimeout === 0) {
+        timedOut = true;
+        break;
+      }
+      const attemptStarted = performance.now();
       try {
         const result = await invokeAiProvider(
           provider,
@@ -618,8 +639,13 @@ Deno.serve(async (request: Request) => {
           inputMessages,
           featureInstructions(featureKey),
           1_500,
-          45_000,
+          attemptTimeout,
         );
+        console.info("primus-ai: provider succeeded", {
+          provider_id: provider.id,
+          feature: featureKey,
+          duration_ms: Math.round(performance.now() - attemptStarted),
+        });
         const inputRate =
           provider.input_cost_per_million === null || provider.input_cost_per_million === undefined
             ? null
@@ -683,9 +709,8 @@ Deno.serve(async (request: Request) => {
           origin,
         );
       } catch (providerError) {
-        const message =
-          providerError instanceof Error ? providerError.message : "Falha na chamada ao provedor.";
-        const statusMatch = message.match(/HTTP ([0-9]{3})/);
+        const details = providerError instanceof AiProviderError ? providerError.details : null;
+        if (details?.errorType === "timeout") timedOut = true;
         await adminClient.from("platform_ai_usage").insert({
           tenant_id: tenantId,
           provider_id: provider.id,
@@ -693,21 +718,25 @@ Deno.serve(async (request: Request) => {
           feature: featureKey,
           model: provider.model,
           status: "failed",
-          provider_http_status: statusMatch ? Number(statusMatch[1]) : null,
+          provider_http_status: details?.httpStatus ?? null,
         });
-        console.error("Falha no provedor de IA; tentando a próxima alternativa:", {
+        console.warn("primus-ai: provider failed", {
           provider_id: provider.id,
-          message,
+          feature: featureKey,
+          duration_ms: Math.round(performance.now() - attemptStarted),
+          timeout: details?.errorType === "timeout",
+          http_status: details?.httpStatus ?? null,
         });
       }
     }
 
     return response(
       {
-        error:
-          "Nenhum dos provedores liberados para esta Secretaria conseguiu concluir a solicitação. Avise o Administrador Master para verificar as conexões.",
+        error: timedOut
+          ? "O provedor de IA demorou mais que o limite de resposta. Sua solicitação não foi concluída; tente novamente ou solicite ao Administrador Master um modelo mais rápido."
+          : "Nenhum dos provedores liberados para esta Secretaria conseguiu concluir a solicitação. Avise o Administrador Master para verificar as conexões.",
       },
-      502,
+      timedOut ? 504 : 502,
       origin,
     );
   } catch (error) {

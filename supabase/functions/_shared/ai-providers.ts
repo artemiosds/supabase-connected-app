@@ -280,6 +280,15 @@ function requestForProvider(
   return { url, headers, body };
 }
 
+// Share one latency budget across the authorized providers rather than restarting
+// the full timeout after every failure. Preserve more time for the last candidate.
+export function aiAttemptTimeoutMs(remainingMs: number, remainingProviders: number): number {
+  const available = Math.floor(remainingMs);
+  if (available < 1_000 || remainingProviders < 1) return 0;
+  if (remainingProviders === 1) return available;
+  return Math.max(1_000, Math.floor(available / 2));
+}
+
 export async function invokeAiProvider(
   provider: AiProviderConfig,
   apiKey: string,
@@ -300,18 +309,22 @@ export async function invokeAiProvider(
   }
 
   const request = requestForProvider(provider, apiKey, messages, instructions, maxOutputTokens);
+  const signal = AbortSignal.timeout(timeoutMs);
   let response: Response;
+  let rawBody: string;
   try {
     response = await fetch(request.url, {
       method: "POST",
       headers: request.headers,
       body: JSON.stringify(request.body),
       redirect: "error",
-      signal: AbortSignal.timeout(timeoutMs),
+      signal,
     });
+    // The deadline also covers reading the full response, not just its headers.
+    rawBody = await response.text();
   } catch (cause) {
     const errorName = cause instanceof Error ? cause.name : "NetworkError";
-    const timedOut = errorName === "TimeoutError" || errorName === "AbortError";
+    const timedOut = signal.aborted || errorName === "TimeoutError" || errorName === "AbortError";
     throw new AiProviderError(
       timedOut
         ? provider.name + " excedeu o tempo limite de resposta."
@@ -327,11 +340,16 @@ export async function invokeAiProvider(
   }
 
   if (!response.ok) {
-    const rawBody = await response.text().catch(() => "");
     throw providerErrorFromResponse(provider, response, rawBody.slice(0, 8_000), apiKey);
   }
 
-  const payload = record(await response.json().catch(() => null));
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawBody);
+  } catch {
+    parsed = null;
+  }
+  const payload = record(parsed);
   let text = "";
   let inputTokens: number | null = null;
   let outputTokens: number | null = null;
