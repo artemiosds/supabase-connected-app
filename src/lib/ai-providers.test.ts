@@ -300,3 +300,53 @@ describe("orçamento compartilhado de latência da IA", () => {
     ).rejects.toMatchObject({ details: { errorType: "timeout", retryable: true } });
   });
 });
+
+describe("perfil de resposta do Primus", () => {
+  it("prioriza latência em modelo gratuito OpenRouter com filtros de privacidade", async () => {
+    const mock = mockFetch({ choices: [{ message: { content: "OK" } }] });
+    const config = provider("openai_compatible", {
+      api_base_url: "https://openrouter.ai/api/v1",
+      model: "google/gemma-4-26b-a4b-it:free",
+    });
+    await invokeAiProvider(config, "fake-key", messages, "Instruções", 512, 1000, "interactive");
+    const body = JSON.parse(String(mock.getRequest().init?.body));
+    expect(body.model).toBe(config.model);
+    expect(body.provider).toEqual({ data_collection: "deny", zdr: true, sort: "latency" });
+  });
+
+  it("preserva a estratégia de preço para modelos não gratuitos e análises", async () => {
+    const mock = mockFetch({ choices: [{ message: { content: "OK" } }] });
+    const config = provider("openai_compatible", {
+      api_base_url: "https://openrouter.ai/api/v1",
+      model: "model-paid",
+    });
+    await invokeAiProvider(config, "fake-key", messages, "Instruções", 512, 1000, "interactive");
+    expect(JSON.parse(String(mock.getRequest().init?.body)).provider).toEqual({
+      data_collection: "deny",
+      zdr: true,
+    });
+    await invokeAiProvider(
+      { ...config, model: "model:free" },
+      "fake-key",
+      messages,
+      "Instruções",
+      1500,
+      1000,
+      "analysis",
+    );
+    expect(JSON.parse(String(mock.getRequest().init?.body)).provider).toEqual({
+      data_collection: "deny",
+      zdr: true,
+    });
+  });
+
+  it("não envia extensões OpenRouter para outros gateways compatíveis", async () => {
+    const mock = mockFetch({ choices: [{ message: { content: "OK" } }] });
+    const config = provider("openai_compatible", {
+      api_base_url: "https://integrate.api.nvidia.com/v1",
+      model: "moonshotai/kimi-k3.1-pro",
+    });
+    await invokeAiProvider(config, "fake-key", messages, "Instruções", 512, 1000, "interactive");
+    expect(JSON.parse(String(mock.getRequest().init?.body)).provider).toBeUndefined();
+  });
+});

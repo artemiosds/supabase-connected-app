@@ -60,6 +60,13 @@ Falhas transitórias (HTTP 408, 409, 425, 429, 5xx, timeout, rede ou indisponibi
 - OCR/leitura de DOCX/PDF privados, conexão a PNCP/Compras.gov.br, gravação automática de documentos, automações transacionais e execução autônoma de ações não fazem parte desta ativação; dependem de integrações, análise de privacidade, controles de permissão e homologação próprios.
 - A desativação global interrompe imediatamente novas solicitações e desabilita todas as Secretarias. Desativar uma Secretaria interrompe os recursos dela sem alterar seus dados operacionais.
 
+## Desempenho e privacidade na seleção de endpoints
+
+- Assistente geral, tarefas e comunicações usam o perfil interativo: resposta direta e orçamento compartilhado de 30 segundos para os provedores. Análises documentais e demais capacidades especializadas mantêm 45 segundos.
+- Para modelos OpenRouter explicitamente gratuitos (`:free`), o perfil interativo prefere endpoints de menor latência. Modelos pagos ou com custo desconhecido e análises mantêm a estratégia padrão de seleção.
+- Os pedidos operacionais e testes de conexão OpenRouter solicitam filtros `data_collection: deny` e `zdr: true`. Os filtros reduzem a disponibilidade quando não há rota elegível; não são prova de conformidade contratual e não se aplicam a outros gateways.
+- O Painel Master indica a duração da chamada no resultado do teste. A aprovação de privacidade de cada provedor e modelo continua obrigatória; não utilize endpoints de teste que proíbem dados pessoais ou confidenciais. Nenhum modelo é trocado automaticamente.
+
 ## Implantação controlada
 
 As migrations de multiprovedores, diagnóstico e exclusão foram aplicadas ao SMS2 em 23/11/2026. As Edge Functions `platform-ai-configuration` (versão 28) e `primus-ai` (versão 25) estão ativas com JWT obrigatório. A correção de 23/11 adicionou um diagnóstico em seis passos no Painel Master, permitiu salvar recursos antecipadamente e retornou ao Assistente IA a causa específica dos bloqueios. O teste SQL transacional `platform_ai_activation_workflow.test.sql` confirmou preparação de recursos com IA desligada, ativação completa simulada e autorização de uso das oito capacidades, com rollback e sem acessar modelos externos. No estado real verificado, existem duas APIs conectadas e autorizadas para uma Secretaria, mas ainda não há provedor principal, a IA global está desligada e não existe linha de configuração em `tenant_ai_settings`. Nenhuma configuração real foi ativada automaticamente, pois exige decisão explícita do Administrador Master sobre provedor e quais recursos institucionais compartilhar com serviços externos. CI completo, homologação visual e teste autenticado de conversa externa ainda estão pendentes.

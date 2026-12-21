@@ -385,11 +385,18 @@ export function AdminMasterAi() {
         message: string;
         retryable?: boolean;
         provider_preserved?: boolean;
+        duration_ms?: number | null;
       }>("test_provider", {
         provider_id: provider.id,
       });
-      if (result?.connected) toast.success(result.message);
-      else toast.error(result?.message ?? "A conexão não foi validada.");
+      const durationSeconds =
+        typeof result?.duration_ms === "number" ? result.duration_ms / 1000 : null;
+      const duration =
+        durationSeconds === null
+          ? ""
+          : ` (${durationSeconds.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} s)`;
+      if (result?.connected) toast.success(result.message + duration);
+      else toast.error((result?.message ?? "A conexão não foi validada.") + duration);
       await load();
     } catch (cause) {
       toast.error(cause instanceof Error ? cause.message : "Não foi possível testar o provedor.");

@@ -12,6 +12,8 @@ export type AiProviderConfig = {
   output_cost_per_million?: number | string | null;
 };
 
+export type AiResponseProfile = "interactive" | "analysis";
+
 export type AiChatMessage = { role: "user" | "assistant"; content: string };
 
 export type AiProviderResult = {
@@ -192,6 +194,7 @@ function requestForProvider(
   messages: AiChatMessage[],
   instructions: string,
   maxOutputTokens: number,
+  profile: AiResponseProfile | undefined,
 ) {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   let url = "";
@@ -259,10 +262,14 @@ function requestForProvider(
       if (!provider.api_base_url) throw new Error("URL base da API compatível não configurada.");
       url = compatibleEndpoint(provider.api_base_url);
       headers["Authorization"] = "Bearer " + apiKey;
+      const hostname = new URL(provider.api_base_url).hostname.toLowerCase();
+      const isOpenRouter = hostname === "openrouter.ai" || hostname === "www.openrouter.ai";
       const isOpenRouterNemotron =
-        (new URL(provider.api_base_url).hostname === "openrouter.ai" ||
-          new URL(provider.api_base_url).hostname === "www.openrouter.ai") &&
-        /^nvidia\/nemotron-3-ultra-550b-a55b(?::free)?$/i.test(provider.model);
+        isOpenRouter && /^nvidia\/nemotron-3-ultra-550b-a55b(?::free)?$/i.test(provider.model);
+      // Use only documented OpenRouter options. Never apply latency sorting to
+      // paid/unknown tariffs, which could select a more expensive endpoint.
+      const lowLatencyFreeRoute =
+        isOpenRouter && profile === "interactive" && /:free$/i.test(provider.model);
       body = {
         model: provider.model,
         messages: [
@@ -272,6 +279,15 @@ function requestForProvider(
         max_tokens: maxOutputTokens,
         stream: false,
         ...(isOpenRouterNemotron ? { reasoning: { effort: "low" } } : {}),
+        ...(isOpenRouter && profile
+          ? {
+              provider: {
+                data_collection: "deny",
+                zdr: true,
+                ...(lowLatencyFreeRoute ? { sort: "latency" } : {}),
+              },
+            }
+          : {}),
       };
       break;
     }
@@ -296,6 +312,7 @@ export async function invokeAiProvider(
   instructions: string,
   maxOutputTokens = 1_500,
   timeoutMs = 45_000,
+  profile?: AiResponseProfile,
 ): Promise<AiProviderResult> {
   const compatibilityIssue = getAiProviderCompatibilityIssue(provider);
   if (compatibilityIssue) {
@@ -308,7 +325,14 @@ export async function invokeAiProvider(
     });
   }
 
-  const request = requestForProvider(provider, apiKey, messages, instructions, maxOutputTokens);
+  const request = requestForProvider(
+    provider,
+    apiKey,
+    messages,
+    instructions,
+    maxOutputTokens,
+    profile,
+  );
   const signal = AbortSignal.timeout(timeoutMs);
   let response: Response;
   let rawBody: string;

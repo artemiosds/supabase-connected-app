@@ -534,6 +534,7 @@ Deno.serve(async (request: Request) => {
     let errorType: string | null = null;
     let retryable = false;
     let retryAfter: string | null = null;
+    let durationMs: number | null = null;
 
     const compatibilityIssue = getAiProviderCompatibilityIssue(provider);
     if (compatibilityIssue) {
@@ -547,6 +548,7 @@ Deno.serve(async (request: Request) => {
       );
 
       if (!secretError && typeof apiKey === "string" && apiKey) {
+        const startedAt = performance.now();
         try {
           await invokeAiProvider(
             provider,
@@ -555,6 +557,7 @@ Deno.serve(async (request: Request) => {
             "Teste técnico de conectividade. Responda exatamente: OK.",
             512,
             30_000,
+            "interactive",
           );
           connected = true;
           resultStatus = "connected";
@@ -574,6 +577,8 @@ Deno.serve(async (request: Request) => {
             retryable = true;
           }
           resultStatus = retryable ? "transient_error" : "failed";
+        } finally {
+          durationMs = Math.round(performance.now() - startedAt);
         }
       } else {
         message = "Não foi possível recuperar a credencial protegida no Supabase Vault.";
@@ -618,6 +623,7 @@ Deno.serve(async (request: Request) => {
         retryable,
         retry_after: retryAfter,
         provider_preserved: resultStatus === "transient_error",
+        duration_ms: durationMs,
         result: statusData,
       },
       200,
