@@ -1,5 +1,11 @@
 # Checklist GO / NO-GO — Gestão de Fornecedores da Saúde
 
+## Fase 19 — Rollout controlado (20/12/2026)
+
+**Rollout SMS2 (20/12/2026):** migration `20261221000845_phase19_trial_intake` aplicada e reconciliada com o histórico remoto; Edge Function `platform-billing-webhook` versão 40 ativa, três arquivos conferidos com o código-fonte. CI de implementação no commit `740ad802` aprovado (773 testes unitários, 734 testes de banco e E2E). Verificados quatro planos ativos, RLS forçada nos pedidos, ausência de acesso direto anônimo e confirmação de pagamento exclusiva da função de serviço verificada. Uma organização existente preservada, zero pedidos, zero faturas e zero gateways habilitados. Não houve restauração de backup, nem cobrança ou contratação real; homologação do provedor e aceite operacional continuam como gates de lançamento.
+
+**NO-GO para cobrança real e lançamento comercial irrestrito.**
+
 ## Status de finalização técnica — 02/12/2026
 
 **Resultado: NO-GO para liberação pública; GO para piloto interno controlado.**

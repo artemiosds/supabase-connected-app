@@ -1,5 +1,7 @@
 ## Fase 19 — Comercialização e demonstração (20/12/2026)
 
+**Rollout SMS2 (20/12/2026):** migration `20261221000845_phase19_trial_intake` aplicada e reconciliada com o histórico remoto; Edge Function `platform-billing-webhook` versão 40 ativa, três arquivos conferidos com o código-fonte. CI de implementação no commit `740ad802` aprovado (773 testes unitários, 734 testes de banco e E2E). Verificados quatro planos ativos, RLS forçada nos pedidos, ausência de acesso direto anônimo e confirmação de pagamento exclusiva da função de serviço verificada. Uma organização existente preservada, zero pedidos, zero faturas e zero gateways habilitados. Não houve restauração de backup, nem cobrança ou contratação real; homologação do provedor e aceite operacional continuam como gates de lançamento.
+
 - Página pública de planos usa projeção de catálogo ativo do banco, sem inventar mensalidades.
 - Cadastro de conta confirmada e solicitação de demonstração; análise Master em Clientes e Secretarias. Aprovação reutiliza provisionamento existente, cria uma organização isolada e inicia 15 dias. Sem cobrança automática. Um pedido por conta; aprovação idempotente.
 - Demonstração limitada a 5 usuários e cotas de IA conservadoras (até US$ 5 / 100 mil tokens, respeitando limites menores do plano). Ajuste de limites e ativação comercial após contratação são ações do Master.
