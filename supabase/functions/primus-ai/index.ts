@@ -112,6 +112,10 @@ function safeMessages(value: unknown): ChatMessage[] | null {
   return messages;
 }
 
+function isInteractiveFeature(feature: FeatureKey) {
+  return feature === "assistant" || feature === "tasks" || feature === "email_alerts";
+}
+
 function featureInstructions(feature: FeatureKey) {
   const common = [
     "Responda sempre em português do Brasil, com clareza e tom profissional.",
@@ -140,17 +144,12 @@ function featureInstructions(feature: FeatureKey) {
     email_alerts:
       "Redija uma sugestão de comunicação institucional para revisão seguindo a clareza e formalidade do Manual de Redação Oficial (sem 'Ilmo./DD.'). Não envie mensagens nem inclua tokens, links privados ou credenciais.",
   };
-  const interactive =
-    feature === "assistant" || feature === "tasks" || feature === "email_alerts";
-  return [
-    ...common,
-    specific[feature],
-    ...(interactive
-      ? [
-          "Comece pela resposta objetiva, sem preâmbulo ou repetição. Detalhe quando necessário ou solicitado; preserve todas as ressalvas e dados relevantes.",
-        ]
-      : []),
-  ].join(" ");
+  if (isInteractiveFeature(feature)) {
+    common.push(
+      "Comece pela resposta objetiva, sem preâmbulo ou repetição. Detalhe quando necessário ou solicitado; preserve todas as ressalvas e dados relevantes.",
+    );
+  }
+  return [...common, specific[feature]].join(" ");
 }
 
 async function collectContext(
@@ -608,10 +607,7 @@ Deno.serve(async (request: Request) => {
           : message.content,
     }));
 
-    const profile =
-      featureKey === "assistant" || featureKey === "tasks" || featureKey === "email_alerts"
-        ? "interactive"
-        : "analysis";
+    const profile = isInteractiveFeature(featureKey) ? "interactive" : "analysis";
     const providerBudgetMs = profile === "interactive" ? 30_000 : 45_000;
     const providerDeadline = performance.now() + providerBudgetMs;
     let timedOut = false;
