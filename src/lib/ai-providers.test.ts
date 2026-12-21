@@ -289,7 +289,8 @@ describe("orçamento compartilhado de latência da IA", () => {
       return new Response(
         new ReadableStream({
           start(controller) {
-            signal?.addEventListener("abort", () => controller.error(signal.reason), { once: true });
+            const cancel = () => controller.error(signal?.reason);
+            signal?.addEventListener("abort", cancel, { once: true });
           },
         }),
       );
