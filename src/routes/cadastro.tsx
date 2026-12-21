@@ -105,7 +105,7 @@ function Cadastro() {
           </p>
         </div>
         <Button asChild variant="outline" className="mt-4 w-full">
-          <Link to="/entrar" search={{ demonstracao: true, plano }}>
+          <Link to="/entrar" search={plano ? { demonstracao: true, plano } : { demonstracao: true }}>
             Confirmar e entrar
           </Link>
         </Button>
@@ -171,7 +171,7 @@ function Cadastro() {
         Já tem conta?{" "}
         <Link
           to="/entrar"
-          search={{ demonstracao: true, plano }}
+          search={plano ? { demonstracao: true, plano } : { demonstracao: true }}
           className="text-primary underline-offset-4 hover:underline"
         >
           Entrar

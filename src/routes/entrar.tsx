@@ -26,7 +26,7 @@ export const Route = createFileRoute("/entrar")({
       : search["demonstracao"] === true || search["demonstracao"] === "true"
         ? {
             demonstracao: true,
-            plano: typeof search["plano"] === "string" ? search["plano"] : undefined,
+            ...(typeof search["plano"] === "string" ? { plano: search["plano"] } : {}),
           }
         : {};
   },
@@ -65,7 +65,7 @@ function Entrar() {
         return;
       }
       if (demonstracao) {
-        void navigate({ to: "/cadastro", search: { plano }, replace });
+        void navigate({ to: "/cadastro", search: plano ? { plano } : {}, replace });
         return;
       }
       void navigate({ to: "/painel", replace });
@@ -168,7 +168,7 @@ function Entrar() {
         </Link>
         <Link
           to="/cadastro"
-          search={{ plano }}
+          search={plano ? { plano } : {}}
           className="text-muted-foreground underline-offset-4 hover:underline"
         >
           Criar conta
