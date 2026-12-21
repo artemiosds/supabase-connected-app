@@ -5,7 +5,7 @@
 
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT extensions.plan(7);
+SELECT extensions.plan(12);
 
 SELECT extensions.ok(
   (SELECT count(*) > 0
@@ -101,6 +101,58 @@ SELECT extensions.ok(
     'public.list_generated_document_workflows(uuid)'::regprocedure
   ) ILIKE '%app_auth.is_tenant_module_enabled%',
   'document workflow history is scoped by permission, tenant standing and module availability'
+);
+
+-- Defense in depth: the private authorization schema must remain unavailable to anon.
+SELECT extensions.ok(
+  NOT pg_catalog.has_schema_privilege('anon', 'app_auth', 'USAGE'),
+  'anon cannot use the internal authorization schema'
+);
+
+SELECT extensions.is(
+  (SELECT count(*)::integer
+   FROM pg_catalog.pg_proc p
+   JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+   WHERE n.nspname = 'app_auth'
+     AND p.prosecdef
+     AND pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE')),
+  0,
+  'anon cannot execute internal privileged authorization helpers'
+);
+
+SELECT extensions.is(
+  (SELECT count(*)::integer
+   FROM pg_catalog.pg_proc p
+   JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+   WHERE n.nspname = 'app_auth'
+     AND p.prosecdef
+     AND NOT (COALESCE(p.proconfig, ARRAY[]::text[]) @> ARRAY['search_path=""'])),
+  0,
+  'every internal privileged authorization helper pins an empty search_path'
+);
+
+SELECT extensions.is(
+  (SELECT count(*)::integer
+   FROM pg_catalog.pg_class c
+   JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+   WHERE n.nspname = 'public'
+     AND c.relkind IN ('r', 'p')
+     AND NOT (c.relrowsecurity AND c.relforcerowsecurity)),
+  0,
+  'every public table enforces RLS even for its owner'
+);
+
+SELECT extensions.is(
+  (SELECT count(*)::integer
+   FROM pg_catalog.pg_class c
+   JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+   WHERE n.nspname = 'public'
+     AND c.relkind = 'v'
+     AND NOT COALESCE(c.reloptions @> ARRAY['security_invoker=true'], false)
+     AND (pg_catalog.has_table_privilege('anon', c.oid, 'SELECT')
+          OR pg_catalog.has_table_privilege('authenticated', c.oid, 'SELECT'))),
+  0,
+  'every API-readable public view evaluates underlying access as the caller'
 );
 
 SELECT * FROM extensions.finish();

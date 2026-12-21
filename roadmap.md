@@ -6,6 +6,15 @@
 - Correções no código: manter plano escolhido entre cadastro e login, recuperar solicitação existente mesmo indisponível o catálogo, impedir seleção implícita de outro plano, atualizar situação sem recarregar a página, recuperar falha de cadastro e tornar demonstração acessível pelo painel sem vínculo. Testes de regressão novos; conferir CI do commit de implementação.
 - Ainda não liberado lançamento comercial irrestrito: homologar pagamentos (gateway desligado), SMTP e confirmação de e-mail real, configurações de IA, aceite documental, revisão de segurança e desempenho, restauração de backup manual conforme determinação do responsável. Nenhum dado de produção alterado nesta auditoria.
 
+### Continuação — verificação de privilégios (20/12/2026)
+
+- CI de `af6d1fd`: 776 testes Vitest aprovados; testes de banco e Bun nativo aprovados. Tipagem estrita falhou pelo envio de parâmetros opcionais explicitamente indefinidos. Correção em `1ad458a` omite o parâmetro quando ausente, preservando o fluxo comercial. CI da correção sujeito a confirmação.
+- Consulta SMS2: 86 RPCs autenticadas SECURITY DEFINER com search_path vazio; 85 possuem referência à identidade ou aos helpers de autorização e a exceção é a projeção pública de planos. Verificação estrutural complementa, mas não substitui, testes comportamentais de escopo.
+- 28 helpers SECURITY DEFINER internos em app_auth com search_path vazio, nenhum executável por anon, sem USAGE anônimo no schema. A função de evento rls_auto_enable usa pg_catalog e não é executável por anon/authenticated/service_role.
+- Acrescentados cinco testes de regressão de privilégios internos, RLS forçada e views security_invoker. Consultas equivalentes aprovadas no SMS2 sem escrita. Não revogar as RPCs legítimas.
+- Dois índices FK seguem identificados para migration de desempenho com gate de implantação; não há CLI Supabase disponível neste executor. Proteção contra senhas vazadas depende do plano Pro ou superior e alteração da configuração Auth; não alterar plano nem cobrança nesta etapa.
+
+
 ## Fase 19 — Comercialização e demonstração (20/12/2026)
 
 **Rollout SMS2 (20/12/2026):** migration `20261221000845_phase19_trial_intake` aplicada e reconciliada com o histórico remoto; Edge Function `platform-billing-webhook` versão 40 ativa, três arquivos conferidos com o código-fonte. CI de implementação no commit `740ad802` aprovado (773 testes unitários, 734 testes de banco e E2E). Verificados quatro planos ativos, RLS forçada nos pedidos, ausência de acesso direto anônimo e confirmação de pagamento exclusiva da função de serviço verificada. Uma organização existente preservada, zero pedidos, zero faturas e zero gateways habilitados. Não houve restauração de backup, nem cobrança ou contratação real; homologação do provedor e aceite operacional continuam como gates de lançamento.
