@@ -1475,7 +1475,9 @@ async function verifyProcurementLifecycle() {
         await field("Justificativa da escolha deste fornecedor *")
           .locator("textarea")
           .fill("Fornecedor consultado por compatibilidade técnica e disponibilidade regional.");
-        await field("CPF/CNPJ do fornecedor (opcional no registro)").locator("input").fill("12345678000195");
+        await field("CPF/CNPJ do fornecedor (opcional no registro)")
+          .locator("input")
+          .fill("12345678000195");
         await field("Responsável pela proposta *")
           .locator("input")
           .fill("Representante Sintético E2E");

@@ -287,7 +287,9 @@ export function QuotePortalView({ token }: { token: string }) {
             <div>
               <span className="text-xs text-muted-foreground">Fornecedor Convidado</span>
               <p className="font-semibold">{supplier.trade_name || supplier.legal_name}</p>
-              <p className="text-xs text-muted-foreground">CNPJ: {formatarCnpj(supplier.cnpj) || "Não informado"}</p>
+              <p className="text-xs text-muted-foreground">
+                CNPJ: {formatarCnpj(supplier.cnpj) || "Não informado"}
+              </p>
             </div>
             <div>
               <span className="text-xs text-muted-foreground">Solicitação Enviada em</span>

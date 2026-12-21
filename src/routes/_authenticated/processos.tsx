@@ -4021,8 +4021,8 @@ function DadosEstruturados(props: {
                                 />
                                 {quoteForm.source_type === "fornecedor" && (
                                   <p className="text-xs text-muted-foreground">
-                                    Sem documento, a cotação pode ser registrada, mas não
-                                    homologada como proposta formal.
+                                    Sem documento, a cotação pode ser registrada, mas não homologada
+                                    como proposta formal.
                                   </p>
                                 )}
                               </div>

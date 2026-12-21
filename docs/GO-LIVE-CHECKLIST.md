@@ -1,5 +1,11 @@
 # Checklist GO / NO-GO — Gestão de Fornecedores da Saúde
 
+## Cadastro de fornecedores sem CNPJ (20/12/2026)
+
+- Migration `20261221014245_optional_supplier_cnpj` implantada no SMS2, com autorização explícita. Campo vazio representa ausência, sem número fictício; unicidade parcial por Secretaria e validação de CNPJ informado preservadas. RLS forçada, IDs, relacionamentos e registros existentes preservados.
+- Cadastro e edição, ficha, portais e registro de cotações aceitam ausência de CNPJ. Consulta externa e homologação formal continuam sujeitas aos requisitos próprios de identificação; nenhum documento é fabricado.
+- CI do commit `283aab4`: segurança do banco e aplicação da migration aprovadas. Formatação de cinco arquivos ajustada na revisão seguinte; conferir CI final e E2E. Recuperação de backups permanece manual.
+
 ## Fase 20 — Auditoria de lançamento iniciada (20/12/2026)
 
 - CI do commit `1a28c09`: quatro workflows concluídos e aprovados, incluindo E2E autenticado.
