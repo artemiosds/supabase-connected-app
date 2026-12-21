@@ -1,6 +1,6 @@
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT extensions.plan(15);
+SELECT extensions.plan(17);
 
 SELECT extensions.ok(
   (SELECT relrowsecurity AND relforcerowsecurity FROM pg_catalog.pg_class WHERE oid='public.platform_trial_requests'::regclass),
@@ -16,6 +16,26 @@ SELECT extensions.ok(
   AND NOT has_function_privilege('anon','public.submit_platform_trial_request(text,text)','EXECUTE')
   AND NOT has_function_privilege('anon','public.review_platform_trial_request(uuid,boolean)','EXECUTE'),
   'anonymous access is limited to the public plan projection');
+
+-- Foreign keys used for plan and reviewer relations must retain usable indexes.
+SELECT extensions.ok(
+  EXISTS (
+    SELECT 1 FROM pg_catalog.pg_index i
+    WHERE i.indexrelid = pg_catalog.to_regclass('public.idx_platform_trial_requests_plan_id')
+      AND i.indrelid = 'public.platform_trial_requests'::regclass
+      AND i.indisvalid AND i.indisready
+      AND pg_catalog.pg_get_indexdef(i.indexrelid, 1, true) = 'plan_id'
+  ),
+  'trial plan foreign key has a valid leading-column index');
+SELECT extensions.ok(
+  EXISTS (
+    SELECT 1 FROM pg_catalog.pg_index i
+    WHERE i.indexrelid = pg_catalog.to_regclass('public.idx_platform_trial_requests_reviewed_by')
+      AND i.indrelid = 'public.platform_trial_requests'::regclass
+      AND i.indisvalid AND i.indisready
+      AND pg_catalog.pg_get_indexdef(i.indexrelid, 1, true) = 'reviewed_by'
+  ),
+  'trial reviewer foreign key has a valid leading-column index');
 
 INSERT INTO auth.users(id,email,email_confirmed_at)
 VALUES

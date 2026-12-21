@@ -21,6 +21,12 @@
 - Navegador sem sessão na versão publicada `33833215b102`: catálogo carregou os quatro planos; link Profissional abriu cadastro, login e retorno ao cadastro preservando o plano selecionado. Nenhuma conta criada, sem envio de e-mail ou cobrança.
 - CI de `3383321`: 776 testes Vitest, build e tipagem aprovados. Lint apontou somente formatação do Link de cadastro; workflow de formatação apontou espaçamento do checklist. Ambos ajustados sem mudar a lógica. Banco e E2E da revisão final devem ser confirmados nos respectivos workflows.
 
+### Implantação dos índices FK (20/12/2026)
+
+- Implantada no SMS2, com autorização específica para dispensar nesta etapa a prova de restore, a migration `20261221003659_phase20_trial_request_fk_indexes`. Os dois índices B-tree de `platform_trial_requests` estão válidos e prontos para uso (plan_id e reviewed_by).
+- Advisor de desempenho: zero chaves estrangeiras sem índice. Permanecem 171 índices sem uso observado; não excluir com base apenas nessa estatística. A tabela segue com RLS forçada e zero solicitações; a organização existente foi preservada.
+- Restauração de backup continua manual; não houve escrita em registros de negócio, alteração de permissões, habilitação de gateway ou cobrança. Acrescidos dois testes de regressão dos índices. CI do novo commit sujeito a confirmação.
+
 ## Fase 19 — Rollout controlado (20/12/2026)
 
 **Rollout SMS2 (20/12/2026):** migration `20261221000845_phase19_trial_intake` aplicada e reconciliada com o histórico remoto; Edge Function `platform-billing-webhook` versão 40 ativa, três arquivos conferidos com o código-fonte. CI de implementação no commit `740ad802` aprovado (773 testes unitários, 734 testes de banco e E2E). Verificados quatro planos ativos, RLS forçada nos pedidos, ausência de acesso direto anônimo e confirmação de pagamento exclusiva da função de serviço verificada. Uma organização existente preservada, zero pedidos, zero faturas e zero gateways habilitados. Não houve restauração de backup, nem cobrança ou contratação real; homologação do provedor e aceite operacional continuam como gates de lançamento.
