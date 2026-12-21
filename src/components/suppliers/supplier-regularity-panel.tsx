@@ -194,7 +194,7 @@ export function SupplierRegularityPanel({
   const handleConsultaAutomatica = async () => {
     const cleanCnpj = supplierCnpj.replace(/\D/g, "");
     if (cleanCnpj.length !== 14) {
-      toast.error("Esta consulta automática exige CNPJ com 14 dígitos.");
+      toast.info("Consulta automática indisponível sem CNPJ numérico válido.");
       return;
     }
     try {
@@ -575,7 +575,7 @@ export function SupplierRegularityPanel({
               </CardTitle>
               <CardDescription className="text-xs">
                 Acesse as fontes oficiais para consulta em tempo real do CNPJ{" "}
-                {formatarCnpj(supplierCnpj)}
+                {formatarCnpj(supplierCnpj) || "não informado"}
               </CardDescription>
             </div>
             <div className="flex flex-wrap items-center gap-2">

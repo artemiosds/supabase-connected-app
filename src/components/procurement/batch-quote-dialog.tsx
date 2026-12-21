@@ -154,7 +154,6 @@ export function BatchQuoteDialog({
     if (
       ![
         header.sourceName,
-        header.sourceTaxId,
         header.contact,
         header.email,
         header.phone,
@@ -279,7 +278,7 @@ export function BatchQuoteDialog({
   }
   const fields = [
     ["sourceName", "Nome da fonte"],
-    ["sourceTaxId", "CPF/CNPJ"],
+    ["sourceTaxId", "CPF/CNPJ (opcional no registro)"],
     ["quotedAt", "Data da cotação"],
     ["referenceIdentifier", "Número da proposta"],
     ["contact", "Responsável"],

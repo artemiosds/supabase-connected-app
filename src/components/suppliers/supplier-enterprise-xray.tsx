@@ -65,7 +65,7 @@ export function SupplierEnterpriseXray({
 
   const carregarRaioX = useCallback(async () => {
     if (cleanCnpj.length !== 14) {
-      setErro("Esta consulta exige um CNPJ válido com 14 dígitos.");
+      setErro("Consulta externa indisponível sem CNPJ; o cadastro permanece válido.");
       return;
     }
     setLoading(true);
@@ -149,7 +149,7 @@ export function SupplierEnterpriseXray({
           </h3>
           <p className="text-xs text-muted-foreground">
             Dados cadastrais da Receita Federal, Sócios (QSA), CNAEs, Espelho SICAF e Licitações Lei
-            nº 14.133/2021 para o CNPJ {formatarCnpj(cleanCnpj)}.
+            nº 14.133/2021 para o CNPJ {formatarCnpj(cleanCnpj) || "não informado"}.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">

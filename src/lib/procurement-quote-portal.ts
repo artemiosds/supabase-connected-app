@@ -185,7 +185,7 @@ export function buildFormalQuotePdfText(params: {
     "",
     "1. IDENTIFICAÇÃO DA EMPRESA PROPONENTE",
     `Razão Social / Nome: ${params.supplierName}`,
-    `CNPJ: ${formatarCnpj(params.supplierCnpj)}`,
+    `CNPJ: ${formatarCnpj(params.supplierCnpj) || "Não informado"}`,
     `Responsável pela Proposta: ${params.payload.contact_name}`,
     `E-mail: ${params.payload.contact_email} | Telefone: ${params.payload.contact_phone}`,
     `Endereço: ${params.payload.address}`,

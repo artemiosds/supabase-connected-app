@@ -507,7 +507,7 @@ function Documentos() {
         id: `hab-${f.id}`,
         type: "habilitacao_fiscal",
         title: `Habilitação Art. 68 — ${f.legal_name}`,
-        referenceNumber: f.cnpj,
+        referenceNumber: f.cnpj || f.id,
         category: "Fornecedores",
         date: latestDoc || hoje,
         badgeLabel: temVencido ? "Atenção / Vencido" : "Regular",
@@ -719,7 +719,7 @@ function Documentos() {
           "# ESPELHO DE HABILITAÇÃO FISCAL E DOCUMENTAL (ART. 68 — LEI 14.133/2021)",
           `ÓRGÃO: ${secretariaNome.toUpperCase()}`,
           `FORNECEDOR: ${fornecedor?.legal_name ?? item.title}`,
-          `CNPJ: ${fornecedor?.cnpj ?? item.referenceNumber}`,
+          `CNPJ: ${fornecedor?.cnpj || "Não informado"}`,
           "",
           "## DOCUMENTOS E CERTIDÕES REGISTRADAS",
           linhasDocs,
@@ -729,8 +729,8 @@ function Documentos() {
 
         await renderizarEBaixarPdfDossie({
           texto,
-          titulo: `Habilitação Fiscal Art. 68 — ${fornecedor?.cnpj ?? item.referenceNumber}`,
-          arquivo: `Habilitacao_Fiscal_${(fornecedor?.cnpj ?? "fornecedor").replace(/\D/g, "")}.pdf`,
+          titulo: `Habilitação Fiscal Art. 68 — ${fornecedor?.cnpj || fornecedor?.legal_name || item.title}`,
+          arquivo: `Habilitacao_Fiscal_${(fornecedor?.cnpj || "").replace(/[^a-zA-Z0-9]/g, "") || fornecedor?.id || "fornecedor"}.pdf`,
           orientacao: "portrait",
         });
         toast.success("Espelho de Habilitação Art. 68 baixado em PDF timbrado!");
@@ -755,7 +755,7 @@ function Documentos() {
         await baixarPdfDespachoSancao(
           {
             fornecedorNome: fornecedor?.legal_name ?? item.responsibleName ?? item.title,
-            fornecedorCnpj: fornecedor?.cnpj ?? "Não informado",
+            fornecedorCnpj: fornecedor?.cnpj || "Não informado",
             atoNumero: sancao?.reference_number ?? item.referenceNumber,
             tipoSancao: sancao?.measure ?? item.summary,
             fundamentoLegal: sancao?.legal_basis || "Art. 156 da Lei Federal nº 14.133/2021",

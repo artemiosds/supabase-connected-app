@@ -3642,7 +3642,7 @@ export type Database = {
         Insert: {
           category?: string
           city?: string | null
-          cnpj: string
+          cnpj?: string
           complement?: string | null
           contact_email?: string | null
           contact_name?: string | null

@@ -2952,7 +2952,7 @@ function DadosEstruturados(props: {
           estimatedPrice,
           approvedPrice: Number(approvedPrice) || 0,
           winnerSupplierName: winnerSupplier?.legal_name ?? winnerQuote?.source_name ?? null,
-          winnerSupplierCnpj: winnerSupplier?.cnpj ?? winnerQuote?.source_tax_id ?? null,
+          winnerSupplierCnpj: winnerSupplier?.cnpj || winnerQuote?.source_tax_id || null,
         };
       });
 
@@ -2969,7 +2969,7 @@ function DadosEstruturados(props: {
         const sup = q.supplier_id ? supplierById.get(q.supplier_id) : undefined;
         const key = q.supplier_id ?? q.source_name;
         const supplierName = sup?.legal_name ?? q.source_name;
-        const supplierCnpj = sup?.cnpj ?? q.source_tax_id ?? "Não informado";
+        const supplierCnpj = sup?.cnpj || q.source_tax_id || "Não informado";
         if (!quoteGroupMap.has(key)) {
           quoteGroupMap.set(key, {
             supplierName,
@@ -2999,7 +2999,7 @@ function DadosEstruturados(props: {
         return {
           number: c.number,
           supplierName: sup?.legal_name ?? "Fornecedor não identificado",
-          supplierCnpj: sup?.cnpj ?? "Não informado",
+          supplierCnpj: sup?.cnpj || "Não informado",
           startDate: c.start_date ? formatarData(c.start_date) : "—",
           endDate: c.end_date ? formatarData(c.end_date) : "—",
           totalValue: Number(c.total_value) || 0,
@@ -3844,7 +3844,7 @@ function DadosEstruturados(props: {
                                       supplier_id: value,
                                       source_type: "fornecedor",
                                       source_name: supplier?.legal_name ?? current.source_name,
-                                      source_tax_id: supplier?.cnpj ?? current.source_tax_id,
+                                      source_tax_id: supplier?.cnpj || current.source_tax_id,
                                       source_contact_name: supplier
                                         ? (supplier.contact_name ?? "")
                                         : current.source_contact_name,
@@ -4007,11 +4007,10 @@ function DadosEstruturados(props: {
                               <div className="space-y-1">
                                 <Label>
                                   {quoteForm.source_type === "fornecedor"
-                                    ? "CPF/CNPJ do fornecedor *"
+                                    ? "CPF/CNPJ do fornecedor (opcional no registro)"
                                     : "CPF/CNPJ da fonte"}
                                 </Label>
                                 <Input
-                                  required={quoteForm.source_type === "fornecedor"}
                                   value={quoteForm.source_tax_id}
                                   onChange={(event) =>
                                     setQuoteForm((current) => ({
@@ -4020,6 +4019,12 @@ function DadosEstruturados(props: {
                                     }))
                                   }
                                 />
+                                {quoteForm.source_type === "fornecedor" && (
+                                  <p className="text-xs text-muted-foreground">
+                                    Sem documento, a cotação pode ser registrada, mas não
+                                    homologada como proposta formal.
+                                  </p>
+                                )}
                               </div>
                               <div className="space-y-1">
                                 <Label>

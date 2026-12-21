@@ -4,6 +4,20 @@ import assert from "node:assert/strict";
 export async function verifySupplierCompletion(page, appUrl) {
   const supplierName = "Fornecedor Sintético Exclusivo A";
   await page.goto(appUrl + "/fornecedores", { waitUntil: "networkidle" });
+  for (const name of ["Fornecedor sem CNPJ A", "Fornecedor sem CNPJ B"]) {
+    await page.getByRole("button", { name: "Novo fornecedor", exact: true }).click();
+    const cadastro = page.getByRole("dialog", { name: "Cadastrar fornecedor", exact: true });
+    await cadastro.getByLabel("Razão social *", { exact: true }).fill(name);
+    assert.equal(await cadastro.locator("#fornecedor-cnpj").inputValue(), "");
+    await cadastro.getByRole("button", { name: "Cadastrar fornecedor", exact: true }).click();
+    await cadastro.waitFor({ state: "hidden" });
+    await page.getByRole("button", { name: "Editar " + name, exact: true }).click();
+    const editar = page.getByRole("dialog", { name: "Editar fornecedor", exact: true });
+    assert.equal(await editar.locator("#fornecedor-cnpj").inputValue(), "");
+    await editar.getByRole("button", { name: "Salvar alterações", exact: true }).click();
+    await editar.waitFor({ state: "hidden" });
+  }
+  console.log("PASS optional CNPJ: two distinct suppliers created and edited without tax ID");
   await page.getByRole("button", { name: "Editar " + supplierName, exact: true }).click();
   const form = page.getByRole("dialog", { name: "Editar fornecedor", exact: true });
   await page.route("**/functions/v1/lookup-cnpj", (route) =>

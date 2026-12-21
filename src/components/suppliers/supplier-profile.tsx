@@ -502,7 +502,7 @@ export function FichaFornecedor({
                 )}
                 <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                   <Building2 className="h-4 w-4" aria-hidden />
-                  CNPJ {formatarCnpj(fornecedor.cnpj)}
+                  CNPJ {formatarCnpj(fornecedor.cnpj) || "não informado"}
                   {fornecedor.city && (
                     <span>
                       · {fornecedor.city}
@@ -1022,7 +1022,7 @@ export function FichaFornecedor({
                       </p>
                       <p>
                         <span className="text-muted-foreground">CNPJ:</span>{" "}
-                        {formatarCnpj(fornecedor.cnpj)}
+                        {formatarCnpj(fornecedor.cnpj) || "não informado"}
                       </p>
                       <p>
                         <span className="text-muted-foreground">Município/UF:</span>{" "}

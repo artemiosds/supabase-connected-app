@@ -269,7 +269,7 @@ function PortalHomologacaoView({ token }: { token: string }) {
                   {supplier?.legal_name}
                 </CardTitle>
                 <CardDescription className="text-xs">
-                  CNPJ: {formatarCnpj(supplier?.cnpj || "")} · Ramo: {supplier?.category || "Geral"}
+                  CNPJ: {formatarCnpj(supplier?.cnpj || "") || "Não informado"} · Ramo: {supplier?.category || "Geral"}
                 </CardDescription>
               </div>
               <Badge

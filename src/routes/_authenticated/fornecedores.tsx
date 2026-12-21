@@ -760,8 +760,8 @@ function Fornecedores() {
     setErro(null);
 
     const cnpj = normalizarCnpj(formulario.cnpj);
-    if (!validarCnpj(cnpj)) {
-      setErro("Informe um CNPJ válido, com 14 caracteres e dígitos verificadores corretos.");
+    if (cnpj && !validarCnpj(cnpj)) {
+      setErro("Informe um CNPJ válido ou deixe o campo em branco.");
       return;
     }
     if (formulario.contact_email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formulario.contact_email)) {
@@ -794,7 +794,8 @@ function Fornecedores() {
     try {
       savedNotes = serializeSupplierVerification(
         formulario.notes.trim(),
-        verification &&
+        cnpj &&
+          verification &&
           (verification.cnpj === cnpj ||
             (!verification.cnpj && editando && normalizarCnpj(editando.cnpj) === cnpj))
           ? verification
@@ -1341,11 +1342,11 @@ function Fornecedores() {
                           <p className="text-xs text-muted-foreground">{fornecedor.trade_name}</p>
                         )}
                         <p className="mt-1 text-xs text-muted-foreground md:hidden">
-                          {formatarCnpj(fornecedor.cnpj)}
+                          {formatarCnpj(fornecedor.cnpj) || "Não informado"}
                         </p>
                       </TableCell>
                       <TableCell className="hidden text-sm text-muted-foreground md:table-cell">
-                        {formatarCnpj(fornecedor.cnpj)}
+                        {formatarCnpj(fornecedor.cnpj) || "Não informado"}
                       </TableCell>
                       <TableCell className="hidden text-sm sm:table-cell">
                         {CATEGORIAS.find((c) => c.value === fornecedor.category)?.label ?? "Outros"}
@@ -1483,10 +1484,9 @@ function Fornecedores() {
             </nav>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
-                <Label htmlFor="fornecedor-cnpj">CNPJ *</Label>
+                <Label htmlFor="fornecedor-cnpj">CNPJ (opcional)</Label>
                 <Input
                   id="fornecedor-cnpj"
-                  required
                   value={formulario.cnpj}
                   onChange={(e) => atualizarCampo("cnpj", formatarCnpj(e.target.value))}
                   placeholder="00.000.000/0000-00"
@@ -1494,7 +1494,7 @@ function Fornecedores() {
                 />
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="text-xs text-muted-foreground">
-                    Aceita CNPJ numérico e alfanumérico.
+                    Preencha apenas se disponível. Aceita CNPJ numérico e alfanumérico.
                   </p>
                   <Button
                     type="button"

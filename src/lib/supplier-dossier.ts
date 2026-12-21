@@ -413,7 +413,7 @@ export function gerarHtmlDossie(params: DossieCompletoParams): string {
     </div>
     <div class="field">
       <div class="field-label">CNPJ:</div>
-      <div class="field-value">${escapeHtml(formatarCnpj(f.cnpj))}</div>
+      <div class="field-value">${escapeHtml(formatarCnpj(f.cnpj) || "Não informado")}</div>
     </div>
     <div class="field">
       <div class="field-label">Categoria / Ramo:</div>

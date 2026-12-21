@@ -321,7 +321,7 @@ export function SupplierProfile({
       <DialogContent className="max-h-[85dvh] w-[calc(100%-2rem)] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="break-words">{supplier.legal_name}</DialogTitle>
-          <DialogDescription>Ficha do fornecedor · {formatarCnpj(supplier.cnpj)}</DialogDescription>
+          <DialogDescription>Ficha do fornecedor · {formatarCnpj(supplier.cnpj) || "CNPJ não informado"}</DialogDescription>
         </DialogHeader>
         {parseSupplierVerification(supplier.notes).verification && (
           <p className="text-sm text-muted-foreground">
