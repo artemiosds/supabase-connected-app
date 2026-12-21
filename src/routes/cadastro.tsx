@@ -105,7 +105,10 @@ function Cadastro() {
           </p>
         </div>
         <Button asChild variant="outline" className="mt-4 w-full">
-          <Link to="/entrar" search={plano ? { demonstracao: true, plano } : { demonstracao: true }}>
+          <Link
+            to="/entrar"
+            search={plano ? { demonstracao: true, plano } : { demonstracao: true }}
+          >
             Confirmar e entrar
           </Link>
         </Button>

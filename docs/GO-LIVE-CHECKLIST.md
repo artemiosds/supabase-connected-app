@@ -16,6 +16,10 @@
 - Acrescentados cinco testes de regressão de privilégios internos, RLS forçada e views security_invoker. Consultas equivalentes aprovadas no SMS2 sem escrita. Não revogar as RPCs legítimas.
 - Dois índices FK seguem identificados para migration de desempenho com gate de implantação; não há CLI Supabase disponível neste executor. Proteção contra senhas vazadas depende do plano Pro ou superior e alteração da configuração Auth; não alterar plano nem cobrança nesta etapa.
 
+### Homologação pública e CI (20/12/2026)
+
+- Navegador sem sessão na versão publicada `33833215b102`: catálogo carregou os quatro planos; link Profissional abriu cadastro, login e retorno ao cadastro preservando o plano selecionado. Nenhuma conta criada, sem envio de e-mail ou cobrança.
+- CI de `3383321`: 776 testes Vitest, build e tipagem aprovados. Lint apontou somente formatação do Link de cadastro; workflow de formatação apontou espaçamento do checklist. Ambos ajustados sem mudar a lógica. Banco e E2E da revisão final devem ser confirmados nos respectivos workflows.
 
 ## Fase 19 — Rollout controlado (20/12/2026)
 
