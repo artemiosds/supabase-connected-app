@@ -531,6 +531,11 @@ function Painel() {
           <AlertDescription>
             O administrador global pode criar uma Secretaria em Organizações. O usuário municipal
             precisa ser vinculado para acessar os módulos.
+            {!erroTenant && !bancoPendente && (
+              <Button asChild variant="outline" size="sm" className="mt-3">
+                <Link to="/cadastro">Solicitar ou acompanhar demonstração</Link>
+              </Button>
+            )}
           </AlertDescription>
         </Alert>
       ) : (

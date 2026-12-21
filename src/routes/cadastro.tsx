@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { CheckCircle2, Loader2 } from "lucide-react";
 import { CommercialTrialForm } from "@/components/commercial-trial-form";
 import { AuthShell } from "@/components/auth-shell";
@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 export const Route = createFileRoute("/cadastro")({
-  validateSearch: (search: Record<string, unknown>) =>
+  validateSearch: (search: Record<string, unknown>): { plano?: string } =>
     typeof search["plano"] === "string" ? { plano: search["plano"] } : {},
   head: () => ({
     meta: [
@@ -40,26 +40,32 @@ function Cadastro() {
   const [erro, setErro] = useState<string | null>(null);
   const [confirmacaoPendente, setConfirmacaoPendente] = useState(false);
   const [enviando, setEnviando] = useState(false);
+  const envioEmCurso = useRef(false);
 
   async function aoEnviar(e: FormEvent) {
     e.preventDefault();
+    if (envioEmCurso.current) return;
     if (senha.length < 10) {
       setErro("A senha deve ter no mínimo 10 caracteres.");
       return;
     }
+    envioEmCurso.current = true;
     setErro(null);
     setEnviando(true);
-    const resultado = await signUp(email.trim(), senha, nome.trim());
-    setEnviando(false);
-    if (resultado.error) {
-      setErro(resultado.error);
-      return;
+    try {
+      const resultado = await signUp(email.trim(), senha, nome.trim());
+      if (resultado.error) {
+        setErro(resultado.error);
+        return;
+      }
+      if (resultado.precisaConfirmarEmail) setConfirmacaoPendente(true);
+      // The authenticated form appears when Auth publishes the new session.
+    } catch {
+      setErro("Não foi possível concluir o cadastro. Confira a conexão e tente novamente.");
+    } finally {
+      envioEmCurso.current = false;
+      setEnviando(false);
     }
-    if (resultado.precisaConfirmarEmail) {
-      setConfirmacaoPendente(true);
-      return;
-    }
-    // The authenticated form appears when Auth publishes the new session.
   }
 
   if (loading)
@@ -99,7 +105,7 @@ function Cadastro() {
           </p>
         </div>
         <Button asChild variant="outline" className="mt-4 w-full">
-          <Link to="/entrar" search={{ demonstracao: true }}>
+          <Link to="/entrar" search={{ demonstracao: true, plano }}>
             Confirmar e entrar
           </Link>
         </Button>
@@ -165,7 +171,7 @@ function Cadastro() {
         Já tem conta?{" "}
         <Link
           to="/entrar"
-          search={{ demonstracao: true }}
+          search={{ demonstracao: true, plano }}
           className="text-primary underline-offset-4 hover:underline"
         >
           Entrar

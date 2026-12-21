@@ -11,18 +11,23 @@ declare const __PRIMUS_REVISION__: string;
 
 type PortalEntrada = "master" | "secretaria" | "suporte";
 
+type EntradaSearch = { portal?: PortalEntrada; demonstracao?: boolean; plano?: string };
+
 function parsePortalEntrada(value: unknown): PortalEntrada | undefined {
   if (value === "master" || value === "secretaria" || value === "suporte") return value;
   return undefined;
 }
 
 export const Route = createFileRoute("/entrar")({
-  validateSearch: (search: Record<string, unknown>) => {
+  validateSearch: (search: Record<string, unknown>): EntradaSearch => {
     const portal = parsePortalEntrada(search["portal"]);
     return portal
       ? { portal }
       : search["demonstracao"] === true || search["demonstracao"] === "true"
-        ? { demonstracao: true }
+        ? {
+            demonstracao: true,
+            plano: typeof search["plano"] === "string" ? search["plano"] : undefined,
+          }
         : {};
   },
   head: () => ({
@@ -46,7 +51,7 @@ export const Route = createFileRoute("/entrar")({
 });
 
 function Entrar() {
-  const { portal, demonstracao } = Route.useSearch();
+  const { portal, demonstracao, plano } = Route.useSearch();
   const { signIn, session, loading } = useAuth();
   const navigate = useNavigate();
   const irParaPortal = useCallback(
@@ -60,12 +65,12 @@ function Entrar() {
         return;
       }
       if (demonstracao) {
-        void navigate({ to: "/cadastro", search: { plano: "" }, replace });
+        void navigate({ to: "/cadastro", search: { plano }, replace });
         return;
       }
       void navigate({ to: "/painel", replace });
     },
-    [navigate, portal, demonstracao],
+    [navigate, portal, demonstracao, plano],
   );
   const [email, setEmail] = useState("");
   const [senha, setSenha] = useState("");
@@ -161,7 +166,11 @@ function Entrar() {
         <Link to="/recuperar-senha" className="text-primary underline-offset-4 hover:underline">
           Esqueci minha senha
         </Link>
-        <Link to="/cadastro" className="text-muted-foreground underline-offset-4 hover:underline">
+        <Link
+          to="/cadastro"
+          search={{ plano }}
+          className="text-muted-foreground underline-offset-4 hover:underline"
+        >
           Criar conta
         </Link>
       </div>

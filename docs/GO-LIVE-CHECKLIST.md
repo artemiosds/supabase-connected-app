@@ -1,5 +1,13 @@
 # Checklist GO / NO-GO — Gestão de Fornecedores da Saúde
 
+## Fase 20 — Auditoria de lançamento iniciada (20/12/2026)
+
+- CI do commit `1a28c09`: quatro workflows concluídos e aprovados, incluindo E2E autenticado.
+- Auditoria SMS2 somente leitura: 78 tabelas públicas, todas com RLS e FORCE RLS; zero views públicas acessíveis por API sem security_invoker. Cinco RPCs anônimas correspondem aos portais por token e catálogo comercial; revisar individualmente as 86 RPCs autenticadas, sem revogação indiscriminada.
+- Achados do Advisor: dois índices FK faltantes em `platform_trial_requests` (plan_id e reviewed_by), proteção de senhas vazadas desabilitada e 169 índices sem uso observado. Não remover índices apenas por estatística de uso. Índices FK aguardam migration versionada e gate de rollout; configuração Auth depende de disponibilidade do plano e revisão de impacto.
+- Correções no código: manter plano escolhido entre cadastro e login, recuperar solicitação existente mesmo indisponível o catálogo, impedir seleção implícita de outro plano, atualizar situação sem recarregar a página, recuperar falha de cadastro e tornar demonstração acessível pelo painel sem vínculo. Testes de regressão novos; conferir CI do commit de implementação.
+- Ainda não liberado lançamento comercial irrestrito: homologar pagamentos (gateway desligado), SMTP e confirmação de e-mail real, configurações de IA, aceite documental, revisão de segurança e desempenho, restauração de backup manual conforme determinação do responsável. Nenhum dado de produção alterado nesta auditoria.
+
 ## Fase 19 — Rollout controlado (20/12/2026)
 
 **Rollout SMS2 (20/12/2026):** migration `20261221000845_phase19_trial_intake` aplicada e reconciliada com o histórico remoto; Edge Function `platform-billing-webhook` versão 40 ativa, três arquivos conferidos com o código-fonte. CI de implementação no commit `740ad802` aprovado (773 testes unitários, 734 testes de banco e E2E). Verificados quatro planos ativos, RLS forçada nos pedidos, ausência de acesso direto anônimo e confirmação de pagamento exclusiva da função de serviço verificada. Uma organização existente preservada, zero pedidos, zero faturas e zero gateways habilitados. Não houve restauração de backup, nem cobrança ou contratação real; homologação do provedor e aceite operacional continuam como gates de lançamento.

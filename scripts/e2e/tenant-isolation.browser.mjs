@@ -241,7 +241,15 @@ async function verifyAuthenticatedTenant(scenario) {
     await page.getByRole("heading", { name: "Planos para sua organização" }).waitFor();
     await page.getByRole("link", { name: "Solicitar demonstração", exact: true }).first().click();
     await page.getByRole("heading", { name: "Criar conta", exact: true }).waitFor();
-    console.log("PASS SaaS: public plan catalogue and trial registration");
+    const selectedPlan = new URL(page.url()).searchParams.get("plano");
+    assert.ok(selectedPlan, "Catalogue link must identify the selected plan");
+    await page.getByRole("link", { name: "Entrar", exact: true }).click();
+    await page.waitForURL((url) => url.pathname === "/entrar");
+    assert.equal(new URL(page.url()).searchParams.get("plano"), selectedPlan);
+    await page.getByRole("link", { name: "Criar conta", exact: true }).click();
+    await page.waitForURL((url) => url.pathname === "/cadastro");
+    assert.equal(new URL(page.url()).searchParams.get("plano"), selectedPlan);
+    console.log("PASS SaaS: public plan catalogue and plan retained across login and registration");
     await page.goto(`${appUrl}/entrar?portal=secretaria`, {
       waitUntil: "networkidle",
     });
