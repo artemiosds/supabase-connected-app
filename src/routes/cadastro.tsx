@@ -121,7 +121,7 @@ function Cadastro() {
       title="Criar conta"
       subtitle="Crie sua conta para solicitar 15 dias de demonstração, sem cobrança automática."
     >
-      <form onSubmit={aoEnviar} className="space-y-4">
+      <form onSubmit={aoEnviar} className="space-y-4" aria-busy={enviando}>
         <div className="space-y-2">
           <Label htmlFor="nome">Nome completo</Label>
           <Input
@@ -130,6 +130,8 @@ function Cadastro() {
             value={nome}
             onChange={(e) => setNome(e.target.value)}
             placeholder="Ex.: Maria Souza"
+            autoComplete="name"
+            className="h-11"
           />
         </div>
         <div className="space-y-2">
@@ -142,6 +144,7 @@ function Cadastro() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="nome@orgao.gov.br"
+            className="h-11"
           />
         </div>
         <div className="space-y-2">
@@ -152,10 +155,14 @@ function Cadastro() {
             autoComplete="new-password"
             required
             minLength={10}
+            aria-describedby="senha-requisitos"
+            className="h-11"
             value={senha}
             onChange={(e) => setSenha(e.target.value)}
           />
-          <p className="text-xs text-muted-foreground">Mínimo de 10 caracteres.</p>
+          <p id="senha-requisitos" className="text-xs text-muted-foreground">
+            Mínimo de 10 caracteres.
+          </p>
         </div>
         {erro && (
           <p
@@ -165,9 +172,9 @@ function Cadastro() {
             {erro}
           </p>
         )}
-        <Button type="submit" className="w-full" disabled={enviando}>
+        <Button type="submit" className="h-11 w-full" disabled={enviando}>
           {enviando && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
-          Criar conta
+          {enviando ? "Criando conta..." : "Criar conta"}
         </Button>
       </form>
       <p className="mt-4 text-center text-sm text-muted-foreground">
@@ -175,7 +182,7 @@ function Cadastro() {
         <Link
           to="/entrar"
           search={plano ? { demonstracao: true, plano } : { demonstracao: true }}
-          className="text-primary underline-offset-4 hover:underline"
+          className="inline-flex min-h-11 items-center text-primary underline-offset-4 hover:underline"
         >
           Entrar
         </Link>

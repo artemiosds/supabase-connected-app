@@ -86,6 +86,12 @@ const safeguards = [
 export function SiteHome() {
   return (
     <main className="min-h-screen overflow-hidden bg-background text-foreground">
+      <a
+        href="#conteudo-publico"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:bg-card focus:px-4 focus:py-3 focus:text-foreground focus:ring-2 focus:ring-ring"
+      >
+        Pular para o conteúdo
+      </a>
       <header className="relative z-10 border-b border-border/70 bg-background/90 backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-4 sm:px-8">
           <Link to="/" className="flex min-w-0 items-center gap-3" aria-label="Página inicial">
@@ -126,7 +132,7 @@ export function SiteHome() {
         </div>
       </header>
 
-      <section className="relative isolate">
+      <section id="conteudo-publico" tabIndex={-1} className="relative isolate">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_78%_18%,color-mix(in_oklch,var(--primary)_12%,transparent),transparent_38%),linear-gradient(to_bottom,var(--background),color-mix(in_oklch,var(--muted)_55%,var(--background)))]"

@@ -25,6 +25,12 @@
 - Advisor de desempenho: zero chaves estrangeiras sem índice. Permanecem 171 índices sem uso observado; não excluir com base apenas nessa estatística. A tabela segue com RLS forçada e zero solicitações; a organização existente foi preservada.
 - Restauração de backup continua manual; não houve escrita em registros de negócio, alteração de permissões, habilitação de gateway ou cobrança. Acrescidos dois testes de regressão dos índices. CI do novo commit sujeito a confirmação.
 
+### Responsividade e acessibilidade do acesso público (20/12/2026)
+
+- Melhorado o acesso por teclado na página pública, os formulários de cadastro/login/recuperação, alvos de toque de 44 px, descrição de requisitos da senha, estados de envio e tratamento de falha de rede na recuperação. Catálogo identifica o plano para tecnologias assistivas e permite repetir a consulta sem recarregar a página.
+- Adicionados testes unitários do catálogo e teste E2E de reflow em 320, 390, 768 e 1280 px para ações comerciais, cadastro, login e visibilidade da senha. Testes em CI descartável; não registrar usuários nem disparar e-mails no SMS2.
+- CI de `618add0`: validação da aplicação e Bun nativo aprovados, formatação e monitoramento aprovados; banco/E2E aguardando conclusão na hora da revisão. Conferir resultados do novo SHA de implementação antes de declarar homologação completa.
+
 ## Fase 19 — Comercialização e demonstração (20/12/2026)
 
 **Rollout SMS2 (20/12/2026):** migration `20261221000845_phase19_trial_intake` aplicada e reconciliada com o histórico remoto; Edge Function `platform-billing-webhook` versão 40 ativa, três arquivos conferidos com o código-fonte. CI de implementação no commit `740ad802` aprovado (773 testes unitários, 734 testes de banco e E2E). Verificados quatro planos ativos, RLS forçada nos pedidos, ausência de acesso direto anônimo e confirmação de pagamento exclusiva da função de serviço verificada. Uma organização existente preservada, zero pedidos, zero faturas e zero gateways habilitados. Não houve restauração de backup, nem cobrança ou contratação real; homologação do provedor e aceite operacional continuam como gates de lançamento.

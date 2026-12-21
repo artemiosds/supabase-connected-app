@@ -218,6 +218,29 @@ async function verifyRecordAI(page, scenario, fullReads) {
   }
 }
 
+async function verifyPublicReflow(page, locator, description) {
+  const originalSize = page.viewportSize();
+  try {
+    for (const width of [320, 390, 768, 1280]) {
+      await page.setViewportSize({ width, height: 844 });
+      await locator.waitFor({ state: "visible" });
+      const bounds = await locator.boundingBox();
+      assert.ok(bounds, `${description}: missing bounds at ${width}px`);
+      assert.ok(
+        bounds.x >= -1 && bounds.x + bounds.width <= width + 1,
+        `${description}: clipped horizontally at ${width}px`,
+      );
+      assert.ok(bounds.height >= 43, `${description}: touch target below 44px at ${width}px`);
+      assert.ok(
+        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
+        `${description}: horizontal page overflow at ${width}px`,
+      );
+    }
+  } finally {
+    if (originalSize) await page.setViewportSize(originalSize);
+  }
+}
+
 async function verifyAuthenticatedTenant(scenario) {
   const context = await browser.newContext();
   const page = await context.newPage();
@@ -239,13 +262,32 @@ async function verifyAuthenticatedTenant(scenario) {
   try {
     await page.goto(`${appUrl}/`, { waitUntil: "domcontentloaded" });
     await page.getByRole("heading", { name: "Planos para sua organização" }).waitFor();
-    await page.getByRole("link", { name: "Solicitar demonstração", exact: true }).first().click();
+    const skipLink = page.getByRole("link", { name: "Pular para o conteúdo", exact: true });
+    await skipLink.focus();
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => document.activeElement?.id === "conteudo-publico");
+    const publicPlanLink = page.getByRole("link", {
+      name: "Solicitar demonstração",
+      exact: true,
+    });
+    await verifyPublicReflow(page, publicPlanLink.first(), "first catalogue action");
+    await verifyPublicReflow(page, publicPlanLink.last(), "last catalogue action");
+    await publicPlanLink.first().click();
     await page.getByRole("heading", { name: "Criar conta", exact: true }).waitFor();
+    await verifyPublicReflow(page, page.getByRole("button", { name: "Criar conta" }), "signup");
+    assert.ok(await page.locator("#senha").getAttribute("aria-describedby"));
     const selectedPlan = new URL(page.url()).searchParams.get("plano");
     assert.ok(selectedPlan, "Catalogue link must identify the selected plan");
     await page.getByRole("link", { name: "Entrar", exact: true }).click();
     await page.waitForURL((url) => url.pathname === "/entrar");
     assert.equal(new URL(page.url()).searchParams.get("plano"), selectedPlan);
+    await verifyPublicReflow(page, page.getByRole("button", { name: "Entrar" }), "login");
+    const passwordToggle = page.getByRole("button", { name: "Mostrar senha" });
+    await verifyPublicReflow(page, passwordToggle, "password visibility");
+    await passwordToggle.click();
+    assert.equal(await page.locator("#senha").getAttribute("type"), "text");
+    await page.getByRole("button", { name: "Ocultar senha" }).click();
+    assert.equal(await page.locator("#senha").getAttribute("type"), "password");
     await page.getByRole("link", { name: "Criar conta", exact: true }).click();
     await page.waitForURL((url) => url.pathname === "/cadastro");
     assert.equal(new URL(page.url()).searchParams.get("plano"), selectedPlan);

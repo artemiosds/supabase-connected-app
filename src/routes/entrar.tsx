@@ -110,7 +110,7 @@ function Entrar() {
 
   return (
     <PortalAuthShell portal={portal}>
-      <form onSubmit={aoEnviar} className="space-y-4">
+      <form onSubmit={aoEnviar} className="space-y-4" aria-busy={enviando}>
         <div className="space-y-2">
           <Label htmlFor="email">E-mail</Label>
           <Input
@@ -121,6 +121,7 @@ function Entrar() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="nome@orgao.gov.br"
+            className="h-11"
           />
         </div>
         <div className="space-y-2">
@@ -133,17 +134,17 @@ function Entrar() {
               required
               value={senha}
               onChange={(e) => setSenha(e.target.value)}
-              className="pr-11"
+              className="h-11 pr-12"
             />
             <Button
               type="button"
               variant="ghost"
               size="icon"
               specular={false}
-              className="absolute right-1 top-1/2 h-8 w-8 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              className="absolute right-0 top-1/2 h-11 w-11 -translate-y-1/2 text-muted-foreground hover:text-foreground"
               onClick={() => setMostrarSenha((visivel) => !visivel)}
               aria-label={mostrarSenha ? "Ocultar senha" : "Mostrar senha"}
-              aria-pressed={mostrarSenha}
+              aria-controls="senha"
             >
               {mostrarSenha ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </Button>
@@ -157,19 +158,22 @@ function Entrar() {
             {erro}
           </p>
         )}
-        <Button type="submit" className="w-full" disabled={enviando}>
+        <Button type="submit" className="h-11 w-full" disabled={enviando}>
           {enviando && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
-          Entrar
+          {enviando ? "Entrando..." : "Entrar"}
         </Button>
       </form>
-      <div className="mt-4 flex items-center justify-between text-sm">
-        <Link to="/recuperar-senha" className="text-primary underline-offset-4 hover:underline">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-sm">
+        <Link
+          to="/recuperar-senha"
+          className="inline-flex min-h-11 items-center text-primary underline-offset-4 hover:underline"
+        >
           Esqueci minha senha
         </Link>
         <Link
           to="/cadastro"
           search={plano ? { plano } : {}}
-          className="text-muted-foreground underline-offset-4 hover:underline"
+          className="inline-flex min-h-11 items-center text-muted-foreground underline-offset-4 hover:underline"
         >
           Criar conta
         </Link>

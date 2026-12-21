@@ -60,9 +60,9 @@ export function PortalAuthShell({
   const IconeMarca = conteudo.Icone;
 
   return (
-    <main className="grid min-h-screen bg-background text-foreground lg:grid-cols-2">
+    <main className="grid min-h-dvh bg-background text-foreground lg:grid-cols-2">
       <aside
-        className={`relative hidden min-h-screen flex-col justify-between overflow-hidden bg-gradient-to-br ${conteudo.gradiente} p-10 text-white lg:flex xl:p-14`}
+        className={`relative hidden min-h-dvh flex-col justify-between overflow-hidden bg-gradient-to-br ${conteudo.gradiente} p-10 text-white lg:flex xl:p-14`}
       >
         <div
           aria-hidden="true"
@@ -104,7 +104,7 @@ export function PortalAuthShell({
         <p className="relative z-10 text-xs text-white/55">Gestão de Fornecedores da Saúde</p>
       </aside>
 
-      <section className="flex min-h-screen flex-col px-5 py-6 sm:px-8 sm:py-8 lg:px-12 xl:px-16">
+      <section className="flex min-h-dvh min-w-0 flex-col px-4 py-6 sm:px-8 sm:py-8 lg:px-12 xl:px-16">
         <header className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground">
@@ -126,7 +126,7 @@ export function PortalAuthShell({
           </div>
         </header>
 
-        <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center py-10">
+        <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center py-6 sm:py-10">
           <Button asChild variant="ghost" size="sm" className="mb-8 -ml-2 self-start">
             <Link to="/">
               <ArrowLeft className="mr-2 h-4 w-4" aria-hidden />

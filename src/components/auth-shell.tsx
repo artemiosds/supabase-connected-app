@@ -17,7 +17,7 @@ export function AuthShell({
   returnLabel?: string;
 }) {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-muted/50 px-4 py-10">
+    <main className="flex min-h-dvh items-center justify-center bg-muted/50 px-4 py-6 sm:py-10">
       <div className="w-full max-w-md">
         {returnTo && (
           <Button asChild variant="ghost" size="sm" className="mb-4 -ml-2">
@@ -36,12 +36,12 @@ export function AuthShell({
             <p className="text-sm text-muted-foreground">da Saúde</p>
           </div>
         </div>
-        <div className="rounded-xl border bg-card p-6 shadow-sm">
+        <div className="rounded-xl border bg-card p-4 shadow-sm sm:p-6">
           <h1 className="text-xl font-semibold tracking-tight text-foreground">{title}</h1>
           <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
           <div className="mt-6">{children}</div>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

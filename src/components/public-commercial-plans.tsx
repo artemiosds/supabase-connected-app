@@ -2,10 +2,12 @@ import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { loadPublicPlans, type PublicCommercialPlan } from "@/lib/commercial-trial";
 import { formatarMoeda } from "@/lib/contratacao";
+import { Button } from "@/components/ui/button";
 
 export function PublicCommercialPlans() {
   const [plans, setPlans] = useState<PublicCommercialPlan[] | null>(null);
   const [unavailable, setUnavailable] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let active = true;
     void loadPublicPlans()
@@ -18,7 +20,7 @@ export function PublicCommercialPlans() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [attempt]);
   return (
     <section id="planos" className="border-t bg-background px-4 py-14 sm:px-8">
       <div className="mx-auto max-w-6xl space-y-6">
@@ -33,9 +35,22 @@ export function PublicCommercialPlans() {
           </p>
         </div>
         {unavailable ? (
-          <p role="status" className="text-muted-foreground">
-            Catálogo temporariamente indisponível.
-          </p>
+          <div className="space-y-3">
+            <p role="status" className="text-muted-foreground">
+              Catálogo temporariamente indisponível.
+            </p>
+            <Button
+              variant="outline"
+              className="h-11"
+              onClick={() => {
+                setUnavailable(false);
+                setPlans(null);
+                setAttempt((previous) => previous + 1);
+              }}
+            >
+              Tentar novamente
+            </Button>
+          </div>
         ) : plans === null ? (
           <p role="status" className="text-muted-foreground">
             Carregando planos...
@@ -44,9 +59,11 @@ export function PublicCommercialPlans() {
           <p role="status">Nenhum plano disponível no momento.</p>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {plans.map((plan) => (
+            {plans.map((plan, index) => (
               <article key={plan.id} className="flex flex-col gap-4 rounded-xl border bg-card p-5">
-                <h3 className="text-lg font-semibold">{plan.name}</h3>
+                <h3 id={`commercial-plan-${index}`} className="text-lg font-semibold">
+                  {plan.name}
+                </h3>
                 <p className="text-sm text-muted-foreground">{plan.description}</p>
                 <p className="text-2xl font-bold">
                   {formatarMoeda(plan.monthly_fee)}
@@ -58,7 +75,8 @@ export function PublicCommercialPlans() {
                 <Link
                   to="/cadastro"
                   search={{ plano: plan.id }}
-                  className="mt-auto rounded-md bg-primary px-3 py-2.5 text-center text-sm font-semibold text-primary-foreground hover:bg-primary/90"
+                  aria-describedby={`commercial-plan-${index}`}
+                  className="mt-auto flex min-h-11 items-center justify-center rounded-md bg-primary px-3 py-2.5 text-center text-sm font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 >
                   Solicitar demonstração
                 </Link>

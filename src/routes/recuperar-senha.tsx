@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { CheckCircle2, Loader2 } from "lucide-react";
 import { AuthShell } from "@/components/auth-shell";
 import { useAuth } from "@/hooks/use-auth";
@@ -34,18 +34,27 @@ function RecuperarSenha() {
   const [erro, setErro] = useState<string | null>(null);
   const [enviado, setEnviado] = useState(false);
   const [enviando, setEnviando] = useState(false);
+  const envioEmCurso = useRef(false);
 
   async function aoEnviar(e: FormEvent) {
     e.preventDefault();
+    if (envioEmCurso.current) return;
+    envioEmCurso.current = true;
     setErro(null);
     setEnviando(true);
-    const erroEnvio = await requestPasswordReset(email.trim());
-    setEnviando(false);
-    if (erroEnvio) {
-      setErro(erroEnvio);
-      return;
+    try {
+      const erroEnvio = await requestPasswordReset(email.trim());
+      if (erroEnvio) {
+        setErro(erroEnvio);
+        return;
+      }
+      setEnviado(true);
+    } catch {
+      setErro("Não foi possível solicitar a redefinição. Confira a conexão e tente novamente.");
+    } finally {
+      envioEmCurso.current = false;
+      setEnviando(false);
     }
-    setEnviado(true);
   }
 
   return (
@@ -67,7 +76,7 @@ function RecuperarSenha() {
           </Button>
         </div>
       ) : (
-        <form onSubmit={aoEnviar} className="space-y-4">
+        <form onSubmit={aoEnviar} className="space-y-4" aria-busy={enviando}>
           <div className="space-y-2">
             <Label htmlFor="email">E-mail</Label>
             <Input
@@ -78,6 +87,7 @@ function RecuperarSenha() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="nome@orgao.gov.br"
+              className="h-11"
             />
           </div>
           {erro && (
@@ -88,9 +98,9 @@ function RecuperarSenha() {
               {erro}
             </p>
           )}
-          <Button type="submit" className="w-full" disabled={enviando}>
+          <Button type="submit" className="h-11 w-full" disabled={enviando}>
             {enviando && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
-            Enviar link de redefinição
+            {enviando ? "Enviando..." : "Enviar link de redefinição"}
           </Button>
           <p className="text-center text-sm">
             <Link to="/entrar" className="text-primary underline-offset-4 hover:underline">
