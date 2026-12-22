@@ -30,7 +30,7 @@ import {
   filtrarConvites,
   podeAlterarStatusMembro,
 } from "@/lib/tenant-settings-helpers";
-import { isInvitationExpired } from "@/lib/invitations";
+import { isInvitationDispatchConfirmed, isInvitationExpired } from "@/lib/invitations";
 import { db } from "@/lib/db";
 import { useAuth } from "@/hooks/use-auth";
 import { useTenant } from "@/hooks/use-tenant";
@@ -133,6 +133,8 @@ function Usuarios() {
   const [emailConvite, setEmailConvite] = useState("");
   const [papelConviteId, setPapelConviteId] = useState("");
   const [enviandoConvite, setEnviandoConvite] = useState(false);
+  const [erroConvite, setErroConvite] = useState<string | null>(null);
+  const envioConviteEmCurso = useRef(false);
   const [cancelandoConviteId, setCancelandoConviteId] = useState<string | null>(null);
   const [membroEmEdicao, setMembroEmEdicao] = useState<Membro | null>(null);
   const [novoPapelId, setNovoPapelId] = useState("");
@@ -419,9 +421,21 @@ function Usuarios() {
     }
   }
 
+  function abrirNovoConvite() {
+    if (!capacidades.can_create || !capacidades.can_assign_role) return;
+    setErro(null);
+    setErroConvite(null);
+    setConviteReenvioId(null);
+    setNomeConvite("");
+    setEmailConvite("");
+    setPapelConviteId(selecionarPapelPadraoConvite(papeis));
+    setDialogoConviteAberto(true);
+  }
+
   function abrirReenvioConvite(convite: Convite) {
     if (!capacidades.can_create || !capacidades.can_assign_role) return;
     setErro(null);
+    setErroConvite(null);
     setNomeConvite("");
     setEmailConvite(convite.invited_email);
     setPapelConviteId(
@@ -435,34 +449,34 @@ function Usuarios() {
 
   async function enviarConvite(e: FormEvent) {
     e.preventDefault();
-    if (!selecionado || !capacidades.can_create || !capacidades.can_assign_role || enviandoConvite)
+    if (
+      !selecionado ||
+      !capacidades.can_create ||
+      !capacidades.can_assign_role ||
+      envioConviteEmCurso.current
+    )
       return;
+    envioConviteEmCurso.current = true;
     setEnviandoConvite(true);
-    setErro(null);
+    setErroConvite(null);
     try {
-      if (conviteReenvioId) {
-        const conviteAnterior = convites.find((c) => c.id === conviteReenvioId);
-        if (conviteAnterior?.status === "pending" && !conviteExpirado(conviteAnterior)) {
-          const { error: previousRevokeError } = await db.rpc("revoke_tenant_invitation", {
-            p_invitation_id: conviteAnterior.id,
-          });
-          if (previousRevokeError) {
-            setErro(previousRevokeError.message);
-            return;
-          }
-        }
-      }
+      const conviteAnterior = convites.find((c) => c.id === conviteReenvioId);
+      const substituirConvite =
+        conviteAnterior?.status === "pending" && !conviteExpirado(conviteAnterior);
       const { data, error: inviteError } = await db.functions.invoke("invite-tenant-user", {
         body: {
           tenant_id: selecionado.id,
           email: emailConvite.trim().toLowerCase(),
           full_name: nomeConvite.trim(),
           role_id: papelConviteId,
+          ...(substituirConvite && conviteAnterior
+            ? { replace_invitation_id: conviteAnterior.id }
+            : {}),
         },
       });
       if (inviteError) {
         let mensagem =
-          "Não foi possível enviar o convite. Confira a configuração de SMTP do Supabase e as permissões do seu perfil.";
+          "Não foi possível confirmar o envio. Confira a lista de convites antes de tentar novamente.";
         const contexto = (inviteError as { context?: unknown }).context;
         if (contexto instanceof Response) {
           try {
@@ -474,24 +488,39 @@ function Usuarios() {
             // Keep the generic message when the server does not return JSON.
           }
         }
-        setErro(mensagem);
+        setErroConvite(mensagem);
+        await carregar();
+        return;
+      }
+      if (!isInvitationDispatchConfirmed(data)) {
+        setErroConvite(
+          "O serviço não confirmou o envio. Consulte os convites antes de tentar novamente.",
+        );
+        await carregar();
         return;
       }
       toast.success(
-        conviteReenvioId
-          ? "Convite reenviado. O acesso será liberado após a confirmação do e-mail."
-          : "Convite enviado. O acesso será liberado após a confirmação do e-mail.",
+        conviteReenvioId ? "Reenvio aceito pelo serviço de e-mail." : "Convite aceito para envio.",
+        {
+          description: "O acesso só será liberado após a confirmação do e-mail pelo convidado.",
+        },
       );
       setDialogoConviteAberto(false);
       setConviteReenvioId(null);
       setNomeConvite("");
       setEmailConvite("");
       setPapelConviteId(selecionarPapelPadraoConvite(papeis));
+      setBuscaConvite("");
+      setFiltroStatusConvite("todos");
+      setAbaAtiva("convites");
       await carregar();
-      void data;
-    } catch (err) {
-      setErro(err instanceof Error ? err.message : "Erro inesperado ao enviar o convite.");
+    } catch {
+      setErroConvite(
+        "Não foi possível confirmar o envio. Confira a lista de convites antes de tentar novamente.",
+      );
+      await carregar();
     } finally {
+      envioConviteEmCurso.current = false;
       setEnviandoConvite(false);
     }
   }
@@ -709,17 +738,7 @@ function Usuarios() {
           </Button>
           {capacidades.can_create && capacidades.can_assign_role && (
             <>
-              <Button
-                variant="outline"
-                onClick={() => {
-                  setErro(null);
-                  setConviteReenvioId(null);
-                  setNomeConvite("");
-                  setEmailConvite("");
-                  setPapelConviteId(selecionarPapelPadraoConvite(papeis));
-                  setDialogoConviteAberto(true);
-                }}
-              >
+              <Button variant="outline" onClick={abrirNovoConvite}>
                 <Plus /> Convidar por e-mail
               </Button>
               <Button
@@ -1093,9 +1112,9 @@ function Usuarios() {
               <div className="space-y-4 border-b p-4 sm:p-5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h2 className="font-semibold">Convites enviados</h2>
+                    <h2 className="font-semibold">Acompanhamento de convites</h2>
                     <p className="text-sm text-muted-foreground">
-                      Acompanhe os convites e a confirmação de acesso à Secretaria.
+                      O status pendente não confirma a entrega na caixa de e-mail.
                     </p>
                   </div>
                   <Badge variant="secondary">{convitesPendentes.length} aguardando</Badge>
@@ -1137,11 +1156,11 @@ function Usuarios() {
                     icon={Mail}
                     title="Nenhum convite emitido"
                     description="Quando um novo convite for enviado para um profissional, ele aparecerá listado aqui para acompanhamento."
-                    {...(capacidades.can_create
+                    {...(capacidades.can_create && capacidades.can_assign_role
                       ? {
                           action: {
                             label: "Convidar usuário",
-                            onClick: () => setDialogoConviteAberto(true),
+                            onClick: abrirNovoConvite,
                             icon: Plus,
                           },
                         }
@@ -1571,7 +1590,10 @@ function Usuarios() {
         onOpenChange={(open) => {
           if (!enviandoConvite) {
             setDialogoConviteAberto(open);
-            if (!open) setConviteReenvioId(null);
+            if (!open) {
+              setConviteReenvioId(null);
+              setErroConvite(null);
+            }
           }
         }}
       >
@@ -1582,7 +1604,7 @@ function Usuarios() {
             </DialogTitle>
             <DialogDescription>
               {conviteReenvioId
-                ? "Um novo link será emitido e o convite pendente anterior será substituído automaticamente."
+                ? "O convite pendente será cancelado antes do novo envio. Se falhar, tente novamente."
                 : "Enviaremos um link de convite. O acesso só será ativado após a confirmação do mesmo e-mail."}
             </DialogDescription>
           </DialogHeader>
@@ -1638,18 +1660,21 @@ function Usuarios() {
                 </SelectContent>
               </Select>
             </div>
-            <Alert>
-              <AlertTitle>Entrega do e-mail</AlertTitle>
-              <AlertDescription>
-                O envio depende do SMTP configurado no Supabase. Para convidar endereços externos ao
-                time do projeto, configure um provedor SMTP próprio antes de utilizar em produção.
-              </AlertDescription>
-            </Alert>
+            {erroConvite && (
+              <Alert variant="destructive" role="alert">
+                <AlertTitle>Não foi possível confirmar o convite</AlertTitle>
+                <AlertDescription>{erroConvite}</AlertDescription>
+              </Alert>
+            )}
             <DialogFooter>
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => setDialogoConviteAberto(false)}
+                onClick={() => {
+                  setDialogoConviteAberto(false);
+                  setErroConvite(null);
+                  setConviteReenvioId(null);
+                }}
                 disabled={enviandoConvite}
               >
                 Cancelar
