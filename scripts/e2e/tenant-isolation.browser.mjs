@@ -2335,13 +2335,17 @@ async function verifyProcurementLifecycle() {
     const profile = page.getByRole("dialog", { name: "Fornecedor Sintético Exclusivo A" });
     await profile.getByRole("tab", { name: "Contratos e atas" }).click();
     await profile.getByText("Contrato " + contractNumber, { exact: true }).waitFor();
-    const managementLink = profile
-      .getByRole("link", { name: "Abrir gestão contratual", exact: true })
-      .and(profile.locator(`a[href*="${contractRows.body[0].id}"]`));
-    assert.equal(
-      new URL(await managementLink.getAttribute("href"), appUrl).searchParams.get("contrato"),
-      contractRows.body[0].id,
-    );
+    const contractCard = profile.locator("article").filter({
+      has: page.getByText("Contrato " + contractNumber, { exact: true }),
+    });
+    const managementLink = contractCard.getByRole("link", {
+      name: "Abrir gestão contratual",
+      exact: true,
+    });
+    await managementLink.waitFor();
+    const managementUrl = new URL(await managementLink.getAttribute("href"), appUrl);
+    assert.equal(managementUrl.pathname, "/contratos");
+    assert.equal(managementUrl.searchParams.get("contrato"), contractRows.body[0].id);
     await profile.getByRole("tab", { name: "Cotações" }).click();
     await profile.getByRole("listitem").first().waitFor();
     assert.equal(
@@ -2360,7 +2364,7 @@ async function verifyProcurementLifecycle() {
     await page.keyboard.press("Escape");
 
     // Navigation must preserve the exact contract ID, rather than searching by its display number.
-    await page.goto(appUrl + "/contratos?contrato=" + contractRows.body[0].id);
+    await page.goto(managementUrl.href);
     await page.getByText("Gestão do instrumento " + contractNumber, { exact: true }).waitFor();
     await page.getByRole("link", { name: "Documentos do contrato", exact: true }).click();
     await page.getByText("Documentos do instrumento " + contractNumber, { exact: true }).waitFor();
