@@ -1,5 +1,6 @@
 import { toast } from "sonner";
-import { ExternalLink, Eye } from "lucide-react";
+import { ExternalLink, Eye, Plus } from "lucide-react";
+import { Link } from "@tanstack/react-router";
 import { useTenant } from "@/hooks/use-tenant";
 import { useRef } from "react";
 import { SupplierDocumentMonitor } from "@/components/supplier-document-monitor";
@@ -332,6 +333,24 @@ export function SupplierProfile({
             {parseSupplierVerification(supplier.notes).verification?.situacao}
           </p>
         )}
+        {(modules["documentos"] || modules["contratos"]) && (
+          <div className="flex flex-wrap gap-2">
+            {modules["documentos"] && (
+              <Button asChild>
+                <Link to="/documentos" search={{ fornecedor: supplier.id, novo: "1" }}>
+                  <Plus className="h-4 w-4" aria-hidden /> Registrar documento
+                </Link>
+              </Button>
+            )}
+            {modules["contratos"] && (
+              <Button asChild variant="outline">
+                <Link to="/contratos" search={{ fornecedor: supplier.id, novo: 1 }}>
+                  <Plus className="h-4 w-4" aria-hidden /> Novo contrato ou ata
+                </Link>
+              </Button>
+            )}
+          </div>
+        )}
         <Tabs defaultValue="registration">
           <TabsList className="flex h-auto flex-wrap justify-start">
             <TabsTrigger value="registration">Cadastro</TabsTrigger>
@@ -363,7 +382,9 @@ export function SupplierProfile({
                     category={supplier.category}
                   />
                   <Button asChild variant="outline">
-                    <a href={"/documentos?fornecedor=" + supplier.id}>Gerenciar no módulo</a>
+                    <Link to="/documentos" search={{ fornecedor: supplier.id }}>
+                      Gerenciar no módulo
+                    </Link>
                   </Button>
                 </div>
               )}
