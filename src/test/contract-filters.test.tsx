@@ -118,6 +118,7 @@ vi.mock("@/lib/db", () => ({
       const terms: RegExp[] = [];
       let mine = false;
       let end = "";
+      let contractScope = "";
       const query = {
         in: (_key: string, values: string[]) => {
           ids = values;
@@ -140,6 +141,7 @@ vi.mock("@/lib/db", () => ({
         },
         filter: (key: string, operator: string, value: string) => {
           if (key === "end_date" && operator === "lte") end = value;
+          if ((key === "id" || key === "contract_id") && operator === "eq") contractScope = value;
           return query;
         },
         eq: () => query,
@@ -152,12 +154,16 @@ vi.mock("@/lib/db", () => ({
             : table === "contracts"
               ? contratos.filter(
                   (row) =>
+                    (!contractScope || row.id === contractScope) &&
                     (!mine || row.manager_user_id === "user-1") &&
                     (!end || row.end_date <= end) &&
                     matches(row.number + " " + row.object),
                 )
               : table === "contract_amendments"
-                ? aditivos.filter((row) => matches(row.number))
+                ? aditivos.filter(
+                    (row) =>
+                      (!contractScope || row.contract_id === contractScope) && matches(row.number),
+                  )
                 : [];
           const result = { data: rows.slice(start, finish + 1), error: null, count: rows.length };
           return { ...result, abortSignal: () => Promise.resolve(result) };
@@ -207,6 +213,17 @@ describe("Filtros de contratos e aditivos", () => {
     fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
     await screen.findByText("Contrato nº CT-27");
     expect(leituras.at(-1)).toEqual(["c26", "c27"]);
+  });
+
+  it("mantém o instrumento selecionado pelo ID exato e permite limpar o vínculo", async () => {
+    vi.spyOn(Route, "useSearch").mockReturnValue({ contrato: "c2" });
+    montar();
+    await screen.findByText("Gestão do instrumento CT-002");
+    await screen.findByText("Exibindo 1 de 3 contrato(s).");
+    expect(await screen.findByText("Contrato nº CT-002")).toBeInTheDocument();
+    expect(screen.queryByText("Contrato nº CT-001")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Ver todos os instrumentos" }));
+    await screen.findByText("Exibindo 3 de 3 contrato(s).");
   });
 
   it("abre a central de aditivos pelo parâmetro de navegação do menu", async () => {

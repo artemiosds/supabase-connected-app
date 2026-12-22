@@ -1316,10 +1316,18 @@ function Contratos() {
                           </Link>
                         </Button>
                       )}
-                      <Button asChild size="sm" variant="outline">
-                        <Link to="/contratos" search={{ contrato: c.id, aba: "fiscalizacao" }}>
-                          <ClipboardCheck className="h-4 w-4" /> Fiscalização
-                        </Link>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setContractFocusId(c.id);
+                          setSupplierFilter("");
+                          setBusca("");
+                          setAba("fiscalizacao");
+                          void navigateTab({ search: { aba: "fiscalizacao" }, replace: true });
+                        }}
+                      >
+                        <ClipboardCheck className="h-4 w-4" /> Fiscalização
                       </Button>
                       {c.process_id && (
                         <Button asChild size="sm" variant="ghost">
