@@ -793,7 +793,7 @@ function Contratos() {
             Ver todos os instrumentos
           </Button>
           {contratoPorId.get(contractFocusId)?.supplier_id &&
-            selecionado.enabled_modules["fornecedores"] === true && (
+            selecionado.enabled_modules?.["fornecedores"] === true && (
               <Button size="sm" variant="outline" asChild>
                 <Link
                   to="/fornecedores"
@@ -1234,7 +1234,7 @@ function Contratos() {
                     <div className="grid gap-x-6 gap-y-1 sm:grid-cols-2 lg:grid-cols-3">
                       <span>
                         Fornecedor:{" "}
-                        {c.supplier_id && selecionado.enabled_modules["fornecedores"] === true ? (
+                        {c.supplier_id && selecionado.enabled_modules?.["fornecedores"] === true ? (
                           <Link
                             className="text-primary underline underline-offset-4"
                             to="/fornecedores"
@@ -1309,7 +1309,7 @@ function Contratos() {
                       >
                         <CalendarClock className="h-4 w-4" /> Prorrogar vigência
                       </Button>
-                      {selecionado.enabled_modules["documentos"] === true && (
+                      {selecionado.enabled_modules?.["documentos"] === true && (
                         <Button asChild size="sm" variant="outline">
                           <Link to="/documentos" search={{ contrato: c.id }}>
                             <FilePlus2 className="h-4 w-4" /> Documentos do contrato

@@ -2358,6 +2358,16 @@ async function verifyProcurementLifecycle() {
     await page.getByRole("dialog").getByText(processNumber, { exact: false }).first().waitFor();
     console.log("PASS supplier profile: linked contract and quotations visible to the tenant");
     await page.keyboard.press("Escape");
+
+    // Navigation must preserve the exact contract ID, rather than searching by its display number.
+    await page.goto(appUrl + "/contratos?contrato=" + contractRows.body[0].id);
+    await page.getByText("Gestão do instrumento " + contractNumber, { exact: true }).waitFor();
+    await page.getByRole("link", { name: "Documentos do contrato", exact: true }).click();
+    await page.getByText("Documentos do instrumento " + contractNumber, { exact: true }).waitFor();
+    await page.getByRole("link", { name: "Voltar ao instrumento", exact: true }).click();
+    await page.getByText("Gestão do instrumento " + contractNumber, { exact: true }).waitFor();
+    console.log("PASS exact contract/document context and return navigation");
+
     await verifySupplierCompletion(page, appUrl);
     await verifyBatchItems({ page, appUrl, tenantId, callRpc, readRows });
     console.log(
