@@ -44,6 +44,7 @@ import { camposContratoSubstituidos, sugerirDadosContrato } from "@/lib/contract
 import { useTenant } from "@/hooks/use-tenant";
 import { useAuth } from "@/hooks/use-auth";
 import { useFormDraft } from "@/hooks/use-form-draft";
+import { saveDraft } from "@/lib/offline-draft-helper";
 import { OfflineDraftBanner } from "@/components/common/offline-draft-banner";
 import {
   dataHojeLocalISO,
@@ -126,6 +127,7 @@ export const Route = createFileRoute("/_authenticated/contratos")({
     ...(search["aditivo"] === "novo" ? { aditivo: "novo" as const } : {}),
     ...(search["renovacao"] === "1" || search["renovacao"] === 1 ? { renovacao: 1 as const } : {}),
     ...(search["saldo"] === "1" || search["saldo"] === 1 ? { saldo: 1 as const } : {}),
+    ...(search["historico"] === "1" || search["historico"] === 1 ? { historico: 1 as const } : {}),
   }),
 });
 
@@ -247,6 +249,7 @@ function Contratos() {
     aditivo: aditivoParam,
     renovacao: renovacaoParam,
     saldo: saldoParam,
+    historico: historicoParam,
   } = Route.useSearch();
   const navigateTab = Route.useNavigate();
   const { selecionado } = useTenant();
@@ -279,6 +282,9 @@ function Contratos() {
   const [filtro, setFiltro] = useState<"todos" | "alerta" | "irregular" | NivelAlerta>("todos");
   const [somenteMeus, setSomenteMeus] = useState(false);
   const [supplierFilter, setSupplierFilter] = useState("");
+  const [contractFocusId, setContractFocusId] = useState("");
+  const scopeRef = useRef({ tenantId: selecionado?.id, userId: session?.user.id });
+  scopeRef.current = { tenantId: selecionado?.id, userId: session?.user.id };
   const [aba, setAba] = useState<ContractTab>(abaParam ?? "contratos");
   useEffect(() => {
     setAba(abaParam ?? "contratos");
@@ -286,15 +292,17 @@ function Contratos() {
   const [busca, setBusca] = useState("");
   const [tipoAditivo, setTipoAditivo] = useState("todos");
   const temFiltroAtivoContratos =
-    busca.trim() !== "" || filtro !== "todos" || somenteMeus || !!supplierFilter;
-  const temFiltroAtivoAditivos = busca.trim() !== "" || tipoAditivo !== "todos";
+    busca.trim() !== "" || filtro !== "todos" || somenteMeus || !!supplierFilter || !!contractFocusId;
+  const temFiltroAtivoAditivos = busca.trim() !== "" || tipoAditivo !== "todos" || !!contractFocusId;
   const limparFiltrosContratos = () => {
+    setContractFocusId("");
     setSupplierFilter("");
     setBusca("");
     setFiltro("todos");
     setSomenteMeus(false);
   };
   const limparFiltrosAditivos = () => {
+    setContractFocusId("");
     setBusca("");
     setTipoAditivo("todos");
   };
@@ -305,6 +313,7 @@ function Contratos() {
     setSeletorAberto(false);
     setNovoAberto(false);
     setContratoEditando(null);
+    setContractFocusId("");
     setSupplierFilter("");
     setAditivoDe(null);
     setProrrogacaoDe(null);
@@ -422,6 +431,7 @@ function Contratos() {
       ? fornecedores.find((item) => item.id === fornecedorParam)
       : undefined;
     if (fornecedorParam) {
+      setContractFocusId("");
       if (supplier) {
         setSupplierFilter(supplier.id);
         setAba("contratos");
@@ -436,30 +446,37 @@ function Contratos() {
       setSupplierFilter("");
     }
     if (novoParam === 1 && !pendente && !erro && (!fornecedorParam || supplier)) {
+      setContractFocusId("");
       setContratoEditando(null);
       setNovoAberto(true);
     }
     if (contractId) {
       const contrato = lista.find((item) => item.id === contractId);
       if (!contrato) {
+        setContractFocusId("");
         toast.error("O contrato solicitado não está disponível nesta Secretaria.");
-      } else if (abaParam === "fiscalizacao") {
-        setAba("fiscalizacao");
-        setBusca(contrato.number);
-      } else if (renovacao) {
-        setBusca(contrato.number);
-      } else if (novoAditivo) {
-        setAditivoDe(contrato);
       } else {
-        setAba("contratos");
+        setContractFocusId(contrato.id);
+        setBusca("");
         setFiltro("todos");
         setSomenteMeus(false);
-        setBusca(contrato.number);
-        if (saldoParam === 1) setSaldoContratoId(contrato.id);
-        document.getElementById(`contrato-${contractId}`)?.scrollIntoView({
-          behavior: "smooth",
-          block: "center",
-        });
+        setTipoAditivo("todos");
+        if (abaParam === "fiscalizacao") setAba("fiscalizacao");
+        else if (renovacao) setAba("renovacoes");
+        else {
+          setAba("contratos");
+          if (novoAditivo) {
+            if (contrato.status === "arquivado" || contrato.status === "rescindido") {
+              toast.error("Este instrumento não pode receber novos aditivos.");
+            } else {
+              setAditivoDe(contrato);
+            }
+          }
+          if (historicoParam === 1) {
+            setHistoricosAbertos((current) => ({ ...current, [contrato.id]: true }));
+          }
+          if (saldoParam === 1) setSaldoContratoId(contrato.id);
+        }
       }
     }
     const abaDestino = abaParam === "fiscalizacao" ? "fiscalizacao" : "contratos";
@@ -467,7 +484,7 @@ function Contratos() {
       search: ({ aba: currentTab }) => ({
         ...(renovacao
           ? { aba: "renovacoes" as const }
-          : (contractId && !novoAditivo) || fornecedorParam
+          : contractId || fornecedorParam
             ? { aba: abaDestino }
             : currentTab
               ? { aba: currentTab }
@@ -488,6 +505,7 @@ function Contratos() {
     aditivoParam,
     renovacaoParam,
     saldoParam,
+    historicoParam,
     pendente,
     erro,
     navigateTab,
@@ -495,6 +513,10 @@ function Contratos() {
 
   const dadosTenantAtual = !!selecionado?.id && tenantCarregadoId === selecionado.id;
   const listaAtual = useMemo(() => (dadosTenantAtual ? lista : []), [dadosTenantAtual, lista]);
+  const contratosFoco = useMemo(
+    () => (contractFocusId ? listaAtual.filter((c) => c.id === contractFocusId) : listaAtual),
+    [listaAtual, contractFocusId],
+  );
   const fornecedoresAtuais = useMemo(
     () => (dadosTenantAtual ? fornecedores : []),
     [dadosTenantAtual, fornecedores],
@@ -597,7 +619,13 @@ function Contratos() {
     dadosTenantAtual ? selecionado?.id : undefined,
     session?.user.id,
     busca,
-    { table: "contracts", level: filtro, mine: somenteMeus, supplier: supplierFilter },
+    {
+      table: "contracts",
+      level: filtro,
+      mine: somenteMeus,
+      supplier: supplierFilter,
+      contract: contractFocusId,
+    },
   );
   const exibidos = paginaContratos.rows;
   const totalIrregularesArt68 = comNivel.filter((c) => {
@@ -667,7 +695,7 @@ function Contratos() {
     dadosTenantAtual && aba === "aditivos" ? selecionado?.id : undefined,
     session?.user.id,
     busca,
-    { table: "contract_amendments", kind: tipoAditivo },
+    { table: "contract_amendments", kind: tipoAditivo, contract: contractFocusId },
   );
   const aditivosFiltrados = paginaAditivos.rows;
   const detalhes = usePageDetails<DetalheContrato>({
@@ -740,6 +768,7 @@ function Contratos() {
           />
           <Button
             onClick={() => {
+              setContractFocusId("");
               setContratoEditando(null);
               setNovoAberto(true);
             }}
@@ -750,6 +779,30 @@ function Contratos() {
         </div>
       </div>
 
+      {contractFocusId && contratoPorId.has(contractFocusId) && (
+        <div className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/20 p-3">
+          <span className="text-sm font-medium">
+            Gestão do instrumento {contratoPorId.get(contractFocusId)?.number}
+          </span>
+          <Button size="sm" variant="ghost" onClick={() => setContractFocusId("")}>
+            Ver todos os instrumentos
+          </Button>
+          {contratoPorId.get(contractFocusId)?.supplier_id &&
+            selecionado.enabled_modules["fornecedores"] === true && (
+              <Button size="sm" variant="outline" asChild>
+                <Link
+                  to="/fornecedores"
+                  search={{
+                    fornecedor: contratoPorId.get(contractFocusId)?.supplier_id ?? "",
+                    ficha: 1,
+                  }}
+                >
+                  Voltar à ficha do fornecedor
+                </Link>
+              </Button>
+            )}
+        </div>
+      )}
       {aba === "contratos" && supplierFilter && fornecedorPorId.has(supplierFilter) && (
         <div className="flex flex-wrap items-center gap-2 rounded-md border p-3">
           <span className="text-sm font-medium">Contratos de {nomeFornecedor(supplierFilter)}</span>
@@ -873,8 +926,9 @@ function Contratos() {
         ) : (
           <Suspense fallback={<Loader2 className="h-5 w-5 animate-spin" />}>
             <ContractInspectionsPanel
-              key={selecionado.id}
+              key={`${selecionado.id}:${contractFocusId}`}
               tenantId={selecionado.id}
+              contractScopeId={contractFocusId}
               userId={session?.user.id}
               userName={
                 typeof session?.user.user_metadata?.["full_name"] === "string"
@@ -882,7 +936,7 @@ function Contratos() {
                   : session?.user.email
               }
               orgaoNome={selecionado.nome}
-              contratos={listaAtual.map((c) => ({
+              contratos={contratosFoco.map((c) => ({
                 id: c.id,
                 number: c.number,
                 object_description: c.object,
@@ -901,10 +955,10 @@ function Contratos() {
         ) : (
           <Suspense fallback={<Loader2 className="h-5 w-5 animate-spin" />}>
             <RenewalWorkspace
-              key={selecionado.id}
+              key={`${selecionado.id}:${contractFocusId}`}
               tenantId={selecionado.id}
               userId={session?.user.id ?? ""}
-              contracts={listaAtual.filter((c) => termosBusca(textoContrato(c), busca))}
+              contracts={contratosFoco.filter((c) => termosBusca(textoContrato(c), busca))}
               supplierName={nomeFornecedor}
               supplierCnpj={(id) => fornecedorPorId.get(id ?? "")?.cnpj ?? undefined}
               onAmendment={(id) => setAditivoDe(contratoPorId.get(id) ?? null)}
@@ -1250,9 +1304,23 @@ function Contratos() {
                       >
                         <CalendarClock className="h-4 w-4" /> Prorrogar vigência
                       </Button>
+                      {selecionado.enabled_modules["documentos"] === true && (
+                        <Button asChild size="sm" variant="outline">
+                          <Link to="/documentos" search={{ contrato: c.id }}>
+                            <FilePlus2 className="h-4 w-4" /> Documentos do contrato
+                          </Link>
+                        </Button>
+                      )}
+                      <Button asChild size="sm" variant="outline">
+                        <Link to="/contratos" search={{ contrato: c.id, aba: "fiscalizacao" }}>
+                          <ClipboardCheck className="h-4 w-4" /> Fiscalização
+                        </Link>
+                      </Button>
                       {c.process_id && (
                         <Button asChild size="sm" variant="ghost">
-                          <Link to="/processos">Abrir processo relacionado</Link>
+                          <Link to="/processos" search={{ processo: c.process_id }}>
+                            Abrir processo relacionado
+                          </Link>
                         </Button>
                       )}
                       <Button
@@ -1475,7 +1543,11 @@ function Contratos() {
                       onClick={() => {
                         setAba("contratos");
                         setFiltro("todos");
-                        setBusca(contrato.number);
+                        setContractFocusId(contrato.id);
+                        setSupplierFilter("");
+                        setSomenteMeus(false);
+                        setBusca("");
+                        void navigateTab({ search: { aba: "contratos" }, replace: true });
                         setHistoricosAbertos((atual) => ({ ...atual, [contrato.id]: true }));
                       }}
                     >
@@ -1505,6 +1577,8 @@ function Contratos() {
             {listaAtual
               .filter(
                 (c) =>
+                  (!contractFocusId || c.id === contractFocusId) &&
+                  (!supplierFilter || c.supplier_id === supplierFilter) &&
                   c.status !== "arquivado" &&
                   c.status !== "rescindido" &&
                   termosBusca(textoContrato(c), buscaContrato),
@@ -1531,6 +1605,8 @@ function Contratos() {
               ))}
             {!listaAtual.some(
               (c) =>
+                (!contractFocusId || c.id === contractFocusId) &&
+                (!supplierFilter || c.supplier_id === supplierFilter) &&
                 c.status !== "arquivado" &&
                 c.status !== "rescindido" &&
                 termosBusca(textoContrato(c), buscaContrato),
@@ -1554,17 +1630,40 @@ function Contratos() {
         processos={processosAtuais}
         onSalvo={carregar}
       />
-      <NovoAditivo
-        contrato={aditivoDe}
-        aditivosContrato={porContrato.get(aditivoDe?.id ?? "") ?? []}
-        fichaFornecedor={
-          aditivoDe?.supplier_id ? (fichaPorFornecedor.get(aditivoDe.supplier_id) ?? null) : null
-        }
-        onFechar={() => setAditivoDe(null)}
-        tenantId={selecionado.id}
-        userId={session?.user.id ?? ""}
-        onSalvo={carregar}
-      />
+      {aditivoDe && dadosTenantAtual && session?.user.id && (
+        <NovoAditivo
+          key={`${selecionado.id}:${session.user.id}:${aditivoDe.id}`}
+          contrato={aditivoDe}
+          aditivosContrato={porContrato.get(aditivoDe.id) ?? []}
+          fichaFornecedor={
+            aditivoDe.supplier_id ? (fichaPorFornecedor.get(aditivoDe.supplier_id) ?? null) : null
+          }
+          onFechar={() => {
+            if (
+              scopeRef.current.tenantId === selecionado.id &&
+              scopeRef.current.userId === session.user.id
+            )
+              setAditivoDe(null);
+          }}
+          tenantId={selecionado.id}
+          userId={session.user.id}
+          onSalvo={() => {
+            if (
+              scopeRef.current.tenantId !== selecionado.id ||
+              scopeRef.current.userId !== session.user.id
+            )
+              return;
+            const id = aditivoDe.id;
+            const atualizacao = carregar();
+            const requisicaoAtual = requisicaoRef.current;
+            void atualizacao.then(() => {
+              if (requisicaoRef.current === requisicaoAtual) {
+                setHistoricosAbertos((current) => ({ ...current, [id]: true }));
+              }
+            });
+          }}
+        />
+      )}
       <ContractExtensionDialog
         open={!!prorrogacaoDe}
         onOpenChange={(open) => !open && setProrrogacaoDe(null)}
@@ -1581,7 +1680,8 @@ function Contratos() {
           if (!prorrogacaoDe) return;
           setProrrogacaoDe(null);
           setAba("renovacoes");
-          setBusca(prorrogacaoDe.number);
+          setContractFocusId(prorrogacaoDe.id);
+          setBusca("");
         }}
       />
       {espelhoPncpContrato && (
@@ -2185,7 +2285,7 @@ function NovoAditivo(props: {
   userId: string;
   onSalvo: () => void;
 }) {
-  const [numero, setNumero] = useState("");
+  const [numero, setNumero] = useState(() => sugerirProximoNumeroAditivo(props.aditivosContrato));
   const [tipo, setTipo] = useState("prorrogacao");
   const [novaData, setNovaData] = useState("");
   const [dataAssinatura, setDataAssinatura] = useState(() => dataHojeLocalISO());
@@ -2198,17 +2298,89 @@ function NovoAditivo(props: {
   const hoje = dataHojeLocalISO();
   const isArp = props.contrato?.instrument_type === "ata_registro_precos";
 
+  // A parent refresh must not reset a term while the user is entering it.
+  // The dialog is keyed by tenant, user and contract, so each opening has its own state.
+  const inicial = useRef({ numero, dataAssinatura });
+  const operacaoRef = useRef(false);
+  const contratoId = props.contrato?.id ?? "";
+  const rascunho = useMemo(
+    () => ({
+      numero,
+      tipo,
+      novaData,
+      dataAssinatura,
+      valor,
+      observacoes,
+      isReforma,
+      supressaoConsensual,
+    }),
+    [numero, tipo, novaData, dataAssinatura, valor, observacoes, isReforma, supressaoConsensual],
+  );
+  const alterado =
+    numero !== inicial.current.numero ||
+    tipo !== "prorrogacao" ||
+    !!novaData ||
+    dataAssinatura !== inicial.current.dataAssinatura ||
+    !!valor ||
+    !!observacoes ||
+    isReforma ||
+    supressaoConsensual;
+  const draftData = useMemo(
+    () =>
+      alterado
+        ? rascunho
+        : {
+            numero: "",
+            tipo: "",
+            novaData: "",
+            dataAssinatura: "",
+            valor: "",
+            observacoes: "",
+            isReforma: false,
+            supressaoConsensual: false,
+          },
+    [alterado, rascunho],
+  );
+  const { isOnline, draftAvailable, lastSavedAt, restoreDraft, discardDraft, clearDraft } =
+    useFormDraft({
+      tenantId: props.tenantId,
+      userId: props.userId,
+      formId: "novo_aditivo",
+      entityId: contratoId,
+      currentData: draftData,
+      debounceMs: 250,
+      onRestore: (data) => {
+        setNumero(data.numero);
+        setTipo(data.tipo);
+        setNovaData(data.novaData);
+        setDataAssinatura(data.dataAssinatura);
+        setValor(data.valor);
+        setObservacoes(data.observacoes);
+        setIsReforma(data.isReforma);
+        setSupressaoConsensual(data.supressaoConsensual);
+      },
+    });
+
   useEffect(() => {
-    if (!props.contrato) return;
-    setNumero(sugerirProximoNumeroAditivo(props.aditivosContrato));
-    setTipo("prorrogacao");
-    setNovaData("");
-    setDataAssinatura(dataHojeLocalISO());
-    setValor("");
-    setObservacoes("");
-    setIsReforma(false);
-    setSupressaoConsensual(false);
-  }, [props.contrato, props.aditivosContrato]);
+    if (!alterado || !props.userId || !contratoId) return;
+    const persist = () => {
+      if (!operacaoRef.current) {
+        saveDraft(props.tenantId, props.userId, "novo_aditivo", rascunho, contratoId);
+      }
+    };
+    window.addEventListener("pagehide", persist);
+    return () => window.removeEventListener("pagehide", persist);
+  }, [alterado, props.tenantId, props.userId, contratoId, rascunho]);
+
+  function preservarRascunho() {
+    if (!alterado) return true;
+    if (saveDraft(props.tenantId, props.userId, "novo_aditivo", rascunho, contratoId)) return true;
+    return window.confirm("Não foi possível guardar o rascunho neste navegador. Deseja sair?");
+  }
+
+  function fechar() {
+    if (!operacaoRef.current && preservarRascunho()) props.onFechar();
+  }
 
   const valorNumerico = valor.trim() ? numeroDecimal(valor) : Number.NaN;
   const limites = props.contrato
@@ -2233,7 +2405,7 @@ function NovoAditivo(props: {
 
   async function salvar(e: React.FormEvent) {
     e.preventDefault();
-    if (!props.contrato || salvando) return;
+    if (!props.contrato || salvando || operacaoRef.current || !isOnline) return;
     if (!props.userId) {
       toast.error("Não foi possível identificar o usuário da sessão.");
       return;
@@ -2266,6 +2438,7 @@ function NovoAditivo(props: {
       return;
     }
 
+    operacaoRef.current = true;
     setSalvando(true);
     try {
       const { error } = await db.from("contract_amendments").insert({
@@ -2284,6 +2457,7 @@ function NovoAditivo(props: {
         toast.error(error.message);
         return;
       }
+      clearDraft();
       toast.success("Termo registrado e instrumento atualizado no ledger.");
       setNumero("");
       setNovaData("");
@@ -2297,6 +2471,7 @@ function NovoAditivo(props: {
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Erro ao registrar o termo aditivo.");
     } finally {
+      operacaoRef.current = false;
       setSalvando(false);
     }
   }
@@ -2306,7 +2481,7 @@ function NovoAditivo(props: {
   );
 
   return (
-    <Dialog open={!!props.contrato} onOpenChange={(o) => !o && !salvando && props.onFechar()}>
+    <Dialog open={!!props.contrato} onOpenChange={(open) => !open && fechar()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>
@@ -2314,6 +2489,13 @@ function NovoAditivo(props: {
           </DialogTitle>
         </DialogHeader>
         <form onSubmit={salvar} className="grid gap-4">
+          <OfflineDraftBanner
+            isOnline={isOnline}
+            draftDate={draftAvailable?.savedAt ?? null}
+            lastSavedAt={lastSavedAt}
+            onRestore={restoreDraft}
+            onDiscard={discardDraft}
+          />
           {props.fichaFornecedor && !props.fichaFornecedor.aptoParaEmpenhoPagamento && (
             <Alert className="border-amber-500/40 bg-amber-500/10">
               <ShieldAlert className="h-4 w-4 text-amber-600" />
@@ -2321,8 +2503,15 @@ function NovoAditivo(props: {
               <AlertDescription className="text-xs">
                 Antes de formalizar o termo aditivo/prorrogação, regularize:{" "}
                 <strong>{props.fichaFornecedor.resumoPendencias.slice(0, 3).join(" · ")}</strong>.{" "}
-                <Link to="/documentos" className="font-semibold text-primary underline">
-                  Verificar em Documentos
+                <Link
+                  to="/documentos"
+                  search={{ fornecedor: props.contrato?.supplier_id ?? undefined }}
+                  className="font-semibold text-primary underline"
+                  onClick={(event) => {
+                    if (operacaoRef.current || !preservarRascunho()) event.preventDefault();
+                  }}
+                >
+                  Verificar documentos do fornecedor
                 </Link>
               </AlertDescription>
             </Alert>
@@ -2515,10 +2704,10 @@ function NovoAditivo(props: {
             />
           </Campo>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={props.onFechar}>
+            <Button type="button" variant="outline" onClick={fechar} disabled={salvando}>
               Cancelar
             </Button>
-            <Button type="submit" disabled={salvando}>
+            <Button type="submit" disabled={salvando || !isOnline}>
               {salvando && <Loader2 className="h-4 w-4 animate-spin" />}
               Registrar
             </Button>

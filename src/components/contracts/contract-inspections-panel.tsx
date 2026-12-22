@@ -94,6 +94,7 @@ interface Props {
   orgaoNome: string;
   municipioUf?: string | undefined;
   contratos: ContratoFiscalizacaoItem[];
+  contractScopeId?: string;
   busca: string;
 }
 
@@ -133,24 +134,26 @@ export function ContractInspectionsPanel(props: Props) {
     setLoading(true);
     setErro(null);
     try {
-      const rows = await carregarTodasAsPaginas((inicio, fim) =>
-        db!
+      const rows = await carregarTodasAsPaginas((inicio, fim) => {
+        let query = db!
           .from("contract_inspection_records")
           .select(
             "id, contract_id, record_number, record_type, severity, status, title, description, legal_basis, occurred_at, inspector_name, defense_deadline, supplier_response, resolved_at, resolution_notes, created_at",
           )
-          .eq("tenant_id", props.tenantId)
+          .eq("tenant_id", props.tenantId);
+        if (props.contractScopeId) query = query.eq("contract_id", props.contractScopeId);
+        return query
           .order("occurred_at", { ascending: false })
           .order("created_at", { ascending: false })
-          .range(inicio, fim),
-      );
+          .range(inicio, fim);
+      });
       setRegistros(rows as unknown as RegistroFiscalizacao[]);
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Erro ao carregar o Livro de Fiscalização.");
     } finally {
       setLoading(false);
     }
-  }, [props.tenantId]);
+  }, [props.tenantId, props.contractScopeId]);
 
   useEffect(() => {
     void carregar();

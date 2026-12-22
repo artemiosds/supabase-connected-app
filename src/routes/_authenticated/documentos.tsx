@@ -1031,6 +1031,7 @@ function Documentos() {
 
   const [buscaGerado, setBuscaGerado] = useState("");
   const [statusGeradoFiltro, setStatusGeradoFiltro] = useState("todos");
+  const [contractFilter, setContractFilter] = useState("");
   const [mostrarTodosModelosGerador, setMostrarTodosModelosGerador] = useState(false);
 
   const [dialogGerar, setDialogGerar] = useState(false);
@@ -1084,6 +1085,7 @@ function Documentos() {
     const tenantId = selecionado?.id ?? null;
     if (tenantAnteriorRef.current === tenantId) return;
     tenantAnteriorRef.current = tenantId;
+    setContractFilter("");
     setDialogDocumento(false);
     setDocumentoEditando(null);
     setArquivoDocumento(null);
@@ -2297,8 +2299,10 @@ function Documentos() {
     const tipoSolicitado = tipoAtalho;
     const codigoModelo = modeloAtalho;
     const modeloIdSolicitado = modeloIdAtalho;
-    if ((!processoId && !contratoId) || (!tipoSolicitado && !codigoModelo && !modeloIdSolicitado))
-      return;
+    if (!processoId && !contratoId) return;
+    const contextoContrato =
+      !!contratoId && !processoId && !tipoSolicitado && !codigoModelo && !modeloIdSolicitado;
+    if (!contextoContrato && !tipoSolicitado && !codigoModelo && !modeloIdSolicitado) return;
 
     const limparParametros = () => {
       void navigateShortcut({
@@ -2313,6 +2317,20 @@ function Documentos() {
         replace: true,
       });
     };
+
+    if (contextoContrato) {
+      const contrato = contratos.find((item) => item.id === contratoId);
+      if (!contrato) {
+        toast.error("O contrato solicitado não está disponível nesta Secretaria.");
+      } else {
+        setContractFilter(contrato.id);
+        setBuscaGerado("");
+        setStatusGeradoFiltro("todos");
+        setAba("gerados");
+      }
+      limparParametros();
+      return;
+    }
 
     if (!capacidades.can_create) {
       toast.error("Seu perfil não possui permissão para gerar documentos.");
@@ -2655,6 +2673,7 @@ function Documentos() {
       status: statusGeradoFiltro,
       processes: selecionado?.enabled_modules["processos"] === true,
       contracts: selecionado?.enabled_modules["contratos"] === true,
+      contract: contractFilter,
     },
   );
 
@@ -4046,6 +4065,38 @@ function Documentos() {
               </TabsContent>
             )}
             <TabsContent value="gerados" className="mt-4 space-y-3">
+              {contractFilter && contratoPorId.has(contractFilter) && (
+                <div className="flex flex-wrap items-center gap-2 rounded-md border p-3">
+                  <span className="text-sm font-medium">
+                    Documentos do instrumento {contratoPorId.get(contractFilter)?.number}
+                  </span>
+                  {capacidades.can_create &&
+                    contratoPorId.get(contractFilter)?.status !== "arquivado" && (
+                    <Button
+                      size="sm"
+                      onClick={() => {
+                        const contrato = contratoPorId.get(contractFilter);
+                        if (!contrato) return;
+                        const vinculo = contrato.process_id;
+                        const processoId =
+                          vinculo && processos.some((item) => item.id === vinculo) ? vinculo : "";
+                        iniciarGeracao(processoId, contrato.supplier_id ?? "nenhum");
+                        setContratoGeracao(contrato.id);
+                      }}
+                    >
+                      <FilePlus2 className="h-4 w-4" /> Gerar documento vinculado
+                    </Button>
+                  )}
+                  <Button size="sm" variant="outline" asChild>
+                    <Link to="/contratos" search={{ contrato: contractFilter }}>
+                      Voltar ao instrumento
+                    </Link>
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => setContractFilter("")}>
+                    Ver todos os documentos
+                  </Button>
+                </div>
+              )}
               <div className="flex flex-wrap items-center gap-2">
                 <div className="relative min-w-[220px] flex-1 sm:max-w-sm">
                   <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -4073,7 +4124,7 @@ function Documentos() {
                     <SelectItem value="cancelled">Cancelado</SelectItem>
                   </SelectContent>
                 </Select>
-                {(buscaGerado.trim() || statusGeradoFiltro !== "todos") && (
+                {(buscaGerado.trim() || statusGeradoFiltro !== "todos" || contractFilter) && (
                   <Button
                     type="button"
                     variant="ghost"
@@ -4081,6 +4132,7 @@ function Documentos() {
                     onClick={() => {
                       setBuscaGerado("");
                       setStatusGeradoFiltro("todos");
+                      setContractFilter("");
                     }}
                   >
                     Limpar filtros

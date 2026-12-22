@@ -970,12 +970,39 @@ export function FichaFornecedor({
                                   ? "Vencido há " + -dias + " dia(s)"
                                   : dias + " dia(s) até o vencimento"}
                             </p>
-                            <a
-                              className="mt-2 inline-flex items-center gap-1 text-sm text-primary underline underline-offset-4"
-                              href={`/contratos?contrato=${encodeURIComponent(instrumento.id)}`}
-                            >
-                              Abrir instrumento <ArrowUpRight className="h-3.5 w-3.5" aria-hidden />
-                            </a>
+                            <div className="mt-3 flex flex-wrap gap-2">
+                              <Button size="sm" variant="outline" asChild>
+                                <Link to="/contratos" search={{ contrato: instrumento.id }}>
+                                  Abrir gestão contratual
+                                </Link>
+                              </Button>
+                              {instrumento.status !== "arquivado" &&
+                                instrumento.status !== "rescindido" && (
+                                  <Button size="sm" variant="outline" asChild>
+                                    <Link
+                                      to="/contratos"
+                                      search={{ contrato: instrumento.id, aditivo: "novo" }}
+                                    >
+                                      <Plus className="h-4 w-4" aria-hidden /> Registrar aditivo
+                                    </Link>
+                                  </Button>
+                                )}
+                              <Button size="sm" variant="ghost" asChild>
+                                <Link
+                                  to="/contratos"
+                                  search={{ contrato: instrumento.id, historico: 1 }}
+                                >
+                                  <History className="h-4 w-4" aria-hidden /> Histórico
+                                </Link>
+                              </Button>
+                              {documentosEnabled && (
+                                <Button size="sm" variant="ghost" asChild>
+                                  <Link to="/documentos" search={{ contrato: instrumento.id }}>
+                                    <FileText className="h-4 w-4" aria-hidden /> Documentos
+                                  </Link>
+                                </Button>
+                              )}
+                            </div>
                           </article>
                         );
                       })}

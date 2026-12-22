@@ -1952,7 +1952,12 @@ async function verifyProcurementLifecycle() {
     amendmentDialog = page
       .getByRole("dialog")
       .filter({ hasText: "Termo aditivo / Apostilamento — Contrato " + contractNumber });
-    await amendmentDialog.locator("textarea").fill("Justificativa do processo E2E");
+    await amendmentDialog.getByRole("button", { name: "Restaurar", exact: true }).click();
+    assert.equal(
+      await amendmentDialog.locator("textarea").inputValue(),
+      "Justificativa do processo E2E",
+    );
+    assert.equal(await amendmentDialog.locator("input").nth(0).inputValue(), "Aditivo inválido E2E");
     await amendmentDialog.locator("input").nth(0).fill("1º Aditivo E2E");
     await amendmentDialog.locator("input[type=date]").nth(0).fill("2028-11-15");
     await amendmentDialog.locator("input[type=date]").nth(1).fill("2026-11-16");
@@ -2327,6 +2332,13 @@ async function verifyProcurementLifecycle() {
     const profile = page.getByRole("dialog", { name: "Fornecedor Sintético Exclusivo A" });
     await profile.getByRole("tab", { name: "Contratos e atas" }).click();
     await profile.getByText("Contrato " + contractNumber, { exact: true }).waitFor();
+    const managementLink = profile
+      .getByRole("link", { name: "Abrir gestão contratual", exact: true })
+      .and(profile.locator(`a[href*="${contractRows.body[0].id}"]`));
+    assert.equal(
+      new URL(await managementLink.getAttribute("href"), appUrl).searchParams.get("contrato"),
+      contractRows.body[0].id,
+    );
     await profile.getByRole("tab", { name: "Cotações" }).click();
     await profile.getByRole("listitem").first().waitFor();
     assert.equal(

@@ -6,10 +6,16 @@ import { ROTULOS_TIPO_ADITIVO } from "@/lib/contract-amendments";
 import { CERTIDOES_ESSENCIAIS_ART68 } from "@/lib/document-expiry-cockpit-helper";
 
 type Filter =
-  | { table: "contracts"; level: string; mine: boolean; supplier?: string }
-  | { table: "contract_amendments"; kind: string }
+  | { table: "contracts"; level: string; mine: boolean; supplier?: string; contract?: string }
+  | { table: "contract_amendments"; kind: string; contract?: string }
   | { table: "suppliers"; status: string; category: string; contracted: boolean }
-  | { table: "generated_documents"; status: string; processes: boolean; contracts: boolean };
+  | {
+      table: "generated_documents";
+      status: string;
+      processes: boolean;
+      contracts: boolean;
+      contract?: string;
+    };
 
 const pageSize = 25;
 const accents: Record<string, string> = {
@@ -73,6 +79,7 @@ async function readPage(request: Request, start: number, size: number, signal: A
       groups.push([names.join(",")]);
     }
   } else if (filter.table === "generated_documents") {
+    if (filter.contract) rules.push(["contract_id", "eq", filter.contract]);
     if (filter.status !== "todos") {
       const draft = filter.status === "draft";
       fields.push(
@@ -102,6 +109,7 @@ async function readPage(request: Request, start: number, size: number, signal: A
       order = "end_date";
       ascending = true;
       if (filter.supplier) rules.push(["supplier_id", "eq", filter.supplier]);
+      if (filter.contract) rules.push(["id", "eq", filter.contract]);
       if (filter.mine)
         groups.push(["manager_user_id.eq." + user + ",inspector_user_id.eq." + user]);
       const level = filter.level;
@@ -132,6 +140,7 @@ async function readPage(request: Request, start: number, size: number, signal: A
     } else {
       order = "signed_at";
       fields.push("parent:contracts!inner()");
+      if (filter.contract) rules.push(["contract_id", "eq", filter.contract]);
       if (filter.kind !== "todos") rules.push(["kind", "eq", filter.kind]);
     }
 
