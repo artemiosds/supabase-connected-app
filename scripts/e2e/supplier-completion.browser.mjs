@@ -11,6 +11,25 @@ export async function verifySupplierCompletion(page, appUrl) {
     assert.equal(await cadastro.locator("#fornecedor-cnpj").inputValue(), "");
     await cadastro.getByRole("button", { name: "Cadastrar fornecedor", exact: true }).click();
     await cadastro.waitFor({ state: "hidden" });
+    const novaFicha = page.getByRole("dialog", { name: "Ficha 360º do fornecedor" });
+    await novaFicha.getByText(name, { exact: true }).waitFor();
+    if (name === "Fornecedor sem CNPJ A") {
+      await novaFicha.getByRole("link", { name: "Registrar documento" }).click();
+      const documento = page.getByRole("dialog", { name: "Registrar documento de fornecedor" });
+      await documento.getByRole("combobox", { name, exact: true }).waitFor();
+      await documento.getByRole("button", { name: "Cancelar", exact: true }).click();
+      await page.getByRole("link", { name: "Voltar à ficha do fornecedor" }).click();
+      await novaFicha.getByText(name, { exact: true }).waitFor();
+      await novaFicha.getByRole("link", { name: "Novo contrato ou ata" }).click();
+      const contrato = page.getByRole("dialog", { name: "Novo contrato", exact: true });
+      await contrato.getByRole("combobox", { name, exact: true }).waitFor();
+      await contrato.getByRole("button", { name: "Cancelar", exact: true }).click();
+      await page.getByRole("link", { name: "Voltar à ficha do fornecedor" }).click();
+      await novaFicha.getByText(name, { exact: true }).waitFor();
+      console.log("PASS supplier workflow: document and contract prefilled, return to profile");
+    }
+    await page.keyboard.press("Escape");
+    await novaFicha.waitFor({ state: "hidden" });
     await page.getByRole("button", { name: "Editar " + name, exact: true }).click();
     const editar = page.getByRole("dialog", { name: "Editar fornecedor", exact: true });
     assert.equal(await editar.locator("#fornecedor-cnpj").inputValue(), "");
@@ -150,7 +169,7 @@ export async function verifySupplierCompletion(page, appUrl) {
   assert.match(await certificate.locator("body").innerText(), /Certidao sintetica de homologacao/);
   await certificate.close();
 
-  const manage = profile.getByRole("link", { name: /Abrir módulo/ });
+  const manage = profile.getByRole("link", { name: /Ver documentos/ });
   assert.ok((await manage.getAttribute("href")).includes("fornecedor="));
   await manage.click();
   await page.getByRole("button", { name: "Ver todos os fornecedores", exact: true }).waitFor();

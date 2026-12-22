@@ -1,6 +1,7 @@
 import { SupplierDocumentMonitor } from "@/components/supplier-document-monitor";
 import { parseSupplierVerification } from "@/lib/supplier-verification";
 import { useRef } from "react";
+import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { useEffect, useState } from "react";
 import {
@@ -11,6 +12,7 @@ import {
   FileText,
   History,
   Loader2,
+  Plus,
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
@@ -560,6 +562,25 @@ export function FichaFornecedor({
               </div>
             </div>
 
+            {(documentosEnabled || contratosEnabled) && (
+              <div className="flex flex-wrap gap-2">
+                {documentosEnabled && (
+                  <Button asChild>
+                    <Link to="/documentos" search={{ fornecedor: fornecedor.id, novo: "1" }}>
+                      <Plus className="h-4 w-4" aria-hidden /> Registrar documento
+                    </Link>
+                  </Button>
+                )}
+                {contratosEnabled && (
+                  <Button asChild variant="outline">
+                    <Link to="/contratos" search={{ fornecedor: fornecedor.id, novo: 1 }}>
+                      <Plus className="h-4 w-4" aria-hidden /> Novo contrato ou ata
+                    </Link>
+                  </Button>
+                )}
+              </div>
+            )}
+
             {!dados ? (
               <p
                 role="status"
@@ -724,10 +745,10 @@ export function FichaFornecedor({
                       <h3 className="font-semibold">Documentos e vencimentos</h3>
                       {documentosEnabled && (
                         <Button size="sm" variant="outline" asChild>
-                          <a href={"/documentos?fornecedor=" + encodeURIComponent(fornecedor.id)}>
+                          <Link to="/documentos" search={{ fornecedor: fornecedor.id }}>
                             <FileText className="mr-1 h-4 w-4" aria-hidden />
-                            Abrir módulo <ArrowUpRight className="ml-1 h-3 w-3" aria-hidden />
-                          </a>
+                            Ver documentos <ArrowUpRight className="ml-1 h-3 w-3" aria-hidden />
+                          </Link>
                         </Button>
                       )}
                     </div>
@@ -895,7 +916,16 @@ export function FichaFornecedor({
                   </TabsContent>
 
                   <TabsContent value="instrumentos" className="space-y-3">
-                    <h3 className="font-semibold">Contratos e atas de registro de preços</h3>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="font-semibold">Contratos e atas de registro de preços</h3>
+                      {contratosEnabled && (
+                        <Button size="sm" variant="outline" asChild>
+                          <Link to="/contratos" search={{ fornecedor: fornecedor.id }}>
+                            Ver contratos <ArrowUpRight className="ml-1 h-3 w-3" aria-hidden />
+                          </Link>
+                        </Button>
+                      )}
+                    </div>
                     <SituacaoSecao
                       status={dados.instrumentos.status}
                       count={instrumentos.length}

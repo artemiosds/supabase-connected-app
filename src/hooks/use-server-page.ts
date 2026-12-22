@@ -6,7 +6,7 @@ import { ROTULOS_TIPO_ADITIVO } from "@/lib/contract-amendments";
 import { CERTIDOES_ESSENCIAIS_ART68 } from "@/lib/document-expiry-cockpit-helper";
 
 type Filter =
-  | { table: "contracts"; level: string; mine: boolean }
+  | { table: "contracts"; level: string; mine: boolean; supplier?: string }
   | { table: "contract_amendments"; kind: string }
   | { table: "suppliers"; status: string; category: string; contracted: boolean }
   | { table: "generated_documents"; status: string; processes: boolean; contracts: boolean };
@@ -101,6 +101,7 @@ async function readPage(request: Request, start: number, size: number, signal: A
     if (filter.table === "contracts") {
       order = "end_date";
       ascending = true;
+      if (filter.supplier) rules.push(["supplier_id", "eq", filter.supplier]);
       if (filter.mine)
         groups.push(["manager_user_id.eq." + user + ",inspector_user_id.eq." + user]);
       const level = filter.level;

@@ -118,6 +118,9 @@ export const Route = createFileRoute("/_authenticated/contratos")({
     ...(typeof search["contrato"] === "string" && search["contrato"].length > 0
       ? { contrato: search["contrato"] }
       : {}),
+    ...(typeof search["fornecedor"] === "string" && search["fornecedor"].length > 0
+      ? { fornecedor: search["fornecedor"] }
+      : {}),
     ...(isContractTab(search["aba"]) ? { aba: search["aba"] } : {}),
     ...(search["novo"] === "1" || search["novo"] === 1 ? { novo: 1 as const } : {}),
     ...(search["aditivo"] === "novo" ? { aditivo: "novo" as const } : {}),
@@ -238,6 +241,7 @@ const corAlerta: Record<NivelAlerta, string> = {
 function Contratos() {
   const {
     contrato: contratoParam,
+    fornecedor: fornecedorParam,
     aba: abaParam,
     novo: novoParam,
     aditivo: aditivoParam,
@@ -274,15 +278,18 @@ function Contratos() {
   const [prorrogacaoDe, setProrrogacaoDe] = useState<Contrato | null>(null);
   const [filtro, setFiltro] = useState<"todos" | "alerta" | "irregular" | NivelAlerta>("todos");
   const [somenteMeus, setSomenteMeus] = useState(false);
+  const [supplierFilter, setSupplierFilter] = useState("");
   const [aba, setAba] = useState<ContractTab>(abaParam ?? "contratos");
   useEffect(() => {
     setAba(abaParam ?? "contratos");
   }, [abaParam]);
   const [busca, setBusca] = useState("");
   const [tipoAditivo, setTipoAditivo] = useState("todos");
-  const temFiltroAtivoContratos = busca.trim() !== "" || filtro !== "todos" || somenteMeus;
+  const temFiltroAtivoContratos =
+    busca.trim() !== "" || filtro !== "todos" || somenteMeus || !!supplierFilter;
   const temFiltroAtivoAditivos = busca.trim() !== "" || tipoAditivo !== "todos";
   const limparFiltrosContratos = () => {
+    setSupplierFilter("");
     setBusca("");
     setFiltro("todos");
     setSomenteMeus(false);
@@ -296,6 +303,9 @@ function Contratos() {
 
   useEffect(() => {
     setSeletorAberto(false);
+    setNovoAberto(false);
+    setContratoEditando(null);
+    setSupplierFilter("");
     setAditivoDe(null);
     setProrrogacaoDe(null);
     setBusca("");
@@ -406,9 +416,26 @@ function Contratos() {
     const contractId = contratoParam;
     const novoAditivo = aditivoParam === "novo";
     const renovacao = renovacaoParam === 1;
-    if (!novoParam && !contractId && !renovacao) return;
+    if (!novoParam && !contractId && !renovacao && !fornecedorParam) return;
     if (renovacao) setAba("renovacoes");
-    if (novoParam === 1 && !pendente && !erro) {
+    const supplier = fornecedorParam
+      ? fornecedores.find((item) => item.id === fornecedorParam)
+      : undefined;
+    if (fornecedorParam) {
+      if (supplier) {
+        setSupplierFilter(supplier.id);
+        setAba("contratos");
+        setBusca("");
+        setFiltro("todos");
+        setSomenteMeus(false);
+      } else {
+        setSupplierFilter("");
+        toast.error("Fornecedor indisponível nesta Secretaria.");
+      }
+    } else if (contractId) {
+      setSupplierFilter("");
+    }
+    if (novoParam === 1 && !pendente && !erro && (!fornecedorParam || supplier)) {
       setContratoEditando(null);
       setNovoAberto(true);
     }
@@ -440,7 +467,7 @@ function Contratos() {
       search: ({ aba: currentTab }) => ({
         ...(renovacao
           ? { aba: "renovacoes" as const }
-          : contractId && !novoAditivo
+          : (contractId && !novoAditivo) || fornecedorParam
             ? { aba: abaDestino }
             : currentTab
               ? { aba: currentTab }
@@ -453,6 +480,8 @@ function Contratos() {
     selecionado?.id,
     tenantCarregadoId,
     lista,
+    fornecedores,
+    fornecedorParam,
     contratoParam,
     abaParam,
     novoParam,
@@ -568,7 +597,7 @@ function Contratos() {
     dadosTenantAtual ? selecionado?.id : undefined,
     session?.user.id,
     busca,
-    { table: "contracts", level: filtro, mine: somenteMeus },
+    { table: "contracts", level: filtro, mine: somenteMeus, supplier: supplierFilter },
   );
   const exibidos = paginaContratos.rows;
   const totalIrregularesArt68 = comNivel.filter((c) => {
@@ -721,6 +750,19 @@ function Contratos() {
         </div>
       </div>
 
+      {aba === "contratos" && supplierFilter && fornecedorPorId.has(supplierFilter) && (
+        <div className="flex flex-wrap items-center gap-2 rounded-md border p-3">
+          <span className="text-sm font-medium">Contratos de {nomeFornecedor(supplierFilter)}</span>
+          <Button size="sm" variant="outline" asChild>
+            <Link to="/fornecedores" search={{ fornecedor: supplierFilter, ficha: 1 }}>
+              Voltar à ficha do fornecedor
+            </Link>
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setSupplierFilter("")}>
+            Ver todos
+          </Button>
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-2 border-b pb-3">
         <Button
           variant={aba === "contratos" ? "default" : "ghost"}
@@ -1131,7 +1173,20 @@ function Contratos() {
                   </CardHeader>
                   <CardContent className="space-y-3 text-sm">
                     <div className="grid gap-x-6 gap-y-1 sm:grid-cols-2 lg:grid-cols-3">
-                      <span>Fornecedor: {nomeFornecedor(c.supplier_id)}</span>
+                      <span>
+                        Fornecedor:{" "}
+                        {c.supplier_id && selecionado.enabled_modules["fornecedores"] === true ? (
+                          <Link
+                            className="text-primary underline underline-offset-4"
+                            to="/fornecedores"
+                            search={{ fornecedor: c.supplier_id, ficha: 1 }}
+                          >
+                            {nomeFornecedor(c.supplier_id)}
+                          </Link>
+                        ) : (
+                          nomeFornecedor(c.supplier_id)
+                        )}
+                      </span>
                       <span>Modalidade: {MODALIDADES[c.modality] ?? c.modality}</span>
                       <span>
                         Instrumento:{" "}
@@ -1495,6 +1550,7 @@ function Contratos() {
         tenantId={selecionado.id}
         userId={session?.user.id ?? ""}
         fornecedores={fornecedoresAtuais}
+        initialSupplierId={supplierFilter}
         processos={processosAtuais}
         onSalvo={carregar}
       />
@@ -1568,6 +1624,7 @@ function NovoContrato(props: {
   tenantId: string;
   userId: string;
   fornecedores: SupplierOption[];
+  initialSupplierId: string;
   processos: ProcessoOpcao[];
   onSalvo: () => void;
 }) {
@@ -1582,7 +1639,11 @@ function NovoContrato(props: {
     !!props.contrato &&
     (f.process_id !== (props.contrato.process_id ?? "") ||
       f.supplier_id !== (props.contrato.supplier_id ?? ""));
-  const formId = props.contrato ? `editar_contrato_${props.contrato.id}` : "novo_contrato";
+  const formId = props.contrato
+    ? `editar_contrato_${props.contrato.id}`
+    : props.initialSupplierId
+      ? `novo_contrato_fornecedor_${props.initialSupplierId}`
+      : "novo_contrato";
   const { isOnline, draftAvailable, lastSavedAt, restoreDraft, discardDraft, clearDraft } =
     useFormDraft({
       tenantId: props.aberto ? props.tenantId : "",
@@ -1650,9 +1711,9 @@ function NovoContrato(props: {
             status: contrato.status,
             notes: contrato.notes ?? "",
           }
-        : CONTRATO_FORM_VAZIO,
+        : { ...CONTRATO_FORM_VAZIO, supplier_id: props.initialSupplierId },
     );
-  }, [props.aberto, props.contrato]);
+  }, [props.aberto, props.contrato, props.initialSupplierId]);
 
   function contextoValido() {
     return (

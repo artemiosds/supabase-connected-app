@@ -112,6 +112,7 @@ export const Route = createFileRoute("/_authenticated/fornecedores")({
     ...(typeof search["fornecedor"] === "string" && search["fornecedor"].length > 0
       ? { fornecedor: search["fornecedor"] }
       : {}),
+    ...(search["ficha"] === "1" || search["ficha"] === 1 ? { ficha: 1 as const } : {}),
     ...(search["consulta"] === "cnpj" ? { consulta: "cnpj" as const } : {}),
     ...(search["consulta"] === "cnpj" && typeof search["preenchimento"] === "string"
       ? { preenchimento: search["preenchimento"] }
@@ -198,7 +199,12 @@ const CATEGORIAS: { value: Categoria; label: string }[] = [
 ];
 
 function Fornecedores() {
-  const { fornecedor: fornecedorParam, consulta: consultaParam, preenchimento } = Route.useSearch();
+  const {
+    fornecedor: fornecedorParam,
+    ficha: fichaParam,
+    consulta: consultaParam,
+    preenchimento,
+  } = Route.useSearch();
   const navigateShortcut = Route.useNavigate();
   const fornecedorParamRef = useRef<string | null>(null);
   const { selecionado, bancoPendente } = useTenant();
@@ -396,13 +402,14 @@ function Fornecedores() {
     );
     if (encontrado) {
       fornecedorParamRef.current = fornecedorParam;
-      setProfileId(encontrado.id);
+      if (fichaParam === 1) setFichaId(encontrado.id);
+      else setProfileId(encontrado.id);
       void navigateShortcut({
-        search: ({ fornecedor: _fornecedor, ...previous }) => previous,
+        search: ({ fornecedor: _fornecedor, ficha: _ficha, ...previous }) => previous,
         replace: true,
       });
     }
-  }, [fornecedorParam, fornecedores, selecionado?.id, navigateShortcut]);
+  }, [fornecedorParam, fichaParam, fornecedores, selecionado?.id, navigateShortcut]);
 
   const filtrosAtivos =
     !!busca.trim() || filtroStatus !== "todos" || filtroCategoria !== "todas" || somenteComContrato;
@@ -842,13 +849,19 @@ function Fornecedores() {
         throw new Error(
           "O cadastro foi atualizado por outro usuário. Reabra o fornecedor antes de salvar.",
         );
+      const novoFornecedorId = editando ? null : resultado.data.id;
       toast.success(editando ? "Fornecedor atualizado." : "Fornecedor cadastrado.");
       clearDraft();
       setAberto(false);
       setEditando(null);
       setFormulario(FORMULARIO_VAZIO);
       clearOptions(selecionado.id);
-      await carregar();
+      const atualizacao = carregar();
+      const requisicaoAtual = requisicaoRef.current;
+      await atualizacao;
+      if (novoFornecedorId && requisicaoAtual === requisicaoRef.current) {
+        setFichaId(novoFornecedorId);
+      }
     } catch (e) {
       const mensagem = e instanceof Error ? e.message : String(e);
       setErro(
@@ -1357,7 +1370,7 @@ function Fornecedores() {
                             {fornecedor.status === "active" ? "Ativo" : "Inativo"}
                           </Badge>
                           {contratosPorFornecedor[fornecedor.id] && (
-                            <Link to="/contratos">
+                            <Link to="/contratos" search={{ fornecedor: fornecedor.id }}>
                               <Badge
                                 variant="outline"
                                 className="border-primary/35 bg-primary/10 text-primary hover:bg-primary/20"

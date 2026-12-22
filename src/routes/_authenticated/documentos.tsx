@@ -5,7 +5,7 @@ import { useSupplierOptions } from "@/hooks/use-supplier-options";
 import { usePageDetails } from "@/hooks/use-page-details";
 import { SupplierSelect } from "@/components/supplier-select";
 import { AnnualDemandSource } from "@/components/annual-demand-source";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   AlertCircle,
@@ -168,6 +168,7 @@ export const Route = createFileRoute("/_authenticated/documentos")({
       const value = search[key];
       if (typeof value === "string" && value.trim()) result[key] = value;
     }
+    if (search["novo"] === 1 || search["novo"] === "1") result.novo = "1";
     return result;
   },
 });
@@ -175,6 +176,7 @@ export const Route = createFileRoute("/_authenticated/documentos")({
 const DOCUMENT_SEARCH_KEYS = [
   "documento",
   "fornecedor",
+  "novo",
   "processo",
   "contrato",
   "tipo",
@@ -359,6 +361,8 @@ function Documentos() {
   const { selecionado } = useTenant();
   const {
     documento: documentoParam,
+    fornecedor: fornecedorAtalho,
+    novo: novoDocumentoAtalho,
     processo: processoAtalho,
     contrato: contratoAtalho,
     tipo: tipoAtalho,
@@ -1333,21 +1337,6 @@ function Documentos() {
   }, [carregar]);
 
   useEffect(() => {
-    if (loading || tenantCarregadoId !== selecionado?.id) return;
-    const url = new URL(window.location.href);
-    const supplier = url.searchParams.get("fornecedor");
-    if (!supplier) return;
-    url.searchParams.delete("fornecedor");
-    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
-    if (!fornecedores.some((row) => row.id === supplier)) {
-      toast.error("Fornecedor indisponível nesta Secretaria.");
-      return;
-    }
-    setSupplierFilter(supplier);
-    setFornecedorId(supplier);
-    setAba("vencimentos");
-  }, [loading, tenantCarregadoId, selecionado?.id, fornecedores]);
-  useEffect(() => {
     setSupplierFilter("");
   }, [selecionado?.id]);
   const fornecedorPorId = useMemo(
@@ -1423,9 +1412,9 @@ function Documentos() {
     (d) => d.expires_at && situacaoVencimento(d.expires_at).variant === "secondary",
   ).length;
 
-  function abrirNovoDocumento() {
+  const abrirNovoDocumento = useCallback((supplierId: string) => {
     setDocumentoEditando(null);
-    setFornecedorId(supplierFilter);
+    setFornecedorId(supplierId);
     setTituloDocumento("");
     setTipoDocumento("outros");
     setEmissao("");
@@ -1434,7 +1423,37 @@ function Documentos() {
     setObservacaoDocumento("");
     setArquivoDocumento(null);
     setDialogDocumento(true);
-  }
+  }, []);
+
+  useEffect(() => {
+    if (loading || !selecionado?.id || tenantCarregadoId !== selecionado.id) return;
+    if (!fornecedorAtalho) return;
+    if (!fornecedores.some((row) => row.id === fornecedorAtalho)) {
+      toast.error("Fornecedor indisponível nesta Secretaria.");
+    } else {
+      setSupplierFilter(fornecedorAtalho);
+      setAba("vencimentos");
+      if (novoDocumentoAtalho === "1") {
+        if (capacidades.can_create) abrirNovoDocumento(fornecedorAtalho);
+        else toast.error("Seu perfil não possui permissão para registrar documentos.");
+      }
+    }
+    void navigateShortcut({
+      search: (previous) => ({ ...previous, fornecedor: undefined, novo: undefined }),
+      replace: true,
+    });
+  }, [
+    loading,
+    tenantCarregadoId,
+    selecionado?.id,
+    fornecedores,
+    fornecedorAtalho,
+    novoDocumentoAtalho,
+    capacidades.can_create,
+    abrirNovoDocumento,
+    navigateShortcut,
+  ]);
+
   function abrirEdicaoDocumento(d: DocumentoFornecedor) {
     setDocumentoEditando(d);
     setFornecedorId(d.supplier_id);
@@ -3325,7 +3344,7 @@ function Documentos() {
             </Button>
           )}
           {capacidades.can_create && (
-            <Button variant="outline" onClick={abrirNovoDocumento}>
+            <Button variant="outline" onClick={() => abrirNovoDocumento(supplierFilter)}>
               <FilePlus2 className="h-4 w-4" /> Registrar documento
             </Button>
           )}
@@ -3487,6 +3506,11 @@ function Documentos() {
                   <p className="text-sm font-medium">
                     Documentos de {fornecedorPorId.get(supplierFilter)?.legal_name}
                   </p>
+                  <Button size="sm" variant="outline" asChild>
+                    <Link to="/fornecedores" search={{ fornecedor: supplierFilter, ficha: 1 }}>
+                      Voltar à ficha do fornecedor
+                    </Link>
+                  </Button>
                   <Button size="sm" variant="outline" onClick={() => setSupplierFilter("")}>
                     Ver todos os fornecedores
                   </Button>
