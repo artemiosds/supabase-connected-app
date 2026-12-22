@@ -1349,6 +1349,7 @@ function Documentos() {
     () => new Map(contratos.map((contrato) => [contrato.id, contrato])),
     [contratos],
   );
+  const contratoEmFoco = contratoPorId.get(contractFilter);
   const processoPorId = useMemo(
     () => new Map(processos.map((processo) => [processo.id, processo])),
     [processos],
@@ -4065,23 +4066,20 @@ function Documentos() {
               </TabsContent>
             )}
             <TabsContent value="gerados" className="mt-4 space-y-3">
-              {contractFilter && contratoPorId.has(contractFilter) && (
+              {contratoEmFoco && (
                 <div className="flex flex-wrap items-center gap-2 rounded-md border p-3">
                   <span className="text-sm font-medium">
-                    Documentos do instrumento {contratoPorId.get(contractFilter)?.number}
+                    Documentos do instrumento {contratoEmFoco.number}
                   </span>
-                  {capacidades.can_create &&
-                    contratoPorId.get(contractFilter)?.status !== "arquivado" && (
+                  {capacidades.can_create && contratoEmFoco.status !== "arquivado" && (
                     <Button
                       size="sm"
                       onClick={() => {
-                        const contrato = contratoPorId.get(contractFilter);
-                        if (!contrato) return;
-                        const vinculo = contrato.process_id;
+                        const vinculo = contratoEmFoco.process_id;
                         const processoId =
                           vinculo && processos.some((item) => item.id === vinculo) ? vinculo : "";
-                        iniciarGeracao(processoId, contrato.supplier_id ?? "nenhum");
-                        setContratoGeracao(contrato.id);
+                        iniciarGeracao(processoId, contratoEmFoco.supplier_id ?? "nenhum");
+                        setContratoGeracao(contratoEmFoco.id);
                       }}
                     >
                       <FilePlus2 className="h-4 w-4" /> Gerar documento vinculado

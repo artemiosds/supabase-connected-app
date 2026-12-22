@@ -1957,7 +1957,10 @@ async function verifyProcurementLifecycle() {
       await amendmentDialog.locator("textarea").inputValue(),
       "Justificativa do processo E2E",
     );
-    assert.equal(await amendmentDialog.locator("input").nth(0).inputValue(), "Aditivo inválido E2E");
+    assert.equal(
+      await amendmentDialog.locator("input").nth(0).inputValue(),
+      "Aditivo inválido E2E",
+    );
     await amendmentDialog.locator("input").nth(0).fill("1º Aditivo E2E");
     await amendmentDialog.locator("input[type=date]").nth(0).fill("2028-11-15");
     await amendmentDialog.locator("input[type=date]").nth(1).fill("2026-11-16");

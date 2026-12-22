@@ -292,8 +292,13 @@ function Contratos() {
   const [busca, setBusca] = useState("");
   const [tipoAditivo, setTipoAditivo] = useState("todos");
   const temFiltroAtivoContratos =
-    busca.trim() !== "" || filtro !== "todos" || somenteMeus || !!supplierFilter || !!contractFocusId;
-  const temFiltroAtivoAditivos = busca.trim() !== "" || tipoAditivo !== "todos" || !!contractFocusId;
+    busca.trim() !== "" ||
+    filtro !== "todos" ||
+    somenteMeus ||
+    !!supplierFilter ||
+    !!contractFocusId;
+  const temFiltroAtivoAditivos =
+    busca.trim() !== "" || tipoAditivo !== "todos" || !!contractFocusId;
   const limparFiltrosContratos = () => {
     setContractFocusId("");
     setSupplierFilter("");
@@ -2302,6 +2307,7 @@ function NovoAditivo(props: {
   // The dialog is keyed by tenant, user and contract, so each opening has its own state.
   const inicial = useRef({ numero, dataAssinatura });
   const operacaoRef = useRef(false);
+  const registradoRef = useRef(false);
   const contratoId = props.contrato?.id ?? "";
   const rascunho = useMemo(
     () => ({
@@ -2361,16 +2367,22 @@ function NovoAditivo(props: {
       },
     });
 
+  const draftSnapshot = useRef({ alterado, rascunho });
+  draftSnapshot.current = { alterado, rascunho };
   useEffect(() => {
-    if (!alterado || !props.userId || !contratoId) return;
+    if (!props.userId || !contratoId) return;
     const persist = () => {
-      if (!operacaoRef.current) {
-        saveDraft(props.tenantId, props.userId, "novo_aditivo", rascunho, contratoId);
+      const atual = draftSnapshot.current;
+      if (atual.alterado && !registradoRef.current) {
+        saveDraft(props.tenantId, props.userId, "novo_aditivo", atual.rascunho, contratoId);
       }
     };
     window.addEventListener("pagehide", persist);
-    return () => window.removeEventListener("pagehide", persist);
-  }, [alterado, props.tenantId, props.userId, contratoId, rascunho]);
+    return () => {
+      window.removeEventListener("pagehide", persist);
+      persist();
+    };
+  }, [props.tenantId, props.userId, contratoId]);
 
   function preservarRascunho() {
     if (!alterado) return true;
@@ -2457,6 +2469,7 @@ function NovoAditivo(props: {
         toast.error(error.message);
         return;
       }
+      registradoRef.current = true;
       clearDraft();
       toast.success("Termo registrado e instrumento atualizado no ledger.");
       setNumero("");
