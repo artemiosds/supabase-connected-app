@@ -25,6 +25,7 @@ import { Route as AuthenticatedDocumentosRouteImport } from './routes/_authentic
 import { Route as AuthenticatedFluxosRouteImport } from './routes/_authenticated/fluxos'
 import { Route as AuthenticatedFornecedoresRouteImport } from './routes/_authenticated/fornecedores'
 import { Route as AuthenticatedHistoricoRouteImport } from './routes/_authenticated/historico'
+import { Route as AuthenticatedOficiosRouteImport } from './routes/_authenticated/oficios'
 import { Route as AuthenticatedOrganizacoesRouteImport } from './routes/_authenticated/organizacoes'
 import { Route as AuthenticatedPainelRouteImport } from './routes/_authenticated/painel'
 import { Route as AuthenticatedPcaRouteImport } from './routes/_authenticated/pca'
@@ -115,6 +116,11 @@ const AuthenticatedHistoricoRoute = AuthenticatedHistoricoRouteImport.update({
   path: '/historico',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
+const AuthenticatedOficiosRoute = AuthenticatedOficiosRouteImport.update({
+  id: '/oficios',
+  path: '/oficios',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
 const AuthenticatedOrganizacoesRoute =
   AuthenticatedOrganizacoesRouteImport.update({
     id: '/organizacoes',
@@ -173,6 +179,7 @@ export interface FileRoutesByFullPath {
   '/fluxos': typeof AuthenticatedFluxosRoute
   '/fornecedores': typeof AuthenticatedFornecedoresRoute
   '/historico': typeof AuthenticatedHistoricoRoute
+  '/oficios': typeof AuthenticatedOficiosRoute
   '/organizacoes': typeof AuthenticatedOrganizacoesRoute
   '/painel': typeof AuthenticatedPainelRoute
   '/pca': typeof AuthenticatedPcaRoute
@@ -198,6 +205,7 @@ export interface FileRoutesByTo {
   '/fluxos': typeof AuthenticatedFluxosRoute
   '/fornecedores': typeof AuthenticatedFornecedoresRoute
   '/historico': typeof AuthenticatedHistoricoRoute
+  '/oficios': typeof AuthenticatedOficiosRoute
   '/organizacoes': typeof AuthenticatedOrganizacoesRoute
   '/painel': typeof AuthenticatedPainelRoute
   '/pca': typeof AuthenticatedPcaRoute
@@ -225,6 +233,7 @@ export interface FileRoutesById {
   '/_authenticated/fluxos': typeof AuthenticatedFluxosRoute
   '/_authenticated/fornecedores': typeof AuthenticatedFornecedoresRoute
   '/_authenticated/historico': typeof AuthenticatedHistoricoRoute
+  '/_authenticated/oficios': typeof AuthenticatedOficiosRoute
   '/_authenticated/organizacoes': typeof AuthenticatedOrganizacoesRoute
   '/_authenticated/painel': typeof AuthenticatedPainelRoute
   '/_authenticated/pca': typeof AuthenticatedPcaRoute
@@ -252,6 +261,7 @@ export interface FileRouteTypes {
     | '/fluxos'
     | '/fornecedores'
     | '/historico'
+    | '/oficios'
     | '/organizacoes'
     | '/painel'
     | '/pca'
@@ -277,6 +287,7 @@ export interface FileRouteTypes {
     | '/fluxos'
     | '/fornecedores'
     | '/historico'
+    | '/oficios'
     | '/organizacoes'
     | '/painel'
     | '/pca'
@@ -303,6 +314,7 @@ export interface FileRouteTypes {
     | '/_authenticated/fluxos'
     | '/_authenticated/fornecedores'
     | '/_authenticated/historico'
+    | '/_authenticated/oficios'
     | '/_authenticated/organizacoes'
     | '/_authenticated/painel'
     | '/_authenticated/pca'
@@ -441,6 +453,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedHistoricoRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/oficios': {
+      id: '/_authenticated/oficios'
+      path: '/oficios'
+      fullPath: '/oficios'
+      preLoaderRoute: typeof AuthenticatedOficiosRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/organizacoes': {
       id: '/_authenticated/organizacoes'
       path: '/organizacoes'
@@ -507,6 +526,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedFluxosRoute: typeof AuthenticatedFluxosRoute
   AuthenticatedFornecedoresRoute: typeof AuthenticatedFornecedoresRoute
   AuthenticatedHistoricoRoute: typeof AuthenticatedHistoricoRoute
+  AuthenticatedOficiosRoute: typeof AuthenticatedOficiosRoute
   AuthenticatedOrganizacoesRoute: typeof AuthenticatedOrganizacoesRoute
   AuthenticatedPainelRoute: typeof AuthenticatedPainelRoute
   AuthenticatedPcaRoute: typeof AuthenticatedPcaRoute
@@ -523,6 +543,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedFluxosRoute: AuthenticatedFluxosRoute,
   AuthenticatedFornecedoresRoute: AuthenticatedFornecedoresRoute,
   AuthenticatedHistoricoRoute: AuthenticatedHistoricoRoute,
+  AuthenticatedOficiosRoute: AuthenticatedOficiosRoute,
   AuthenticatedOrganizacoesRoute: AuthenticatedOrganizacoesRoute,
   AuthenticatedPainelRoute: AuthenticatedPainelRoute,
   AuthenticatedPcaRoute: AuthenticatedPcaRoute,

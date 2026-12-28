@@ -17,6 +17,7 @@ Plataforma web SaaS multitenant para Secretarias de Saúde, com cadastro e acomp
 - Cadastro, pesquisa, edição e inativação de fornecedores.
 - Documentos de fornecedores, validade, arquivamento e GED privado em Supabase Storage.
 - Catálogo de modelos, instalação/versionamento por Secretaria, geração e assinatura eletrônica simples.
+- Controle de ofícios expedidos com sequência anual por setor, número atribuído somente na emissão, acompanhamento de envio/resposta e cancelamento sem reutilização do número.
 - Importação TXT/MD e DOCX para texto editável. A importação DOCX converte parágrafos e tabelas simples; não preserva layout, imagens, cabeçalho ou rodapé.
 - Usuários municipais, convites, papéis, permissões e auditoria.
 - Equipe Interna do Portal Master com RBAC separado e portal de trabalho próprio.

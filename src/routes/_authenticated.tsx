@@ -23,6 +23,7 @@ import {
   Workflow,
   ListTree,
   LockKeyhole,
+  MailPlus,
   Clock3,
   BarChart3,
   CalendarClock,
@@ -128,6 +129,13 @@ const itensMenu: {
     module: "documentos",
   },
   {
+    para: "/oficios",
+    rotulo: "Ofícios",
+    icone: MailPlus,
+    grupo: "operacao",
+    module: "documentos",
+  },
+  {
     para: "/organizacoes",
     rotulo: "Organizações",
     icone: Building2,
@@ -161,6 +169,7 @@ const moduleByRoute: Array<{ prefix: string; module: CommercialModule }> = [
   { prefix: "/processos", module: "processos" },
   { prefix: "/contratos", module: "contratos" },
   { prefix: "/documentos", module: "documentos" },
+  { prefix: "/oficios", module: "documentos" },
   { prefix: "/historico", module: "auditoria" },
 ];
 

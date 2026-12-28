@@ -1399,6 +1399,137 @@ export type Database = {
           },
         ]
       }
+      official_letter_sequences: {
+        Row: {
+          created_at: string
+          last_number: number
+          sector_key: string
+          sector_name: string
+          tenant_id: string
+          updated_at: string
+          year: number
+        }
+        Insert: {
+          created_at?: string
+          last_number?: number
+          sector_key: string
+          sector_name: string
+          tenant_id: string
+          updated_at?: string
+          year: number
+        }
+        Update: {
+          created_at?: string
+          last_number?: number
+          sector_key?: string
+          sector_name?: string
+          tenant_id?: string
+          updated_at?: string
+          year?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "official_letter_sequences_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      official_letters: {
+        Row: {
+          cancellation_reason: string | null
+          cancelled_at: string | null
+          cancelled_by: string | null
+          created_at: string
+          delivery_method: string | null
+          id: string
+          issued_at: string
+          issued_by: string
+          number: number
+          recipient: string
+          related_reference: string | null
+          responded_at: string | null
+          response_due_date: string | null
+          sector_key: string
+          sector_name: string
+          sent_at: string | null
+          status: string
+          status_updated_at: string | null
+          status_updated_by: string | null
+          subject: string
+          tenant_id: string
+          updated_at: string
+          year: number
+        }
+        Insert: {
+          cancellation_reason?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          created_at?: string
+          delivery_method?: string | null
+          id?: string
+          issued_at?: string
+          issued_by: string
+          number: number
+          recipient: string
+          related_reference?: string | null
+          responded_at?: string | null
+          response_due_date?: string | null
+          sector_key: string
+          sector_name: string
+          sent_at?: string | null
+          status?: string
+          status_updated_at?: string | null
+          status_updated_by?: string | null
+          subject: string
+          tenant_id: string
+          updated_at?: string
+          year: number
+        }
+        Update: {
+          cancellation_reason?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          created_at?: string
+          delivery_method?: string | null
+          id?: string
+          issued_at?: string
+          issued_by?: string
+          number?: number
+          recipient?: string
+          related_reference?: string | null
+          responded_at?: string | null
+          response_due_date?: string | null
+          sector_key?: string
+          sector_name?: string
+          sent_at?: string | null
+          status?: string
+          status_updated_at?: string | null
+          status_updated_by?: string | null
+          subject?: string
+          tenant_id?: string
+          updated_at?: string
+          year?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fk_official_letters_sequence"
+            columns: ["tenant_id", "sector_key", "year"]
+            isOneToOne: false
+            referencedRelation: "official_letter_sequences"
+            referencedColumns: ["tenant_id", "sector_key", "year"]
+          },
+          {
+            foreignKeyName: "official_letters_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       operational_email_events: {
         Row: {
           claimed_at: string | null
@@ -5348,6 +5479,41 @@ export type Database = {
           can_view: boolean
         }[]
       }
+      issue_official_letter: {
+        Args: {
+          p_recipient: string
+          p_related_reference?: string
+          p_response_due_date?: string
+          p_sector_name: string
+          p_subject: string
+          p_tenant_id: string
+        }
+        Returns: {
+          cancellation_reason: string | null
+          cancelled_at: string | null
+          cancelled_by: string | null
+          created_at: string
+          delivery_method: string | null
+          id: string
+          issued_at: string
+          issued_by: string
+          number: number
+          recipient: string
+          related_reference: string | null
+          responded_at: string | null
+          response_due_date: string | null
+          sector_key: string
+          sector_name: string
+          sent_at: string | null
+          status: string
+          status_updated_at: string | null
+          status_updated_by: string | null
+          subject: string
+          tenant_id: string
+          updated_at: string
+          year: number
+        }
+      }
       install_document_template: {
         Args: { p_catalog_template_id: string; p_tenant_id: string }
         Returns: string
@@ -5982,6 +6148,40 @@ export type Database = {
           p_tenant_id: string
         }
         Returns: string
+      }
+      update_official_letter_status: {
+        Args: {
+          p_cancellation_reason?: string
+          p_delivery_method?: string
+          p_letter_id: string
+          p_status: string
+          p_tenant_id: string
+        }
+        Returns: {
+          cancellation_reason: string | null
+          cancelled_at: string | null
+          cancelled_by: string | null
+          created_at: string
+          delivery_method: string | null
+          id: string
+          issued_at: string
+          issued_by: string
+          number: number
+          recipient: string
+          related_reference: string | null
+          responded_at: string | null
+          response_due_date: string | null
+          sector_key: string
+          sector_name: string
+          sent_at: string | null
+          status: string
+          status_updated_at: string | null
+          status_updated_by: string | null
+          subject: string
+          tenant_id: string
+          updated_at: string
+          year: number
+        }
       }
       update_platform_invoice_status: {
         Args: {
