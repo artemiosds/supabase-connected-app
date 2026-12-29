@@ -121,13 +121,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Gestão de Fornecedores da Saúde" },
+      { title: "Primus Gestão" },
       {
         name: "description",
         content:
           "Plataforma de gestão de fornecedores e documentos para Secretarias Municipais de Saúde.",
       },
-      { property: "og:title", content: "Gestão de Fornecedores da Saúde" },
+      { property: "og:title", content: "Primus Gestão" },
       {
         property: "og:description",
         content:

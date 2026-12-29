@@ -151,14 +151,14 @@ function Harness({ habilitado = true }: { habilitado?: boolean }) {
 }
 
 describe("GlobalCommandPalette", () => {
-  it("renderiza os grupos, as 12 telas, as três ações e o rodapé", () => {
+  it("renderiza os grupos, as 13 telas, as três ações e o rodapé", () => {
     render(<GlobalCommandPalette aberto onOpenChange={vi.fn()} />);
 
     expect(screen.getByText("Navegação rápida")).toBeInTheDocument();
     expect(screen.getByText("Ações Rápidas")).toBeInTheDocument();
-    expect(screen.getAllByRole("option")).toHaveLength(15);
+    expect(screen.getAllByRole("option")).toHaveLength(16);
     expect(screen.getByText("Painel")).toBeInTheDocument();
-    expect(screen.getByText("Plano de Contratações Anual (PCA)")).toBeInTheDocument();
+    expect(screen.getByText("Plano Anual (PCA)")).toBeInTheDocument();
     expect(screen.getByText("Novo Processo de Compra")).toBeInTheDocument();
     expect(screen.getByText("Esc para fechar")).toBeInTheDocument();
   });
@@ -194,7 +194,7 @@ describe("GlobalCommandPalette", () => {
     render(<Harness />);
     fireEvent.click(screen.getByRole("button", { name: "Abrir busca" }));
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "pca" } });
-    const opcao = await screen.findByRole("option", { name: "Plano de Contratações Anual (PCA)" });
+    const opcao = await screen.findByRole("option", { name: "Plano Anual (PCA)" });
     expect(screen.queryByRole("option", { name: "Painel" })).not.toBeInTheDocument();
     fireEvent.click(opcao);
 
@@ -207,7 +207,7 @@ describe("GlobalCommandPalette", () => {
     fireEvent.keyDown(window, { ctrlKey: true, key: "k" });
     const busca = screen.getByRole("combobox", { name: "Buscar telas ou ações" });
     fireEvent.change(busca, { target: { value: "pca" } });
-    const opcao = await screen.findByRole("option", { name: "Plano de Contratações Anual (PCA)" });
+    const opcao = await screen.findByRole("option", { name: "Plano Anual (PCA)" });
     await waitFor(() => expect(opcao).toHaveAttribute("aria-selected", "true"));
     fireEvent.keyDown(busca, { key: "Enter" });
     expect(navigate).toHaveBeenCalledWith({ to: "/pca" });

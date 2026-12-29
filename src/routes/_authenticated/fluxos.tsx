@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { CounterValue } from "@/components/counter-value";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDown,
@@ -571,8 +572,13 @@ function FluxosPage() {
         className="space-y-4"
       >
         <TabsList>
-          <TabsTrigger value="modelos">Modelos ({templates.length})</TabsTrigger>
-          <TabsTrigger value="acompanhamento">Acompanhamento ({instancias.length})</TabsTrigger>
+          <TabsTrigger value="modelos">
+            Modelos (<CounterValue value={templates.length} loading={loading} error={!!erro} />)
+          </TabsTrigger>
+          <TabsTrigger value="acompanhamento">
+            Acompanhamento (
+            <CounterValue value={instancias.length} loading={loading} error={!!erro} />)
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="modelos" className="space-y-4">
@@ -632,12 +638,12 @@ function FluxosPage() {
                             {template.name}
                           </CardTitle>
                           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                            <Badge variant="outline" className="rounded-full text-[11px]">
+                            <Badge variant="outline" className="rounded-full text-xs">
                               {rotuloTipoEntidade(template.entity_type)}
                             </Badge>
                             <Badge
                               variant="outline"
-                              className={`rounded-full text-[11px] ${
+                              className={`rounded-full text-xs ${
                                 template.is_active
                                   ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
                                   : "border-border bg-muted text-muted-foreground"
@@ -645,7 +651,7 @@ function FluxosPage() {
                             >
                               {template.is_active ? "Ativo" : "Inativo"}
                             </Badge>
-                            <span className="text-[11px] text-muted-foreground">
+                            <span className="text-xs text-muted-foreground">
                               {etapasTemplate.length} etapa(s)
                             </span>
                           </div>
@@ -664,14 +670,14 @@ function FluxosPage() {
                       <ol className="space-y-1.5">
                         {etapasTemplate.slice(0, 5).map((etapa) => (
                           <li key={etapa.id} className="flex items-start gap-2 text-xs">
-                            <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-muted text-[10px] font-semibold text-muted-foreground">
+                            <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold text-muted-foreground">
                               {etapa.sort_order + 1}
                             </span>
                             <span className="min-w-0 truncate text-foreground">{etapa.name}</span>
                           </li>
                         ))}
                         {etapasTemplate.length > 5 && (
-                          <li className="pl-6 text-[11px] text-muted-foreground">
+                          <li className="pl-6 text-xs text-muted-foreground">
                             +{etapasTemplate.length - 5} etapa(s)
                           </li>
                         )}
@@ -829,7 +835,7 @@ function FluxosPage() {
                       className="rounded-xl border border-border/70 bg-muted/20 p-3"
                     >
                       <div className="flex items-start gap-2">
-                        <span className="mt-2 flex size-6 shrink-0 items-center justify-center rounded-full bg-card text-[11px] font-semibold text-muted-foreground">
+                        <span className="mt-2 flex size-6 shrink-0 items-center justify-center rounded-full bg-card text-xs font-semibold text-muted-foreground">
                           {indice + 1}
                         </span>
                         <div className="min-w-0 flex-1 space-y-1.5">

@@ -95,7 +95,7 @@ function isAbaMaster(value: string): value is AbaMaster {
 export const Route = createFileRoute("/admin-master")({
   head: () => ({
     meta: [
-      { title: "Painel Master — Gestão de Fornecedores da Saúde" },
+      { title: "Painel Master — Primus Gestão" },
       {
         name: "description",
         content: "Backoffice global de clientes e operação comercial da plataforma.",

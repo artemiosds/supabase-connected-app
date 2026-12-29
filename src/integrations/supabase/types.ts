@@ -213,6 +213,69 @@ export type Database = {
           },
         ]
       }
+      contract_commitments: {
+        Row: {
+          amount: number
+          cancellation_reason: string | null
+          cancelled_at: string | null
+          cancelled_by: string | null
+          contract_id: string
+          created_at: string
+          created_by: string
+          id: string
+          issued_on: string
+          notes: string | null
+          number: string
+          status: string
+          tenant_id: string
+          updated_at: string
+          updated_by: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          cancellation_reason?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          contract_id: string
+          created_at?: string
+          created_by: string
+          id?: string
+          issued_on: string
+          notes?: string | null
+          number: string
+          status?: string
+          tenant_id: string
+          updated_at?: string
+          updated_by: string
+        }
+        Update: {
+          amount?: number
+          cancellation_reason?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          contract_id?: string
+          created_at?: string
+          created_by?: string
+          id?: string
+          issued_on?: string
+          notes?: string | null
+          number?: string
+          status?: string
+          tenant_id?: string
+          updated_at?: string
+          updated_by?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fk_contract_commitments_contract"
+            columns: ["tenant_id", "contract_id"]
+            isOneToOne: false
+            referencedRelation: "contracts"
+            referencedColumns: ["tenant_id", "id"]
+          },
+        ]
+      }
       contract_inspection_records: {
         Row: {
           contract_id: string
@@ -1218,6 +1281,8 @@ export type Database = {
       }
       generated_documents: {
         Row: {
+          amendment_id: string | null
+          amendment_snapshot: NonNullable<Json>
           content_snapshot: string
           contract_id: string | null
           created_at: string
@@ -1252,6 +1317,8 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          amendment_id?: string | null
+          amendment_snapshot?: NonNullable<Json>
           content_snapshot: string
           contract_id?: string | null
           created_at?: string
@@ -1285,6 +1352,8 @@ export type Database = {
           variables_snapshot?: NonNullable<Json>
         }
         Update: {
+          amendment_id?: string | null
+          amendment_snapshot?: NonNullable<Json>
           content_snapshot?: string
           contract_id?: string | null
           created_at?: string
@@ -1352,6 +1421,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "tenants"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "generated_documents_amendment_tenant_fk"
+            columns: ["tenant_id", "amendment_id"]
+            isOneToOne: false
+            referencedRelation: "contract_amendments"
+            referencedColumns: ["tenant_id", "id"]
           },
         ]
       }
@@ -5151,6 +5227,10 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
+      cancel_contract_commitment: {
+        Args: { p_commitment_id: string; p_reason: string; p_tenant_id: string }
+        Returns: Database["public"]["Tables"]["contract_commitments"]["Row"]
+      }
       cancel_generated_document_workflow: {
         Args: { p_comment?: string; p_document_id: string; p_tenant_id: string }
         Returns: string
@@ -5923,6 +6003,17 @@ export type Database = {
           p_tenant_id: string
         }
         Returns: string[]
+      }
+      register_contract_commitment: {
+        Args: {
+          p_amount: number
+          p_contract_id: string
+          p_issued_on: string
+          p_notes?: string
+          p_number: string
+          p_tenant_id: string
+        }
+        Returns: Database["public"]["Tables"]["contract_commitments"]["Row"]
       }
       register_platform_staff: {
         Args: {

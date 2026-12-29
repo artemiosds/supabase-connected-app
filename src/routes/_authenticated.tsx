@@ -123,7 +123,7 @@ const itensMenu: {
   },
   {
     para: "/documentos",
-    rotulo: "Documentos e vencimentos",
+    rotulo: "Documentos",
     icone: FileText,
     grupo: "operacao",
     module: "documentos",
@@ -315,10 +315,10 @@ function LayoutAutenticado() {
                     </span>
                     <span className="min-w-0">
                       <span className="block text-sm font-semibold text-sidebar-foreground">
-                        Gestão de Fornecedores
+                        Primus Gestão
                       </span>
                       <span className="block text-xs font-normal text-sidebar-foreground/70">
-                        da Saúde
+                        Gestão de Fornecedores da Saúde
                       </span>
                     </span>
                   </SheetTitle>
@@ -369,8 +369,8 @@ function DesktopSidebar({ onSearch }: { onSearch: () => void }) {
         </div>
         {!compact && (
           <div className="min-w-0 flex-1 leading-tight">
-            <p className="text-sm font-semibold text-sidebar-foreground">Gestão de Fornecedores</p>
-            <p className="text-xs text-sidebar-foreground/70">da Saúde</p>
+            <p className="text-sm font-semibold text-sidebar-foreground">Primus Gestão</p>
+            <p className="text-xs text-sidebar-foreground/70">Gestão de Fornecedores da Saúde</p>
           </div>
         )}
         <button

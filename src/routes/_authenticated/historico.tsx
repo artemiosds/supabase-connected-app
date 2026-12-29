@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { CounterValue } from "@/components/counter-value";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Activity, Filter, History, RotateCcw, Search, ShieldCheck } from "lucide-react";
 import { carregarTodasAsPaginas, db } from "@/lib/db";
@@ -29,7 +30,7 @@ import {
 } from "@/components/ui/select";
 
 export const Route = createFileRoute("/_authenticated/historico")({
-  head: () => ({ meta: [{ title: "Histórico e auditoria — Gestão de Fornecedores da Saúde" }] }),
+  head: () => ({ meta: [{ title: "Histórico e auditoria — Primus Gestão" }] }),
   component: Historico,
 });
 
@@ -214,7 +215,9 @@ function Historico() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <CardTitle className="flex items-center gap-2 text-base">
               <Activity className="h-4 w-4" /> Atividade registrada{" "}
-              <Badge variant="secondary">{eventosFiltrados.length}</Badge>
+              <Badge variant="secondary">
+                <CounterValue value={eventosFiltrados.length} loading={loading} error={!!erro} />
+              </Badge>
               {eventosFiltrados.length !== eventos.length && (
                 <span className="text-xs font-normal text-muted-foreground">
                   de {eventos.length} no total

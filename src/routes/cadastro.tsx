@@ -13,12 +13,12 @@ export const Route = createFileRoute("/cadastro")({
     typeof search["plano"] === "string" ? { plano: search["plano"] } : {},
   head: () => ({
     meta: [
-      { title: "Criar conta — Gestão de Fornecedores da Saúde" },
+      { title: "Criar conta — Primus Gestão" },
       {
         name: "description",
         content: "Crie sua conta na plataforma de gestão de fornecedores para a saúde.",
       },
-      { property: "og:title", content: "Criar conta — Gestão de Fornecedores da Saúde" },
+      { property: "og:title", content: "Criar conta — Primus Gestão" },
       {
         property: "og:description",
         content: "Crie sua conta na plataforma de gestão de fornecedores para a saúde.",

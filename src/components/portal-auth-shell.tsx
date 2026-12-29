@@ -39,7 +39,7 @@ const CONTEUDO_PORTAL = {
   },
   default: {
     marca: "PLATAFORMA DE GESTÃO",
-    nome: "Gestão de Fornecedores da Saúde",
+    nome: "Primus Gestão",
     chamada: "Acesso à plataforma.",
     descricao: "Acesse apenas os ambientes e recursos autorizados para sua conta.",
     nota: "Acesso protegido por perfil",
@@ -101,7 +101,7 @@ export function PortalAuthShell({
           </div>
         </div>
 
-        <p className="relative z-10 text-xs text-white/55">Gestão de Fornecedores da Saúde</p>
+        <p className="relative z-10 text-xs text-white/55">Primus Gestão</p>
       </aside>
 
       <section className="flex min-h-dvh min-w-0 flex-col px-4 py-6 sm:px-8 sm:py-8 lg:px-12 xl:px-16">
@@ -149,9 +149,7 @@ export function PortalAuthShell({
           </p>
         </div>
 
-        <footer className="text-center text-xs text-muted-foreground">
-          Gestão de Fornecedores da Saúde
-        </footer>
+        <footer className="text-center text-xs text-muted-foreground">Primus Gestão</footer>
       </section>
     </main>
   );

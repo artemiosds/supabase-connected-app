@@ -63,7 +63,7 @@ import { TenantIntegrationsSettings } from "@/components/settings/tenant-integra
 export const Route = createFileRoute("/_authenticated/configuracoes")({
   head: () => ({
     meta: [
-      { title: "Configurações — Gestão de Fornecedores da Saúde" },
+      { title: "Configurações — Primus Gestão" },
       { name: "description", content: "Configurações da conta e da Secretaria selecionada." },
     ],
   }),
@@ -178,12 +178,12 @@ function Configuracoes() {
   const [salvandoPerfil, setSalvandoPerfil] = useState(false);
   const [dadosSecretaria, setDadosSecretaria] = useState<DadosSecretaria>(DADOS_VAZIOS);
   const [podeEditarSecretaria, setPodeEditarSecretaria] = useState(false);
-  const [loadingSecretaria, setLoadingSecretaria] = useState(false);
+  const [loadingSecretaria, setLoadingSecretaria] = useState(true);
   const [salvandoSecretaria, setSalvandoSecretaria] = useState(false);
   const [consultandoCnpj, setConsultandoCnpj] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
   const [dadosTimbrado, setDadosTimbrado] = useState<DadosTimbrado>(() => timbradoVazio(""));
-  const [loadingTimbrado, setLoadingTimbrado] = useState(false);
+  const [loadingTimbrado, setLoadingTimbrado] = useState(true);
   const [salvandoTimbrado, setSalvandoTimbrado] = useState(false);
   const [erroTimbrado, setErroTimbrado] = useState<string | null>(null);
   const [arquivoBrasao, setArquivoBrasao] = useState<File | null>(null);
@@ -752,7 +752,7 @@ function Configuracoes() {
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="primus-module-title">Configurações da Secretaria</h1>
+              <h1 className="primus-module-title">Configurações</h1>
               <Badge variant="outline" className="text-xs font-medium">
                 {traduzirPlanoComercial(selecionado?.plan_tier)}
               </Badge>
@@ -773,13 +773,17 @@ function Configuracoes() {
                   <AlertTriangle className="h-4 w-4 text-amber-500" />
                 )}
                 <span className="text-xs font-semibold text-foreground">
-                  {prontidao.percentual}% Pronta
+                  {loadingSecretaria || loadingTimbrado
+                    ? "— carregando"
+                    : `${prontidao.percentual}% Pronta`}
                 </span>
               </div>
-              <p className="text-[11px] text-muted-foreground">
-                {prontidao.status === "completo"
-                  ? "Documentos e Atas prontos"
-                  : `${prontidao.resumoPendencias.length} item(ns) pendente(s)`}
+              <p className="text-xs text-muted-foreground">
+                {loadingSecretaria || loadingTimbrado
+                  ? "Consultando configurações…"
+                  : prontidao.status === "completo"
+                    ? "Documentos e Atas prontos"
+                    : `${prontidao.resumoPendencias.length} item(ns) pendente(s)`}
               </p>
             </div>
             <div className="h-8 w-1.5 overflow-hidden rounded-full bg-border">
@@ -794,7 +798,7 @@ function Configuracoes() {
           </div>
         </div>
 
-        {prontidao.resumoPendencias.length > 0 && (
+        {!loadingSecretaria && !loadingTimbrado && prontidao.resumoPendencias.length > 0 && (
           <div className="mt-4 flex flex-wrap items-center gap-2 border-t pt-3 text-xs text-muted-foreground">
             <span className="font-medium text-foreground">
               Recomendações para operação oficial:
@@ -862,7 +866,7 @@ function Configuracoes() {
                     {c.id === "organizacao" && (
                       <Badge
                         variant={dadosSecretaria.cnpj ? "outline" : "secondary"}
-                        className="shrink-0 text-[10px] font-normal"
+                        className="shrink-0 text-xs font-normal"
                       >
                         {dadosSecretaria.cnpj ? "CNPJ OK" : "Pendente"}
                       </Badge>
@@ -872,7 +876,7 @@ function Configuracoes() {
                         variant={
                           dadosCompliance.normative_basis !== "pending" ? "outline" : "secondary"
                         }
-                        className="shrink-0 text-[10px] font-normal"
+                        className="shrink-0 text-xs font-normal"
                       >
                         {dadosCompliance.normative_basis === "local_regulation"
                           ? "Decreto Local"
@@ -886,7 +890,7 @@ function Configuracoes() {
                             ? "outline"
                             : "secondary"
                         }
-                        className="shrink-0 text-[10px] font-normal"
+                        className="shrink-0 text-xs font-normal"
                       >
                         {dadosTimbrado.logo_storage_path || logoPreviewUrl
                           ? "Brasão OK"
@@ -896,7 +900,7 @@ function Configuracoes() {
                     {c.id === "integracoes" && (
                       <Badge
                         variant={emailIntegrado ? "outline" : "secondary"}
-                        className="shrink-0 text-[10px] font-normal"
+                        className="shrink-0 text-xs font-normal"
                       >
                         {emailIntegrado ? "Ativa" : "Opcional"}
                       </Badge>
@@ -1039,7 +1043,7 @@ function Configuracoes() {
                             onChange={(e) => atualizarSecretaria("trade_name", e.target.value)}
                             placeholder="Ex: Fundo Municipal de Saúde de Oriximiná"
                           />
-                          <p className="text-[11px] text-muted-foreground">
+                          <p className="text-xs text-muted-foreground">
                             Utilizado na identificação de empenhos, termos de referência e
                             contratos.
                           </p>
@@ -1056,7 +1060,7 @@ function Configuracoes() {
                             }
                             placeholder="Ex: 1505304 (7 dígitos)"
                           />
-                          <p className="text-[11px] text-muted-foreground">
+                          <p className="text-xs text-muted-foreground">
                             Necessário para publicação oficial no PNCP e remessas ao TCE.
                           </p>
                         </div>
@@ -1080,7 +1084,7 @@ function Configuracoes() {
                             onChange={(e) => atualizarSecretaria("manager_name", e.target.value)}
                             placeholder="Nome completo do Secretário(a) de Saúde"
                           />
-                          <p className="text-[11px] text-muted-foreground">
+                          <p className="text-xs text-muted-foreground">
                             Autoridade responsável pela homologação e assinatura dos atos pela Lei
                             14.133/2021.
                           </p>
@@ -1423,7 +1427,7 @@ function Configuracoes() {
                         minimumFractionDigits: 2,
                       })}
                     </p>
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="text-xs text-muted-foreground">
                       Art. 75, II · Limite anual por órgão
                     </p>
                   </div>
@@ -1436,7 +1440,7 @@ function Configuracoes() {
                         minimumFractionDigits: 2,
                       })}
                     </p>
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="text-xs text-muted-foreground">
                       Art. 75, I · Serviços de engenharia e manutenção
                     </p>
                   </div>
@@ -1446,7 +1450,7 @@ function Configuracoes() {
                     <p className="mt-1 text-lg font-bold text-foreground">
                       {LIMITES_LEI_14133.validadeCotacaoFornecedorMeses} meses
                     </p>
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="text-xs text-muted-foreground">
                       IN 65/2021, art. 5º · Cotações de fornecedores
                     </p>
                   </div>
@@ -1456,7 +1460,7 @@ function Configuracoes() {
                     <p className="mt-1 text-lg font-bold text-foreground">
                       {LIMITES_LEI_14133.validadePainelPrecosMeses} meses
                     </p>
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="text-xs text-muted-foreground">
                       IN 65/2021, art. 5º · Compras públicas similares
                     </p>
                   </div>
@@ -1466,7 +1470,7 @@ function Configuracoes() {
                       Vigência Máxima — Contratos Contínuos
                     </p>
                     <p className="mt-1 text-lg font-bold text-foreground">Até 10 anos</p>
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="text-xs text-muted-foreground">
                       Art. 107 · 120 meses para serviços contínuos
                     </p>
                   </div>
@@ -1476,7 +1480,7 @@ function Configuracoes() {
                       Vigência Máxima — Ata de Registro (ARP)
                     </p>
                     <p className="mt-1 text-lg font-bold text-foreground">Até 2 anos</p>
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="text-xs text-muted-foreground">
                       Art. 84 · 1 ano prorrogável por mais 1 ano
                     </p>
                   </div>

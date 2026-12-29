@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { CounterValue } from "@/components/counter-value";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   Copy,
@@ -86,7 +87,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { Tables } from "@/integrations/supabase/types";
 
 export const Route = createFileRoute("/_authenticated/usuarios")({
-  head: () => ({ meta: [{ title: "Usuários — Gestão de Fornecedores da Saúde" }] }),
+  head: () => ({ meta: [{ title: "Usuários e permissões — Primus Gestão" }] }),
   component: Usuarios,
 });
 
@@ -720,7 +721,7 @@ function Usuarios() {
           <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-[0.16em] text-primary">
             <UserRound className="h-4 w-4" /> Administração da Secretaria
           </div>
-          <h1 className="primus-module-title">Usuários</h1>
+          <h1 className="primus-module-title">Usuários e permissões</h1>
           <p className="max-w-2xl text-sm text-muted-foreground">
             Gerencie a equipe, acompanhe convites e organize os níveis de acesso de{" "}
             {selecionado.nome}.
@@ -781,8 +782,8 @@ function Usuarios() {
             </TabsTrigger>
             <TabsTrigger value="convites" className="gap-2 px-3 py-2.5">
               Convites{" "}
-              <Badge variant="secondary" className="ml-1 px-1.5 py-0 text-[10px]">
-                {convitesPendentes.length}
+              <Badge variant="secondary" className="ml-1 px-1.5 py-0 text-xs">
+                <CounterValue value={convitesPendentes.length} loading={loading} error={!!erro} />
               </Badge>
             </TabsTrigger>
             {canManageRoles && (
@@ -1117,7 +1118,14 @@ function Usuarios() {
                       O status pendente não confirma a entrega na caixa de e-mail.
                     </p>
                   </div>
-                  <Badge variant="secondary">{convitesPendentes.length} aguardando</Badge>
+                  <Badge variant="secondary">
+                    <CounterValue
+                      value={convitesPendentes.length}
+                      loading={loading}
+                      error={!!erro}
+                    />{" "}
+                    aguardando
+                  </Badge>
                 </div>
                 {capacidades.can_view && convites.length > 0 && (
                   <div className="grid gap-3 md:grid-cols-[minmax(220px,1fr)_210px]">
@@ -1525,7 +1533,7 @@ function Usuarios() {
                               <span className="block text-xs text-muted-foreground">
                                 {permission.description}
                               </span>
-                              <span className="block text-[11px] text-muted-foreground">
+                              <span className="block text-xs text-muted-foreground">
                                 {permission.code}
                               </span>
                             </span>

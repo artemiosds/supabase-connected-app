@@ -1,4 +1,5 @@
 import { RecordAiAction } from "@/components/ai/record-ai-action";
+import { CounterValue } from "@/components/counter-value";
 import { supplierPrefill } from "@/lib/supplier-prefill";
 import { useServerPage } from "@/hooks/use-server-page";
 import { useSupplierOptions } from "@/hooks/use-supplier-options";
@@ -16,6 +17,7 @@ import { SupplierProfile } from "@/components/supplier-profile";
 import { clearSupplierAutofill, fillEmptySupplierFields } from "@/lib/supplier-autofill";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { formatarMoeda } from "@/lib/contratacao";
+import { calculateSupplierFinancialBalance } from "@/lib/contract-financial-balance";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   AlertCircle,
@@ -45,6 +47,7 @@ import { SupplierSanctionDosimetryForm } from "@/components/suppliers/supplier-s
 import { MonitoramentoDocumentalFornecedores } from "@/components/suppliers/supplier-document-monitor";
 import type { CsvColumn } from "@/lib/csv-export";
 import { carregarTodasAsPaginas, db, bancoNaoConfigurado } from "@/lib/db";
+import { isMissingSchemaError } from "@/lib/schema-fallback";
 import { useTenant } from "@/hooks/use-tenant";
 import { useAuth } from "@/hooks/use-auth";
 import { useFormDraft } from "@/hooks/use-form-draft";
@@ -100,7 +103,7 @@ import {
 export const Route = createFileRoute("/_authenticated/fornecedores")({
   head: () => ({
     meta: [
-      { title: "Fornecedores — Gestão de Fornecedores da Saúde" },
+      { title: "Fornecedores — Primus Gestão" },
       {
         name: "description",
         content: "Cadastro e consulta de fornecedores da Secretaria selecionada.",
@@ -242,9 +245,19 @@ function Fornecedores() {
   const ultimoCnpjConsultadoRef = useRef("");
   const [resumosSancoes, setResumosSancoes] = useState<ResumoSancaoFornecedor[]>([]);
   const [contratosPorFornecedor, setContratosPorFornecedor] = useState<
-    Record<string, { count: number; total: number }>
+    Record<
+      string,
+      {
+        count: number;
+        total: number;
+        committed: number;
+        available: number | null;
+        incomplete: number;
+      }
+    >
   >({});
   const [somenteComContrato, setSomenteComContrato] = useState(false);
+  const [saldoIndisponivel, setSaldoIndisponivel] = useState<"migration" | "error" | null>(null);
   const [fichaId, setFichaId] = useState<string | null>(null);
   const [fornecedorSancoes, setFornecedorSancoes] = useState<Fornecedor | null>(null);
   const [sancoesAberto, setSancoesAberto] = useState(false);
@@ -306,6 +319,7 @@ function Fornecedores() {
     }
 
     setLoading(true);
+    setSaldoIndisponivel(null);
     try {
       const { data: permissoes, error: erroPermissoes } = await db.rpc(
         "get_supplier_capabilities",
@@ -327,7 +341,7 @@ function Fornecedores() {
         return;
       }
 
-      const [todosFornecedores, todosResumos, contratosVigentes] = await Promise.all([
+      const [todosFornecedores, todosResumos, contratosVigentes, empenhos] = await Promise.all([
         carregarTodasAsPaginas<ResumoFornecedor>((inicio, fim) =>
           db
             .from("suppliers")
@@ -347,26 +361,69 @@ function Fornecedores() {
             .order("id")
             .range(inicio, fim),
         ).catch(() => []),
-        carregarTodasAsPaginas<{ supplier_id: string | null; total_value: number }>((inicio, fim) =>
+        carregarTodasAsPaginas<{
+          id: string;
+          supplier_id: string | null;
+          total_value: number;
+          status: string;
+        }>((inicio, fim) =>
           db
             .from("contracts")
-            .select("supplier_id,total_value")
+            .select("id,supplier_id,total_value,status")
             .eq("tenant_id", tenantId)
             .eq("status", "vigente")
             .not("supplier_id", "is", null)
             .order("id")
             .range(inicio, fim),
         ).catch(() => []),
+        carregarTodasAsPaginas<{ contract_id: string; amount: number; status: string }>(
+          (inicio, fim) =>
+            db
+              .from("contract_commitments")
+              .select("contract_id,amount,status")
+              .eq("tenant_id", tenantId)
+              .order("id")
+              .range(inicio, fim),
+        ).catch((error) => {
+          setSaldoIndisponivel(
+            isMissingSchemaError(error, ["contract_commitments"]) ? "migration" : "error",
+          );
+          return [] as { contract_id: string; amount: number; status: string }[];
+        }),
       ]);
       if (requisicaoAtual !== requisicaoRef.current) return;
       setFornecedores(todosFornecedores);
       setResumosSancoes(todosResumos);
-      const map: Record<string, { count: number; total: number }> = {};
+      const map: Record<
+        string,
+        {
+          count: number;
+          total: number;
+          committed: number;
+          available: number | null;
+          incomplete: number;
+        }
+      > = {};
+      const porFornecedor = new Map<string, typeof contratosVigentes>();
       for (const c of contratosVigentes) {
         if (!c.supplier_id) continue;
-        const resumo = (map[c.supplier_id] ??= { count: 0, total: 0 });
-        resumo.count++;
-        resumo.total += Number(c.total_value || 0);
+        porFornecedor.set(c.supplier_id, [...(porFornecedor.get(c.supplier_id) ?? []), c]);
+      }
+      for (const [supplierId, contratos] of porFornecedor) {
+        const saldo = calculateSupplierFinancialBalance(
+          contratos.map((c) => ({
+            status: c.status,
+            currentContractValue: Number(c.total_value || 0),
+            commitments: empenhos.filter((item) => item.contract_id === c.id),
+          })),
+        );
+        map[supplierId] = {
+          count: saldo.activeContracts,
+          total: saldo.contractedValue,
+          committed: saldo.committedValue,
+          available: saldo.availableValue,
+          incomplete: saldo.incompleteContracts,
+        };
       }
       setContratosPorFornecedor(map);
       setTenantCarregadoId(tenantId);
@@ -1158,7 +1215,11 @@ function Fornecedores() {
               <div>
                 <p className="text-xs font-medium text-muted-foreground">Fornecedores Exibidos</p>
                 <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-foreground">
-                  {paginaFornecedores.total}
+                  <CounterValue
+                    value={paginaFornecedores.total}
+                    loading={loading || paginaFornecedores.isLoading}
+                    error={paginaFornecedores.isError}
+                  />
                 </p>
               </div>
               <div className="flex size-10 items-center justify-center rounded-xl border border-primary/20 bg-primary/5 text-primary">
@@ -1175,7 +1236,11 @@ function Fornecedores() {
               <div>
                 <p className="text-xs font-medium text-muted-foreground">Cadastros Ativos</p>
                 <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-emerald-600 dark:text-emerald-400">
-                  {fornecedores.filter((f) => f.status === "active").length}
+                  <CounterValue
+                    value={fornecedores.filter((f) => f.status === "active").length}
+                    loading={loading}
+                    error={!!erro}
+                  />
                 </p>
               </div>
               <div className="flex size-10 items-center justify-center rounded-xl border border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
@@ -1192,7 +1257,11 @@ function Fornecedores() {
               <div>
                 <p className="text-xs font-medium text-muted-foreground">Inativos / Suspensos</p>
                 <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-muted-foreground">
-                  {fornecedores.filter((f) => f.status === "inactive").length}
+                  <CounterValue
+                    value={fornecedores.filter((f) => f.status === "inactive").length}
+                    loading={loading}
+                    error={!!erro}
+                  />
                 </p>
               </div>
               <div className="flex size-10 items-center justify-center rounded-xl border border-border bg-muted/40 text-muted-foreground">
@@ -1266,7 +1335,14 @@ function Fornecedores() {
             )}
           </div>
           <p className="text-xs text-muted-foreground" aria-live="polite">
-            Exibindo {paginaFornecedores.total} de {fornecedores.length} fornecedor(es).
+            Exibindo{" "}
+            <CounterValue
+              value={paginaFornecedores.total}
+              loading={loading || paginaFornecedores.isLoading}
+              error={paginaFornecedores.isError}
+            />{" "}
+            de <CounterValue value={fornecedores.length} loading={loading} error={!!erro} />{" "}
+            fornecedor(es).
           </p>
 
           <div className="overflow-hidden rounded-lg border bg-card">
@@ -1375,8 +1451,19 @@ function Fornecedores() {
                                 variant="outline"
                                 className="border-primary/35 bg-primary/10 text-primary hover:bg-primary/20"
                               >
-                                {contratosPorFornecedor[fornecedor.id]!.count} contrato(s) ·{" "}
-                                {formatarMoeda(contratosPorFornecedor[fornecedor.id]!.total)}
+                                {contratosPorFornecedor[fornecedor.id]!.count} contrato(s) ·
+                                contratado{" "}
+                                {formatarMoeda(contratosPorFornecedor[fornecedor.id]!.total)} ·
+                                saldo{" "}
+                                {saldoIndisponivel === "migration"
+                                  ? "— indisponível aguardando migration"
+                                  : saldoIndisponivel === "error"
+                                    ? "— erro ao carregar empenhos"
+                                    : contratosPorFornecedor[fornecedor.id]!.available === null
+                                      ? "— base de empenhos incompleta"
+                                      : formatarMoeda(
+                                          contratosPorFornecedor[fornecedor.id]!.available!,
+                                        )}
                               </Badge>
                             </Link>
                           )}
@@ -1651,7 +1738,7 @@ function Fornecedores() {
 
                       <div className="grid gap-2 rounded border bg-background p-2.5 sm:grid-cols-3">
                         <div>
-                          <p className="text-[11px] uppercase text-muted-foreground">
+                          <p className="text-xs uppercase text-muted-foreground">
                             Número de Inscrição
                           </p>
                           <p className="font-mono font-semibold">
@@ -1662,13 +1749,13 @@ function Fornecedores() {
                           </p>
                         </div>
                         <div>
-                          <p className="text-[11px] uppercase text-muted-foreground">
+                          <p className="text-xs uppercase text-muted-foreground">
                             Data de Abertura
                           </p>
                           <p>{consultaCnpj.opening_date ?? "—"}</p>
                         </div>
                         <div>
-                          <p className="text-[11px] uppercase text-muted-foreground">
+                          <p className="text-xs uppercase text-muted-foreground">
                             Situação Cadastral
                           </p>
                           <p className="font-medium">
@@ -1682,7 +1769,7 @@ function Fornecedores() {
 
                       <div className="grid gap-2 rounded border bg-background p-2.5 sm:grid-cols-2">
                         <div>
-                          <p className="text-[11px] uppercase text-muted-foreground">
+                          <p className="text-xs uppercase text-muted-foreground">
                             Nome Empresarial (Razão Social)
                           </p>
                           <p className="font-medium break-words">
@@ -1690,7 +1777,7 @@ function Fornecedores() {
                           </p>
                         </div>
                         <div>
-                          <p className="text-[11px] uppercase text-muted-foreground">
+                          <p className="text-xs uppercase text-muted-foreground">
                             Nome de Fantasia · Porte
                           </p>
                           <p className="break-words">
@@ -1700,13 +1787,13 @@ function Fornecedores() {
                           </p>
                         </div>
                         <div>
-                          <p className="text-[11px] uppercase text-muted-foreground">
+                          <p className="text-xs uppercase text-muted-foreground">
                             Natureza Jurídica
                           </p>
                           <p className="break-words">{consultaCnpj.legal_nature ?? "—"}</p>
                         </div>
                         <div>
-                          <p className="text-[11px] uppercase text-muted-foreground">
+                          <p className="text-xs uppercase text-muted-foreground">
                             Capital Social · Simples / MEI
                           </p>
                           <p className="break-words">
@@ -1730,7 +1817,7 @@ function Fornecedores() {
                           </p>
                         </div>
                         <div>
-                          <p className="text-[11px] uppercase text-muted-foreground">
+                          <p className="text-xs uppercase text-muted-foreground">
                             Endereço Completo (Logradouro, Bairro, CEP, Município/UF)
                           </p>
                           <p className="break-words">
@@ -1751,7 +1838,7 @@ function Fornecedores() {
                           </p>
                         </div>
                         <div>
-                          <p className="text-[11px] uppercase text-muted-foreground">
+                          <p className="text-xs uppercase text-muted-foreground">
                             Telefone · E-mail · Motivo da Situação
                           </p>
                           <p className="break-words">
@@ -1766,7 +1853,7 @@ function Fornecedores() {
                         </div>
                         {consultaCnpj.main_activity && (
                           <div className="sm:col-span-2">
-                            <p className="text-[11px] uppercase text-muted-foreground">
+                            <p className="text-xs uppercase text-muted-foreground">
                               Atividade Econômica Principal (CNAE)
                             </p>
                             <p className="break-words">
@@ -1783,7 +1870,7 @@ function Fornecedores() {
 
                       {consultaCnpj.secondary_activities.length > 0 && (
                         <div className="rounded border bg-background p-2.5">
-                          <p className="mb-1 text-[11px] font-medium uppercase text-muted-foreground">
+                          <p className="mb-1 text-xs font-medium uppercase text-muted-foreground">
                             Atividades Econômicas Secundárias (
                             {consultaCnpj.secondary_activities.length})
                           </p>
@@ -1797,7 +1884,7 @@ function Fornecedores() {
                         </div>
                       )}
                       <div>
-                        <p className="mb-1 text-[11px] font-medium uppercase text-muted-foreground">
+                        <p className="mb-1 text-xs font-medium uppercase text-muted-foreground">
                           Quadro de Sócios e Administradores (QSA) — {consultaCnpj.partners.length}{" "}
                           registro(s)
                         </p>

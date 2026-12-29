@@ -142,7 +142,7 @@ const BatchItemsDialog = lazy(() =>
 export const Route = createFileRoute("/_authenticated/processos")({
   head: () => ({
     meta: [
-      { title: "Processos de contratação — Gestão de Fornecedores da Saúde" },
+      { title: "Processos de contratação — Primus Gestão" },
       {
         name: "description",
         content: "Esteira de processos: DFD, ETP, riscos, Termo de Referência, pesquisa e parecer.",
@@ -756,7 +756,7 @@ function ProcessosSecretaria() {
           {p.title}
         </p>
         <Progress value={p.progress} className="mt-2.5 h-1.5 bg-muted/60" />
-        <div className="mt-1.5 flex items-center justify-between text-[11px] text-muted-foreground">
+        <div className="mt-1.5 flex items-center justify-between text-xs text-muted-foreground">
           <span>{p.progress}% dos documentos</span>
           {p.status === "concluido" && (
             <span className="font-medium text-emerald-600 dark:text-emerald-400">Concluído</span>
@@ -1575,7 +1575,7 @@ function DocumentosVinculados(props: {
                       <Plus className="h-3.5 w-3.5" aria-hidden />
                       {modelo.title}
                       {modelo.recommendedForStage && (
-                        <Badge variant="outline" className="ml-1 text-[10px]">
+                        <Badge variant="outline" className="ml-1 text-xs">
                           Etapa atual
                         </Badge>
                       )}
@@ -5596,7 +5596,7 @@ function NovoProcesso(props: {
               onChange={(e) => set("estimated_value")(e.target.value)}
             />
             {alertaDispensa && (
-              <p className="text-[11px] font-medium text-amber-700 dark:text-amber-300">
+              <p className="text-xs font-medium text-amber-700 dark:text-amber-300">
                 Atenção: valor supera o teto de dispensa para compras/serviços (R${" "}
                 {LIMITES_LEI_14133.dispensaComprasServicos.toLocaleString("pt-BR", {
                   minimumFractionDigits: 2,

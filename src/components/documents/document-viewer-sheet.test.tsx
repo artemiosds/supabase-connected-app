@@ -21,6 +21,8 @@ function criarDocumento(
   return {
     content_snapshot: "TERMO DE REFERÊNCIA Nº 012/2026\nObjeto: Aquisição de insumos.",
     contract_id: null,
+    amendment_id: null,
+    amendment_snapshot: {},
     created_at: "2026-11-25T14:30:00.000Z",
     created_by: "user-1",
     document_type: "termo_referencia",

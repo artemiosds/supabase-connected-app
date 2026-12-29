@@ -13,12 +13,12 @@ import { Label } from "@/components/ui/label";
 export const Route = createFileRoute("/redefinir-senha")({
   head: () => ({
     meta: [
-      { title: "Redefinir senha — Gestão de Fornecedores da Saúde" },
+      { title: "Redefinir senha — Primus Gestão" },
       {
         name: "description",
         content: "Defina uma nova senha para sua conta na plataforma de gestão de fornecedores.",
       },
-      { property: "og:title", content: "Redefinir senha — Gestão de Fornecedores da Saúde" },
+      { property: "og:title", content: "Redefinir senha — Primus Gestão" },
       {
         property: "og:description",
         content: "Defina uma nova senha para sua conta na plataforma de gestão de fornecedores.",

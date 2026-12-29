@@ -1,4 +1,5 @@
 import { RecordAiAction } from "@/components/ai/record-ai-action";
+import { CounterValue } from "@/components/counter-value";
 import { ListPagination } from "@/components/list-pagination";
 import { useServerPage } from "@/hooks/use-server-page";
 import { useSupplierOptions } from "@/hooks/use-supplier-options";
@@ -75,6 +76,7 @@ import {
   type TemplateAvailabilityScope,
 } from "@/lib/document-templates";
 import { carregarTodasAsPaginas, db } from "@/lib/db";
+import { AMENDMENT_LINK_UNAVAILABLE_MESSAGE, isMissingSchemaError } from "@/lib/schema-fallback";
 import {
   deleteFileFromR2,
   downloadBlob,
@@ -138,6 +140,12 @@ import {
   type DocumentVariableContext,
 } from "@/lib/document-variables";
 import {
+  amendmentSnapshotDifferences,
+  amendmentTemplateType,
+  buildAmendmentOriginSnapshot,
+} from "@/lib/amendment-document";
+import { ROTULOS_TIPO_ADITIVO } from "@/lib/contract-amendments";
+import {
   extractGoogleDriveFileId,
   normalizeExternalDocumentUrl,
 } from "@/lib/external-document-url";
@@ -145,13 +153,13 @@ import {
 export const Route = createFileRoute("/_authenticated/documentos")({
   head: () => ({
     meta: [
-      { title: "Documentos e vencimentos — Primus Gestão" },
+      { title: "Documentos — Primus Gestão" },
       {
         name: "description",
         content:
           "Gestão de documentos oficiais e acompanhamento de vencimentos da Secretaria no Primus Gestão.",
       },
-      { property: "og:title", content: "Documentos e vencimentos — Primus Gestão" },
+      { property: "og:title", content: "Documentos — Primus Gestão" },
       {
         property: "og:description",
         content:
@@ -179,6 +187,7 @@ const DOCUMENT_SEARCH_KEYS = [
   "novo",
   "processo",
   "contrato",
+  "aditivo",
   "tipo",
   "modelo",
   "modeloId",
@@ -242,7 +251,14 @@ type DocumentoGerado = Omit<
   Tables<"generated_documents">,
   "process_snapshot" | "variables_snapshot"
 >;
-type ResumoGerado = Pick<DocumentoGerado, "id" | "template_id" | "updated_at">;
+type ResumoGerado = Pick<
+  DocumentoGerado,
+  "id" | "template_id" | "updated_at" | "amendment_id" | "status"
+>;
+type AditivoGeracao = Pick<
+  Tables<"contract_amendments">,
+  "id" | "contract_id" | "number" | "kind" | "new_end_date" | "value_change" | "signed_at" | "notes"
+>;
 type FluxoDocumento = {
   document_id: string;
   status: string;
@@ -365,6 +381,7 @@ function Documentos() {
     novo: novoDocumentoAtalho,
     processo: processoAtalho,
     contrato: contratoAtalho,
+    aditivo: aditivoAtalho,
     tipo: tipoAtalho,
     modelo: modeloAtalho,
     modeloId: modeloIdAtalho,
@@ -394,6 +411,7 @@ function Documentos() {
   const [catalogo, setCatalogo] = useState<ModeloCatalogo[]>([]);
   const [processos, setProcessos] = useState<ProcessoContratacao[]>([]);
   const [contratos, setContratos] = useState<ContratoGeracao[]>([]);
+  const [aditivos, setAditivos] = useState<AditivoGeracao[]>([]);
   const [sancoesFornecedores, setSancoesFornecedores] = useState<Tables<"supplier_sanctions">[]>(
     [],
   );
@@ -951,6 +969,7 @@ function Documentos() {
   const [tenantCarregadoId, setTenantCarregadoId] = useState<string | null>(null);
   const requisicaoRef = useRef(0);
   const [erro, setErro] = useState<string | null>(null);
+  const [vinculoAditivoIndisponivel, setVinculoAditivoIndisponivel] = useState(false);
   const [aba, setAba] = useState("vencimentos");
   const moduloModelosAtivo = selecionado?.enabled_modules["modelos"] === true;
 
@@ -1038,6 +1057,7 @@ function Documentos() {
   const [modeloSelecionado, setModeloSelecionado] = useState("");
   const [processoGeracao, setProcessoGeracao] = useState("");
   const [contratoGeracao, setContratoGeracao] = useState("");
+  const [aditivoGeracao, setAditivoGeracao] = useState("");
   const [camposComplementares, setCamposComplementares] = useState<Record<string, string>>({});
   const [instalandoModelo, setInstalandoModelo] = useState<string | null>(null);
   const [fornecedorGeracao, setFornecedorGeracao] = useState("nenhum");
@@ -1130,6 +1150,7 @@ function Documentos() {
     setCatalogo([]);
     setProcessos([]);
     setContratos([]);
+    setAditivos([]);
     setSancoesFornecedores([]);
     setRegistrosFiscalizacao([]);
     setGerados([]);
@@ -1153,6 +1174,7 @@ function Documentos() {
       setCatalogo([]);
       setProcessos([]);
       setContratos([]);
+      setAditivos([]);
       setSancoesFornecedores([]);
       setGerados([]);
       setPodeEnviarAprovacao(false);
@@ -1166,6 +1188,7 @@ function Documentos() {
     }
     setLoading(true);
     setErro(null);
+    setVinculoAditivoIndisponivel(false);
     try {
       const [
         cap,
@@ -1177,6 +1200,7 @@ function Documentos() {
         catalogTemplates,
         processRecords,
         contractRecords,
+        amendmentRecords,
         workflowCapabilities,
         sanctionRecords,
         inspectionRecords,
@@ -1205,12 +1229,26 @@ function Documentos() {
         carregarTodasAsPaginas<ResumoGerado>((inicio, fim) =>
           db
             .from("generated_documents")
-            .select("id,template_id,updated_at")
+            .select("id,template_id,updated_at,amendment_id,status")
             .eq("tenant_id", selecionado.id)
             .order("created_at", { ascending: false })
             .order("id", { ascending: false })
             .range(inicio, fim),
-        ),
+        ).catch(async (error) => {
+          if (!isMissingSchemaError(error, ["amendment_id"])) throw error;
+          setVinculoAditivoIndisponivel(true);
+          const rows = await carregarTodasAsPaginas<Omit<ResumoGerado, "amendment_id">>(
+            (inicio, fim) =>
+              db
+                .from("generated_documents")
+                .select("id,template_id,updated_at,status")
+                .eq("tenant_id", selecionado.id)
+                .order("created_at", { ascending: false })
+                .order("id", { ascending: false })
+                .range(inicio, fim),
+          );
+          return rows.map((row) => ({ ...row, amendment_id: null }));
+        }),
         db
           .from("tenants")
           .select("municipality,state,cnpj,ibge_code")
@@ -1252,6 +1290,17 @@ function Documentos() {
                 .range(inicio, fim),
             )
           : Promise.resolve([] as ContratoGeracao[]),
+        selecionado.enabled_modules["contratos"] === true
+          ? carregarTodasAsPaginas<AditivoGeracao>((inicio, fim) =>
+              db
+                .from("contract_amendments")
+                .select("id,contract_id,number,kind,new_end_date,value_change,signed_at,notes")
+                .eq("tenant_id", selecionado.id)
+                .order("signed_at", { ascending: false })
+                .order("id", { ascending: false })
+                .range(inicio, fim),
+            )
+          : Promise.resolve([] as AditivoGeracao[]),
         db.rpc("get_document_workflow_capabilities", {
           p_tenant_id: selecionado.id,
         }),
@@ -1298,6 +1347,7 @@ function Documentos() {
       setCatalogo(catalogTemplates);
       setProcessos(processRecords);
       setContratos(contractRecords);
+      setAditivos(amendmentRecords);
       setSancoesFornecedores(sanctionRecords);
       setRegistrosFiscalizacao(inspectionRecords);
       setGerados(generated);
@@ -1316,6 +1366,7 @@ function Documentos() {
       setCatalogo([]);
       setProcessos([]);
       setContratos([]);
+      setAditivos([]);
       setSancoesFornecedores([]);
       setGerados([]);
       setPodeEnviarAprovacao(false);
@@ -1713,7 +1764,11 @@ function Documentos() {
       if (tenantIdRef.current !== tenantId) return;
       setSalvandoDocumento(false);
       if (insertError) {
-        toast.error(insertError.message);
+        toast.error(
+          insertError.code === "23505"
+            ? "Este aditivo já possui uma minuta ativa vinculada."
+            : insertError.message,
+        );
         return;
       }
       toast.success("Documento registrado.");
@@ -2285,6 +2340,7 @@ function Documentos() {
     setModeloSelecionado("");
     setProcessoGeracao(processoId);
     setContratoGeracao("");
+    setAditivoGeracao("");
     setCamposComplementares({});
     setFornecedorGeracao(supplierId);
     setTituloGerado("");
@@ -2300,6 +2356,67 @@ function Documentos() {
     const tipoSolicitado = tipoAtalho;
     const codigoModelo = modeloAtalho;
     const modeloIdSolicitado = modeloIdAtalho;
+    const aditivoId = aditivoAtalho;
+    if (aditivoId) {
+      const limparAditivo = () =>
+        void navigateShortcut({
+          search: (previous) => ({ ...previous, aditivo: undefined, contrato: undefined }),
+          replace: true,
+        });
+      const aditivo = aditivos.find((item) => item.id === aditivoId);
+      const contrato = aditivo
+        ? contratos.find((item) => item.id === aditivo.contract_id)
+        : undefined;
+      if (vinculoAditivoIndisponivel) {
+        toast.error(AMENDMENT_LINK_UNAVAILABLE_MESSAGE);
+        limparAditivo();
+        return;
+      }
+      if (!aditivo || !contrato) {
+        toast.error("O aditivo solicitado não está disponível nesta Secretaria.");
+        limparAditivo();
+        return;
+      }
+      const existente = gerados.find(
+        (item) => item.amendment_id === aditivo.id && item.status !== "cancelled",
+      );
+      if (existente) {
+        setAba("gerados");
+        toast.info("Este aditivo já possui minuta vinculada; nenhuma duplicata foi criada.");
+        limparAditivo();
+        return;
+      }
+      if (!capacidades.can_create) {
+        toast.error("Seu perfil não possui permissão para gerar documentos.");
+        limparAditivo();
+        return;
+      }
+      iniciarGeracao(contrato.process_id ?? "");
+      setContratoGeracao(contrato.id);
+      setAditivoGeracao(aditivo.id);
+      setFornecedorGeracao(contrato.supplier_id ?? "nenhum");
+      const tipoModelo = amendmentTemplateType(aditivo.kind);
+      const modelo = tipoModelo
+        ? modelos.find((item) => item.is_active && item.template_type === tipoModelo)
+        : modelos.find(
+            (item) =>
+              item.is_active &&
+              item.availability_scopes.includes("contratos") &&
+              item.template_type === "custom",
+          );
+      if (modelo) {
+        setModeloSelecionado(modelo.id);
+        setTituloGerado(`Minuta do aditivo ${aditivo.number} — Contrato ${contrato.number}`);
+        setConteudoGerado(modelo.content);
+      } else {
+        setTituloGerado(`Minuta do aditivo ${aditivo.number} — Contrato ${contrato.number}`);
+        toast.info(
+          "Não há modelo específico instalado para este tipo de aditivo. Selecione o melhor modelo de contratos disponível; nenhum modelo jurídico novo foi inventado.",
+        );
+      }
+      limparAditivo();
+      return;
+    }
     if (!processoId && !contratoId) return;
     const contextoContrato =
       !!contratoId && !processoId && !tipoSolicitado && !codigoModelo && !modeloIdSolicitado;
@@ -2420,6 +2537,10 @@ function Documentos() {
     tenantCarregadoId,
     processoAtalho,
     contratoAtalho,
+    aditivoAtalho,
+    vinculoAditivoIndisponivel,
+    aditivos,
+    gerados,
     tipoAtalho,
     modeloAtalho,
     modeloIdAtalho,
@@ -2450,7 +2571,11 @@ function Documentos() {
       return;
     }
     setSalvandoGerado(true);
-    if (processoGeracao && modeloDoGerador?.template_type !== "term_addendum_renewal") {
+    if (
+      processoGeracao &&
+      !aditivoGeracao &&
+      modeloDoGerador?.template_type !== "term_addendum_renewal"
+    ) {
       if (!modeloSelecionado) {
         setSalvandoGerado(false);
         toast.error("Selecione um modelo instalado nesta Secretaria.");
@@ -2489,7 +2614,21 @@ function Documentos() {
     } else {
       const snapshot = previaGeracao.content;
       const contratoSelecionado = contratos.find((item) => item.id === contratoGeracao);
-      const { error: insertError } = await db.from("generated_documents").insert({
+      const aditivoSelecionado = aditivos.find((item) => item.id === aditivoGeracao);
+      if (aditivoGeracao && (!aditivoSelecionado || !contratoSelecionado)) {
+        setSalvandoGerado(false);
+        toast.error("O aditivo selecionado não está mais disponível.");
+        return;
+      }
+      if (aditivoSelecionado && vinculoAditivoIndisponivel) {
+        setSalvandoGerado(false);
+        toast.error(AMENDMENT_LINK_UNAVAILABLE_MESSAGE);
+        return;
+      }
+      const fornecedorSelecionado = fornecedores.find(
+        (item) => item.id === contratoSelecionado?.supplier_id,
+      );
+      const payloadGerado = {
         tenant_id: selecionado.id,
         process_id: contratoSelecionado?.process_id ?? null,
         contract_id: contratoSelecionado?.id ?? null,
@@ -2503,10 +2642,58 @@ function Documentos() {
         document_type: modeloDoGerador?.template_type ?? "custom",
         template_version: modeloDoGerador?.version ?? null,
         variables_snapshot: valoresCompletosGeracao as unknown as NonNullable<Json>,
-      });
+        ...(vinculoAditivoIndisponivel
+          ? {}
+          : {
+              amendment_id: aditivoSelecionado?.id ?? null,
+              amendment_snapshot: (aditivoSelecionado && contratoSelecionado
+                ? buildAmendmentOriginSnapshot({
+                    amendment: aditivoSelecionado,
+                    contract: {
+                      id: contratoSelecionado.id,
+                      number: contratoSelecionado.number,
+                      object: contratoSelecionado.object,
+                      total_value: contratoSelecionado.total_value,
+                      end_date: contratoSelecionado.end_date,
+                      manager_name: contratoSelecionado.manager_name,
+                      inspector_name: contratoSelecionado.inspector_name,
+                      ordinance: contratoSelecionado.ordinance,
+                    },
+                    supplier: {
+                      id: fornecedorSelecionado?.id ?? contratoSelecionado.supplier_id,
+                      legal_name: fornecedorSelecionado?.legal_name ?? null,
+                      cnpj: fornecedorSelecionado?.cnpj ?? null,
+                    },
+                    template: {
+                      id: modeloDoGerador?.id ?? null,
+                      version: modeloDoGerador?.version ?? null,
+                    },
+                  })
+                : {}) as unknown as NonNullable<Json>,
+            }),
+      };
+      let { error: insertError } = await db.from("generated_documents").insert(payloadGerado);
+      if (
+        insertError &&
+        !aditivoSelecionado &&
+        isMissingSchemaError(insertError, ["amendment_id", "amendment_snapshot"])
+      ) {
+        setVinculoAditivoIndisponivel(true);
+        const {
+          amendment_id: _amendmentId,
+          amendment_snapshot: _amendmentSnapshot,
+          ...semVinculo
+        } = payloadGerado;
+        ({ error: insertError } = await db.from("generated_documents").insert(semVinculo));
+      }
       setSalvandoGerado(false);
       if (insertError) {
-        toast.error(insertError.message);
+        toast.error(
+          aditivoSelecionado &&
+            isMissingSchemaError(insertError, ["amendment_id", "amendment_snapshot"])
+            ? AMENDMENT_LINK_UNAVAILABLE_MESSAGE
+            : insertError.message,
+        );
         return;
       }
       toast.success("Documento gerado como rascunho.");
@@ -2535,6 +2722,7 @@ function Documentos() {
   }
 
   const contratoDoGerador = contratos.find((contrato) => contrato.id === contratoGeracao) ?? null;
+  const aditivoDoGerador = aditivos.find((aditivo) => aditivo.id === aditivoGeracao) ?? null;
   const fornecedorIdDoGerador =
     contratoDoGerador?.supplier_id ?? (fornecedorGeracao === "nenhum" ? null : fornecedorGeracao);
   const fornecedorDoGerador = fornecedores.find(
@@ -2574,6 +2762,16 @@ function Documentos() {
           responsibleName: processoDoGerador.responsible_name,
           estimatedValue: processoDoGerador.estimated_value,
           dueDate: processoDoGerador.due_date,
+        }
+      : null,
+    amendment: aditivoDoGerador
+      ? {
+          number: aditivoDoGerador.number,
+          kindLabel: ROTULOS_TIPO_ADITIVO[aditivoDoGerador.kind] ?? aditivoDoGerador.kind,
+          signedAt: aditivoDoGerador.signed_at,
+          newEndDate: aditivoDoGerador.new_end_date,
+          valueChange: aditivoDoGerador.value_change,
+          notes: aditivoDoGerador.notes,
         }
       : null,
     contract: contratoDoGerador
@@ -2690,7 +2888,7 @@ function Documentos() {
         db
           .from("generated_documents")
           .select(
-            "id,tenant_id,title,document_type,status,content_snapshot,contract_id,process_id,supplier_id,template_id,template_version,created_at,created_by,updated_at,updated_by,signed_at,signed_by,signed_name,signed_email,signature_statement,signed_content_sha256,signed_pdf_storage_path,signed_pdf_sha256,signed_pdf_size,signed_pdf_mime_type,govbr_certificate_serial,govbr_signature_status,govbr_signed_at,govbr_signer_cpf_masked",
+            "id,tenant_id,title,document_type,status,content_snapshot,contract_id,process_id,supplier_id,template_id,template_version,created_at,created_by,updated_at,updated_by,signed_at,signed_by,signed_name,signed_email,signature_statement,signed_content_sha256,signed_pdf_storage_path,signed_pdf_sha256,signed_pdf_size,signed_pdf_mime_type,govbr_certificate_serial,govbr_signature_status,govbr_signed_at,govbr_signer_cpf_masked,amendment_id,amendment_snapshot",
           )
           .eq("tenant_id", tenant)
           .in("id", ids)
@@ -2700,11 +2898,30 @@ function Documentos() {
           .in("document_id", ids)
           .abortSignal(signal),
       ]);
-      if (documents.error) throw documents.error;
+      let documentRows = documents.data;
+      if (documents.error) {
+        if (!isMissingSchemaError(documents.error, ["amendment_id", "amendment_snapshot"]))
+          throw documents.error;
+        setVinculoAditivoIndisponivel(true);
+        const retry = await db
+          .from("generated_documents")
+          .select(
+            "id,tenant_id,title,document_type,status,content_snapshot,contract_id,process_id,supplier_id,template_id,template_version,created_at,created_by,updated_at,updated_by,signed_at,signed_by,signed_name,signed_email,signature_statement,signed_content_sha256,signed_pdf_storage_path,signed_pdf_sha256,signed_pdf_size,signed_pdf_mime_type,govbr_certificate_serial,govbr_signature_status,govbr_signed_at,govbr_signer_cpf_masked",
+          )
+          .eq("tenant_id", tenant)
+          .in("id", ids)
+          .abortSignal(signal);
+        if (retry.error) throw retry.error;
+        documentRows = retry.data.map((row) => ({
+          ...row,
+          amendment_id: null,
+          amendment_snapshot: {},
+        }));
+      }
       if (workflows.error) throw workflows.error;
       const byId = new Map(workflows.data.map((row) => [row.document_id, row]));
       return {
-        data: documents.data.map((row) => ({ ...row, fluxo: byId.get(row.id) })),
+        data: (documentRows ?? []).map((row) => ({ ...row, fluxo: byId.get(row.id) })),
         error: null,
       };
     },
@@ -3352,7 +3569,7 @@ function Documentos() {
     <div className="space-y-6">
       <div className="print:hidden flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="primus-module-title">Documentos e vencimentos</h1>
+          <h1 className="primus-module-title">Documentos</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             Certidões, contratos, modelos e documentos gerados — {selecionado.nome}
           </p>
@@ -3491,17 +3708,29 @@ function Documentos() {
 
           <Tabs value={aba} onValueChange={setAba} className="print:hidden">
             <TabsList className="h-auto flex-wrap">
-              <TabsTrigger value="vencimentos">Vencimentos ({documentos.length})</TabsTrigger>
+              <TabsTrigger value="vencimentos">
+                Vencimentos (
+                <CounterValue value={documentos.length} loading={loading} error={!!erro} />)
+              </TabsTrigger>
               {moduloModelosAtivo && (
                 <TabsTrigger value="modelos">
-                  Modelos ({modelosAtivosCount}
-                  {modelos.length > modelosAtivosCount ? ` / ${modelos.length}` : ""})
+                  Modelos (
+                  <CounterValue value={modelosAtivosCount} loading={loading} error={!!erro} />
+                  {!loading && modelos.length > modelosAtivosCount ? ` / ${modelos.length}` : ""})
                 </TabsTrigger>
               )}
-              <TabsTrigger value="gerados">Gerados ({gerados.length})</TabsTrigger>
-              <TabsTrigger value="dossies">Dossiês &amp; Peças ({itensDossies.length})</TabsTrigger>
+              <TabsTrigger value="gerados">
+                Gerados (<CounterValue value={gerados.length} loading={loading} error={!!erro} />)
+              </TabsTrigger>
+              <TabsTrigger value="dossies">
+                Dossiês &amp; Peças (
+                <CounterValue value={itensDossies.length} loading={loading} error={!!erro} />)
+              </TabsTrigger>
               {moduloModelosAtivo && capacidades.can_manage_templates && (
-                <TabsTrigger value="biblioteca">Biblioteca-base ({catalogo.length})</TabsTrigger>
+                <TabsTrigger value="biblioteca">
+                  Biblioteca-base (
+                  <CounterValue value={catalogo.length} loading={loading} error={!!erro} />)
+                </TabsTrigger>
               )}
             </TabsList>
             <TabsContent value="vencimentos" className="mt-4 space-y-4">
@@ -3885,7 +4114,7 @@ function Documentos() {
                             <div className="flex flex-wrap items-center gap-1">
                               <span className="font-medium text-foreground">Disponível em:</span>
                               {m.scopesResolved.map((scope) => (
-                                <Badge key={scope} variant="outline" className="text-[11px]">
+                                <Badge key={scope} variant="outline" className="text-xs">
                                   {ROTULOS_ESCOPO_MODELO[scope] ?? scope}
                                 </Badge>
                               ))}
@@ -4214,16 +4443,82 @@ function Documentos() {
                                 )}
                               </td>
                               <td className="p-3">
-                                <span className="font-medium">
-                                  {d.contract_id
-                                    ? `Contrato ${contratoPorId.get(d.contract_id)?.number ?? "vinculado"}`
-                                    : d.process_id
-                                      ? `Processo ${processoPorId.get(d.process_id)?.number ?? "vinculado"}`
-                                      : d.supplier_id
-                                        ? (fornecedorPorId.get(d.supplier_id)?.legal_name ??
-                                          "Fornecedor vinculado")
-                                        : "Documento avulso"}
-                                </span>
+                                {d.amendment_id ? (
+                                  <Link
+                                    className="font-medium text-primary underline-offset-4 hover:underline"
+                                    to="/contratos"
+                                    search={{
+                                      ...(d.contract_id ? { contrato: d.contract_id } : {}),
+                                      aba: "aditivos",
+                                    }}
+                                  >
+                                    Aditivo{" "}
+                                    {aditivos.find((item) => item.id === d.amendment_id)?.number ??
+                                      "vinculado"}
+                                    {d.contract_id
+                                      ? ` · Contrato ${contratoPorId.get(d.contract_id)?.number ?? "vinculado"}`
+                                      : ""}
+                                  </Link>
+                                ) : (
+                                  <span className="font-medium">
+                                    {d.contract_id
+                                      ? `Contrato ${contratoPorId.get(d.contract_id)?.number ?? "vinculado"}`
+                                      : d.process_id
+                                        ? `Processo ${processoPorId.get(d.process_id)?.number ?? "vinculado"}`
+                                        : d.supplier_id
+                                          ? (fornecedorPorId.get(d.supplier_id)?.legal_name ??
+                                            "Fornecedor vinculado")
+                                          : "Documento avulso"}
+                                  </span>
+                                )}
+                                {d.amendment_id &&
+                                  d.status === "draft" &&
+                                  (() => {
+                                    const aditivo = aditivos.find(
+                                      (item) => item.id === d.amendment_id,
+                                    );
+                                    const contrato = d.contract_id
+                                      ? contratoPorId.get(d.contract_id)
+                                      : undefined;
+                                    if (!aditivo || !contrato) return null;
+                                    const fornecedor = fornecedores.find(
+                                      (item) => item.id === contrato.supplier_id,
+                                    );
+                                    const modelo = modelos.find(
+                                      (item) => item.id === d.template_id,
+                                    );
+                                    const divergencias = amendmentSnapshotDifferences(
+                                      d.amendment_snapshot,
+                                      {
+                                        amendment: aditivo,
+                                        contract: {
+                                          id: contrato.id,
+                                          number: contrato.number,
+                                          object: contrato.object,
+                                          total_value: contrato.total_value,
+                                          end_date: contrato.end_date,
+                                          manager_name: contrato.manager_name,
+                                          inspector_name: contrato.inspector_name,
+                                          ordinance: contrato.ordinance,
+                                        },
+                                        supplier: {
+                                          id: fornecedor?.id ?? contrato.supplier_id,
+                                          legal_name: fornecedor?.legal_name ?? null,
+                                          cnpj: fornecedor?.cnpj ?? null,
+                                        },
+                                        template: {
+                                          id: modelo?.id ?? d.template_id,
+                                          version: modelo?.version ?? d.template_version,
+                                        },
+                                      },
+                                    );
+                                    return divergencias.length ? (
+                                      <p className="mt-1 text-sm font-medium text-amber-700 dark:text-amber-300">
+                                        Minuta desatualizada: {divergencias.join("; ")}. Revise
+                                        antes de aprovar; o texto não foi sobrescrito.
+                                      </p>
+                                    ) : null;
+                                  })()}
                                 {d.contract_id && contratoPorId.get(d.contract_id)?.object && (
                                   <p className="text-xs text-muted-foreground">
                                     {contratoPorId.get(d.contract_id)?.object}
@@ -4251,7 +4546,7 @@ function Documentos() {
                                         : "Rascunho"}
                                   </Badge>
                                   {d.status === "signed" && d.signed_pdf_sha256 && (
-                                    <p className="max-w-52 break-all text-[10px] text-muted-foreground">
+                                    <p className="max-w-52 break-all text-xs text-muted-foreground">
                                       SHA-256: {d.signed_pdf_sha256}
                                     </p>
                                   )}
@@ -4384,7 +4679,7 @@ function Documentos() {
                                                 <CheckCircle2 className="h-4 w-4" /> Assinar
                                               </Button>
                                               {optIntegrations.govbr_configured && (
-                                                <Badge variant="outline" className="text-[11px]">
+                                                <Badge variant="outline" className="text-xs">
                                                   Gov.br ({optIntegrations.govbr_environment})
                                                   pronto
                                                 </Badge>
@@ -5000,6 +5295,19 @@ function Documentos() {
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={gerarDocumento} className="space-y-4">
+            {aditivoDoGerador && (
+              <Alert>
+                <AlertTitle>
+                  Minuta do aditivo {aditivoDoGerador.number} —{" "}
+                  {ROTULOS_TIPO_ADITIVO[aditivoDoGerador.kind] ?? aditivoDoGerador.kind}
+                </AlertTitle>
+                <AlertDescription>
+                  Contrato, fornecedor, objeto, valor, vigência e justificativa foram
+                  pré-preenchidos a partir do aditivo formalizado. Revise os campos complementares
+                  antes de salvar.
+                </AlertDescription>
+              </Alert>
+            )}
             {dialogGerar && selecionado && processoGeracao && (
               <AnnualDemandSource tenantId={selecionado.id} processId={processoGeracao} />
             )}
@@ -5014,6 +5322,7 @@ function Documentos() {
                       onValueChange={(value) => {
                         setProcessoGeracao(value === "sem_vinculo" ? "" : value);
                         setContratoGeracao("");
+                        setAditivoGeracao("");
                         setCamposComplementares({});
                         if (value !== "sem_vinculo") setFornecedorGeracao("nenhum");
                       }}
@@ -5041,6 +5350,7 @@ function Documentos() {
                       const contratoId = value === "sem_contrato" ? "" : value;
                       const contrato = contratos.find((item) => item.id === contratoId);
                       setContratoGeracao(contratoId);
+                      if (contratoId !== aditivoDoGerador?.contract_id) setAditivoGeracao("");
                       if (contrato) {
                         setProcessoGeracao(contrato.process_id ?? "");
                         setFornecedorGeracao(contrato.supplier_id ?? "nenhum");

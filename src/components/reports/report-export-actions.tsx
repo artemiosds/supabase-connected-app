@@ -1,30 +1,47 @@
 import { useEffect, useRef, useState } from "react";
-import { Download, FileSpreadsheet, FileText, Loader2, Printer } from "lucide-react";
+import { ChevronDown, Download, FileSpreadsheet, FileText, Loader2, Printer } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { exportarCsv, imprimirRelatorio, type CsvColumn } from "@/lib/csv-export";
 import { exportarXlsx } from "@/lib/xlsx-export";
 
-export function ReportExportActions<Row>(props: {
+type ExportGroup<Row> = {
+  label?: string;
   title: string;
   filename: string;
   columns: readonly CsvColumn<Row>[];
   rows: readonly Row[];
   loadRows?: (signal: AbortSignal) => Promise<readonly Row[]>;
   disabled?: boolean;
-  onExportPdfOfficial?: () => Promise<void> | void;
-  pdfOfficialLabel?: string;
-  gerandoPdfOfficial?: boolean;
-}) {
-  const [exportando, setExportando] = useState(false);
+};
 
+/** Um único ponto de exportação por tela, com formato/escopo no menu. */
+export function ReportExportActions<Row>(
+  props: ExportGroup<Row> & {
+    groups?: readonly ExportGroup<never>[];
+    onExportPdfOfficial?: () => Promise<void> | void;
+    pdfOfficialLabel?: string;
+    gerandoPdfOfficial?: boolean;
+  },
+) {
+  const [exportando, setExportando] = useState(false);
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
+  const groups = [props, ...(props.groups ?? [])] as ExportGroup<never>[];
+  const allDisabled = groups.every((group) => group.disabled || group.rows.length === 0);
 
-  async function exportar(tipo: "csv" | "xlsx" | "print") {
+  async function exportar(group: ExportGroup<never>, tipo: "csv" | "xlsx" | "print") {
     if (pending.current) return;
-    const target = tipo === "print" && props.loadRows ? window.open("", "_blank") : null;
-    if (tipo === "print" && props.loadRows && !target) {
+    const target = tipo === "print" && group.loadRows ? window.open("", "_blank") : null;
+    if (tipo === "print" && group.loadRows && !target) {
       toast.error("Permita pop-ups para imprimir o relatório.");
       return;
     }
@@ -33,11 +50,11 @@ export function ReportExportActions<Row>(props: {
     pending.current = controller;
     setExportando(true);
     try {
-      const rows = props.loadRows ? await props.loadRows(controller.signal) : props.rows;
+      const rows = group.loadRows ? await group.loadRows(controller.signal) : group.rows;
       controller.signal.throwIfAborted();
-      if (tipo === "csv") exportarCsv(props.filename, props.columns, rows);
-      else if (tipo === "xlsx") await exportarXlsx(props.filename, props.columns, rows);
-      else if (!imprimirRelatorio(props.title, props.columns, rows, target ?? undefined)) {
+      if (tipo === "csv") exportarCsv(group.filename, group.columns, rows);
+      else if (tipo === "xlsx") await exportarXlsx(group.filename, group.columns, rows);
+      else if (!imprimirRelatorio(group.title, group.columns, rows, target ?? undefined)) {
         toast.error("Permita pop-ups para imprimir o relatório.");
       }
     } catch (error) {
@@ -52,57 +69,63 @@ export function ReportExportActions<Row>(props: {
   }
 
   return (
-    <div className="grid w-full min-w-0 gap-2 sm:flex sm:w-auto sm:flex-wrap">
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        disabled={props.disabled || props.rows.length === 0 || exportando}
-        onClick={() => void exportar("csv")}
-      >
-        <Download className="h-4 w-4" aria-hidden /> Baixar CSV
-      </Button>
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        disabled={props.disabled || props.rows.length === 0 || exportando}
-        onClick={() => void exportar("xlsx")}
-      >
-        {exportando ? (
-          <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-        ) : (
-          <FileSpreadsheet className="h-4 w-4" aria-hidden />
-        )}
-        Baixar Excel (.xlsx)
-      </Button>
-      {props.onExportPdfOfficial && (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
         <Button
           type="button"
           size="sm"
-          variant="default"
-          disabled={
-            props.disabled || props.rows.length === 0 || props.gerandoPdfOfficial || exportando
-          }
-          onClick={() => void props.onExportPdfOfficial!()}
+          variant="outline"
+          disabled={allDisabled || exportando || props.gerandoPdfOfficial}
+          aria-label="Exportar relatório"
         >
-          {props.gerandoPdfOfficial ? (
+          {exportando || props.gerandoPdfOfficial ? (
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
           ) : (
-            <FileText className="h-4 w-4" aria-hidden />
+            <Download className="h-4 w-4" aria-hidden />
           )}
-          {props.pdfOfficialLabel ?? "Baixar PDF Oficial"}
+          Exportar <ChevronDown className="h-4 w-4" aria-hidden />
         </Button>
-      )}
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        disabled={props.disabled || props.rows.length === 0 || exportando}
-        onClick={() => void exportar("print")}
-      >
-        <Printer className="h-4 w-4" aria-hidden /> Imprimir / salvar PDF
-      </Button>
-    </div>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-64">
+        {groups.map((group, index) => (
+          <div key={`${group.filename}-${index}`}>
+            {index > 0 && <DropdownMenuSeparator />}
+            {groups.length > 1 && (
+              <DropdownMenuLabel>{group.label ?? group.title}</DropdownMenuLabel>
+            )}
+            <DropdownMenuItem
+              disabled={group.disabled || group.rows.length === 0}
+              onSelect={() => void exportar(group, "xlsx")}
+            >
+              <FileSpreadsheet className="h-4 w-4" aria-hidden /> Excel (.xlsx)
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={group.disabled || group.rows.length === 0}
+              onSelect={() => void exportar(group, "csv")}
+            >
+              <Download className="h-4 w-4" aria-hidden /> CSV
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={group.disabled || group.rows.length === 0}
+              onSelect={() => void exportar(group, "print")}
+            >
+              <Printer className="h-4 w-4" aria-hidden /> Imprimir tabela / salvar PDF
+            </DropdownMenuItem>
+          </div>
+        ))}
+        {props.onExportPdfOfficial && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              disabled={props.disabled || props.rows.length === 0}
+              onSelect={() => void props.onExportPdfOfficial!()}
+            >
+              <FileText className="h-4 w-4" aria-hidden />
+              {props.pdfOfficialLabel ?? "PDF oficial"}
+            </DropdownMenuItem>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

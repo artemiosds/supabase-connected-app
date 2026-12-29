@@ -53,7 +53,7 @@ const guides: Readonly<Record<string, ModuleGuide>> = {
     feature: "contract_monitoring",
   },
   "/documentos": {
-    title: "Documentos e vencimentos",
+    title: "Documentos",
     steps: [
       "Escolha o modelo e o registro vinculado.",
       "Confira campos pendentes e a prévia.",

@@ -55,7 +55,7 @@ import {
 } from "@/lib/official-letters";
 
 export const Route = createFileRoute("/_authenticated/oficios")({
-  head: () => ({ meta: [{ title: "Ofícios expedidos — Primus Gestão" }] }),
+  head: () => ({ meta: [{ title: "Ofícios — Primus Gestão" }] }),
   component: OficiosPage,
 });
 
@@ -458,7 +458,7 @@ function OficiosPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="primus-module-title">Ofícios expedidos</h1>
+          <h1 className="primus-module-title">Ofícios</h1>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
             Controle rápido dos números emitidos por setor, com assunto, destinatário, envio e
             resposta registrados.

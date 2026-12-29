@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { CounterValue } from "@/components/counter-value";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   AlertTriangle,
@@ -74,7 +75,7 @@ import { exportarXlsx } from "@/lib/xlsx-export";
 import type { Json } from "@/integrations/supabase/types";
 
 export const Route = createFileRoute("/_authenticated/pca")({
-  head: () => ({ meta: [{ title: "Plano de Contratações Anual (PCA) — Primus Gestão" }] }),
+  head: () => ({ meta: [{ title: "Plano Anual (PCA) — Primus Gestão" }] }),
   component: PcaPage,
 });
 
@@ -575,7 +576,7 @@ function PcaPage() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="primus-module-title">Plano de Contratações Anual (PCA)</h1>
+            <h1 className="primus-module-title">Plano Anual (PCA)</h1>
             {capabilities && (
               <Badge variant="outline" className="text-xs flex items-center gap-1">
                 <ShieldCheck className="h-3.5 w-3.5 text-primary" />
@@ -655,7 +656,7 @@ function PcaPage() {
         <CalendarClock className="h-4 w-4" aria-hidden />
         <AlertTitle className="flex flex-wrap items-center gap-2 text-sm">
           <span>{cronograma.titulo}</span>
-          <Badge variant="outline" className="text-[11px]">
+          <Badge variant="outline" className="text-xs">
             {cronograma.fase}
           </Badge>
         </AlertTitle>
@@ -673,9 +674,9 @@ function PcaPage() {
           <div>
             <p className="text-xs font-medium text-muted-foreground">Demandas no Exercício</p>
             <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-foreground">
-              {resumoGeral.totalDemandas}
+              <CounterValue value={resumoGeral.totalDemandas} loading={loading} error={!!erro} />
             </p>
-            <p className="mt-0.5 text-[11px] text-muted-foreground">
+            <p className="mt-0.5 text-xs text-muted-foreground">
               {resumoGeral.demandasDevolvidas > 0
                 ? `${resumoGeral.demandasDevolvidas} devolvida(s) · `
                 : ""}
@@ -696,9 +697,13 @@ function PcaPage() {
           <div>
             <p className="text-xs font-medium text-muted-foreground">Aguardando Aprovação</p>
             <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-amber-600 dark:text-amber-400">
-              {resumoGeral.demandasAguardando}
+              <CounterValue
+                value={resumoGeral.demandasAguardando}
+                loading={loading}
+                error={!!erro}
+              />
             </p>
-            <p className="mt-0.5 text-[11px] text-muted-foreground">em análise da gestão</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">em análise da gestão</p>
           </div>
           <div className="flex size-10 items-center justify-center rounded-xl border border-amber-500/20 bg-amber-500/10 text-amber-600 dark:text-amber-400">
             <Clock className="size-5" aria-hidden="true" />
@@ -718,9 +723,13 @@ function PcaPage() {
           <div>
             <p className="text-xs font-medium text-muted-foreground">Aprovadas / Vinculadas</p>
             <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-emerald-600 dark:text-emerald-400">
-              {resumoGeral.demandasAprovadas + resumoGeral.demandasConvertidas}
+              <CounterValue
+                value={resumoGeral.demandasAprovadas + resumoGeral.demandasConvertidas}
+                loading={loading}
+                error={!!erro}
+              />
             </p>
-            <p className="mt-0.5 text-[11px] text-muted-foreground">
+            <p className="mt-0.5 text-xs text-muted-foreground">
               {resumoGeral.demandasConvertidas} convertida(s) em processo
             </p>
           </div>
@@ -733,9 +742,13 @@ function PcaPage() {
           <div>
             <p className="text-xs font-medium text-muted-foreground">Valor Estimado (PCA)</p>
             <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-blue-600 dark:text-blue-400">
-              {formatarMoeda(resumoGeral.valorTotalEstimado)}
+              <CounterValue
+                value={formatarMoeda(resumoGeral.valorTotalEstimado)}
+                loading={loading}
+                error={!!erro}
+              />
             </p>
-            <p className="mt-0.5 text-[11px] text-muted-foreground">
+            <p className="mt-0.5 text-xs text-muted-foreground">
               Aprovado: {formatarMoeda(resumoGeral.valorTotalAprovado)}
             </p>
           </div>
@@ -757,10 +770,17 @@ function PcaPage() {
       <Tabs defaultValue="demandas" className="space-y-4">
         <TabsList>
           <TabsTrigger value="demandas">
-            Demandas Cadastradas ({demandasFiltradas.length})
+            Demandas Cadastradas (
+            <CounterValue value={demandasFiltradas.length} loading={loading} error={!!erro} />)
           </TabsTrigger>
           <TabsTrigger value="consolidado">
-            Quadro Consolidado de Itens ({resumoGeral.itensConsolidados.length})
+            Quadro Consolidado de Itens (
+            <CounterValue
+              value={resumoGeral.itensConsolidados.length}
+              loading={loading}
+              error={!!erro}
+            />
+            )
           </TabsTrigger>
         </TabsList>
 
@@ -883,13 +903,13 @@ function PcaPage() {
                         <div className="space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <CardTitle className="text-base">{demand.title}</CardTitle>
-                            <Badge variant="outline" className="text-[11px]">
+                            <Badge variant="outline" className="text-xs">
                               {CATEGORIAS_PCA[
                                 (demand.category as keyof typeof CATEGORIAS_PCA) ?? "bens"
                               ] ?? "Bens"}
                             </Badge>
                             {demand.priority && demand.priority !== "normal" && (
-                              <Badge variant="outline" className="text-[11px]">
+                              <Badge variant="outline" className="text-xs">
                                 Prioridade:{" "}
                                 {PRIORIDADES_PCA[demand.priority as keyof typeof PRIORIDADES_PCA] ??
                                   demand.priority}
@@ -1070,7 +1090,7 @@ function PcaPage() {
                                   ? "Concluído"
                                   : (ETAPAS.find((e) => e.id === proc.stage)?.nome ?? proc.stage);
                               return (
-                                <Badge variant="secondary" className="text-[11px] font-normal">
+                                <Badge variant="secondary" className="text-xs font-normal">
                                   Proc. {proc.number} · {etapaNome}
                                 </Badge>
                               );
@@ -1155,7 +1175,7 @@ function PcaPage() {
                             {item.descricaoOriginal}
                           </TableCell>
                           <TableCell>
-                            <Badge variant="outline" className="text-[11px]">
+                            <Badge variant="outline" className="text-xs">
                               {item.unidade}
                             </Badge>
                           </TableCell>
@@ -1373,7 +1393,7 @@ function PcaPage() {
                     className="grid gap-2 rounded-md border p-3 sm:grid-cols-12 items-end bg-muted/20"
                   >
                     <div className="sm:col-span-4 space-y-1">
-                      <Label className="text-[11px]">Descrição (Item {idx + 1}) *</Label>
+                      <Label className="text-xs">Descrição (Item {idx + 1}) *</Label>
                       <Input
                         value={item.description}
                         onChange={(e) =>
@@ -1393,7 +1413,7 @@ function PcaPage() {
                       />
                     </div>
                     <div className="sm:col-span-2 space-y-1">
-                      <Label className="text-[11px]">Unidade *</Label>
+                      <Label className="text-xs">Unidade *</Label>
                       <Input
                         value={item.unit}
                         onChange={(e) =>
@@ -1412,7 +1432,7 @@ function PcaPage() {
                       />
                     </div>
                     <div className="sm:col-span-2 space-y-1">
-                      <Label className="text-[11px]">Qtd. *</Label>
+                      <Label className="text-xs">Qtd. *</Label>
                       <Input
                         type="number"
                         value={item.quantity}
@@ -1432,7 +1452,7 @@ function PcaPage() {
                       />
                     </div>
                     <div className="sm:col-span-2 space-y-1">
-                      <Label className="text-[11px]">Valor Unit. Est.</Label>
+                      <Label className="text-xs">Valor Unit. Est.</Label>
                       <Input
                         type="number"
                         value={item.estimated_unit_price}
@@ -1454,7 +1474,7 @@ function PcaPage() {
                       />
                     </div>
                     <div className="sm:col-span-1 space-y-1">
-                      <Label className="text-[11px]">CATMAT</Label>
+                      <Label className="text-xs">CATMAT</Label>
                       <Input
                         value={item.catmat_code}
                         onChange={(e) =>

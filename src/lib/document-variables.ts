@@ -3,6 +3,7 @@ export type DocumentVariableSource =
   | "supplier"
   | "process"
   | "contract"
+  | "amendment"
   | "session"
   | "process.items"
   | "process.quotes"
@@ -53,6 +54,14 @@ export type DocumentVariableContext = {
     responsibleName: string | null;
     estimatedValue: number | null;
     dueDate: string | null;
+  } | null;
+  amendment?: {
+    number: string | null;
+    kindLabel: string | null;
+    signedAt: string | null;
+    newEndDate: string | null;
+    valueChange: number | null;
+    notes: string | null;
   } | null;
   contract: {
     number: string | null;
@@ -177,6 +186,11 @@ export const DOCUMENT_TEMPLATE_VARIABLES: readonly DocumentVariableDefinition[] 
   { key: "data", label: "Data de geração", source: "session" },
   { key: "data_geracao", label: "Data de geração", source: "session" },
   { key: "usuario", label: "Usuário responsável", source: "session" },
+  { key: "numero_aditivo", label: "Número do aditivo", source: "amendment" },
+  { key: "tipo_aditivo", label: "Tipo do aditivo", source: "amendment" },
+  { key: "data_assinatura_aditivo", label: "Data de assinatura do aditivo", source: "amendment" },
+  { key: "valor_alteracao_aditivo", label: "Valor da alteração do aditivo", source: "amendment" },
+  { key: "justificativa_aditivo", label: "Justificativa do aditivo", source: "amendment" },
   { key: "usuario_email", label: "E-mail do usuário", source: "session" },
 ] as const;
 
@@ -216,6 +230,7 @@ export function buildDocumentVariableValues(
   const generatedDate = new Intl.DateTimeFormat("pt-BR").format(generatedAt);
   const process = context.process;
   const contract = context.contract;
+  const amendment = context.amendment ?? null;
   const supplier = context.supplier;
   const processValue = process?.estimatedValue ?? null;
   const contractValue = contract?.totalValue ?? null;
@@ -261,6 +276,16 @@ export function buildDocumentVariableValues(
     data: generatedDate,
     data_geracao: generatedDate,
     usuario: textOrEmpty(context.user.name) || textOrEmpty(context.user.email),
+    numero_aditivo: textOrEmpty(amendment?.number),
+    tipo_aditivo: textOrEmpty(amendment?.kindLabel),
+    data_assinatura_aditivo: formatarData(amendment?.signedAt),
+    valor_alteracao_aditivo: formatarMoeda(amendment?.valueChange),
+    justificativa_aditivo: textOrEmpty(amendment?.notes),
+    nova_vigencia_fim: formatarData(amendment?.newEndDate),
+    valor_periodo_prorrogado:
+      amendment?.valueChange === null || amendment?.valueChange === undefined
+        ? ""
+        : formatarMoeda(Math.abs(amendment.valueChange)),
     usuario_email: textOrEmpty(context.user.email),
   };
 }

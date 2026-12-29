@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { CounterValue } from "@/components/counter-value";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
@@ -84,7 +85,7 @@ import {
 import type { ExecutiveReportPayload } from "@/lib/executive-report-pdf-helper";
 
 export const Route = createFileRoute("/_authenticated/relatorios")({
-  head: () => ({ meta: [{ title: "Relatórios Executivos & BI — Primus Gestão" }] }),
+  head: () => ({ meta: [{ title: "Relatórios & BI — Primus Gestão" }] }),
   component: RelatoriosPage,
 });
 
@@ -746,7 +747,7 @@ function RelatoriosConteudo() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="primus-module-title">Central de Inteligência e Relatórios Executivos</h1>
+            <h1 className="primus-module-title">Relatórios &amp; BI</h1>
             <Badge
               variant="outline"
               className="text-xs bg-primary/5 text-primary border-primary/20"
@@ -864,8 +865,13 @@ function RelatoriosConteudo() {
                 {formatarMoeda(metricasBI.totalContratado)}
               </p>
             )}
-            <p className="mt-0.5 text-[11px] text-muted-foreground">
-              {metricasBI.totalContratosAtivos} contrato(s) ativo(s)
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              <CounterValue
+                value={metricasBI.totalContratosAtivos}
+                loading={loading}
+                error={!!erro}
+              />{" "}
+              contrato(s) ativo(s)
             </p>
           </div>
           <div className="flex size-10 items-center justify-center rounded-xl border border-primary/20 bg-primary/5 text-primary">
@@ -883,8 +889,15 @@ function RelatoriosConteudo() {
                 {formatarMoeda(metricasBI.totalExecutadoOF)}
               </p>
             )}
-            <p className="mt-0.5 text-[11px] text-muted-foreground">
-              <strong>{metricasBI.percentualExecucao}%</strong> do valor contratado vigente
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              <strong>
+                <CounterValue
+                  value={`${metricasBI.percentualExecucao}%`}
+                  loading={loading}
+                  error={!!erro}
+                />
+              </strong>{" "}
+              do valor contratado vigente
             </p>
           </div>
           <div className="flex size-10 items-center justify-center rounded-xl border border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
@@ -902,7 +915,7 @@ function RelatoriosConteudo() {
                 {formatarMoeda(metricasBI.saldoRestante)}
               </p>
             )}
-            <p className="mt-0.5 text-[11px] text-muted-foreground">
+            <p className="mt-0.5 text-xs text-muted-foreground">
               Disponível para novas emissões de OF
             </p>
           </div>
@@ -921,8 +934,13 @@ function RelatoriosConteudo() {
                 {contratosFiltrados.length}
               </p>
             )}
-            <p className="mt-0.5 text-[11px] text-muted-foreground">
-              {metricasBI.totalContratosAtivos} vigente(s) no recorte
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              <CounterValue
+                value={metricasBI.totalContratosAtivos}
+                loading={loading}
+                error={!!erro}
+              />{" "}
+              vigente(s) no recorte
             </p>
           </div>
           <div className="flex size-10 items-center justify-center rounded-xl border border-blue-500/20 bg-blue-500/10 text-blue-600 dark:text-blue-400">
@@ -1437,7 +1455,7 @@ function RelatoriosConteudo() {
                       <TableCell className="font-semibold text-xs">
                         {contrato.number}
                         {contrato.end_date && (
-                          <div className="text-[10px] text-muted-foreground font-normal">
+                          <div className="text-xs text-muted-foreground font-normal">
                             Fim: {formatarData(contrato.end_date)}
                           </div>
                         )}
@@ -1448,7 +1466,7 @@ function RelatoriosConteudo() {
                           {contrato.supplier_name}
                         </div>
                         {contrato.object && (
-                          <div className="text-[11px] text-muted-foreground line-clamp-1">
+                          <div className="text-xs text-muted-foreground line-clamp-1">
                             {contrato.object}
                           </div>
                         )}
@@ -1468,7 +1486,7 @@ function RelatoriosConteudo() {
 
                       <TableCell>
                         <div className="space-y-1">
-                          <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+                          <div className="flex items-center justify-between text-xs text-muted-foreground">
                             <span>{contrato.percentual}%</span>
                             <span>{(100 - contrato.percentual).toFixed(1)}% disp.</span>
                           </div>

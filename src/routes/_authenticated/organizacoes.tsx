@@ -40,12 +40,12 @@ import {
 export const Route = createFileRoute("/_authenticated/organizacoes")({
   head: () => ({
     meta: [
-      { title: "Organizações — Gestão de Fornecedores da Saúde" },
+      { title: "Organizações — Primus Gestão" },
       {
         name: "description",
         content: "Organizações às quais você tem acesso na plataforma.",
       },
-      { property: "og:title", content: "Organizações — Gestão de Fornecedores da Saúde" },
+      { property: "og:title", content: "Organizações — Primus Gestão" },
       {
         property: "og:description",
         content: "Organizações às quais você tem acesso na plataforma.",

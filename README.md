@@ -1,4 +1,6 @@
-# Gestão de Fornecedores da Saúde
+# Primus Gestão
+
+Gestão de Fornecedores da Saúde.
 
 Plataforma web SaaS multitenant para Secretarias de Saúde, com cadastro e acompanhamento de fornecedores, documentos, vencimentos, GED privado, modelos documentais, processos de contratação, compras, contratos, usuários, permissões e auditoria.
 

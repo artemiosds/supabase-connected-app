@@ -20,7 +20,7 @@ import {
 } from "@/components/ui/select";
 
 export const Route = createFileRoute("/_authenticated/suporte")({
-  head: () => ({ meta: [{ title: "Central de Suporte — Gestão de Fornecedores da Saúde" }] }),
+  head: () => ({ meta: [{ title: "Central de Suporte — Primus Gestão" }] }),
   component: CentralSuporte,
 });
 

@@ -36,7 +36,7 @@ import {
   type PncpTenantInfo,
 } from "@/lib/pncp-export";
 
-type Props =
+type Props = (
   | {
       kind: "contract";
       tenantId: string;
@@ -57,10 +57,16 @@ type Props =
       tenantName: string;
       pca: PncpPcaInput;
       triggerLabel?: string;
-    };
+    }
+) & { open?: boolean; onOpenChange?: (open: boolean) => void; hideTrigger?: boolean };
 
 export function PncpExportDialog(props: Props) {
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = props.open ?? internalOpen;
+  const setOpen = (value: boolean) => {
+    setInternalOpen(value);
+    props.onOpenChange?.(value);
+  };
   const [loadingTenant, setLoadingTenant] = useState(false);
   const [tenantInfo, setTenantInfo] = useState<PncpTenantInfo>({ name: props.tenantName });
   const [optIntegrations, setOptIntegrations] = useState<OptionalIntegrationsStatus>(
@@ -193,10 +199,12 @@ export function PncpExportDialog(props: Props) {
 
   return (
     <>
-      <Button type="button" size="sm" variant="outline" onClick={() => setOpen(true)}>
-        <FileCheck2 className="mr-1.5 h-4 w-4" />
-        {props.triggerLabel ?? "Pré-validação PNCP"}
-      </Button>
+      {!props.hideTrigger && (
+        <Button type="button" size="sm" variant="outline" onClick={() => setOpen(true)}>
+          <FileCheck2 className="mr-1.5 h-4 w-4" />
+          {props.triggerLabel ?? "Pré-validação PNCP"}
+        </Button>
+      )}
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">

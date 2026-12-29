@@ -1,4 +1,5 @@
 import { RecordAiAction } from "@/components/ai/record-ai-action";
+import { CounterValue } from "@/components/counter-value";
 import { useServerPage } from "@/hooks/use-server-page";
 import { useSupplierOptions } from "@/hooks/use-supplier-options";
 import { usePageDetails } from "@/hooks/use-page-details";
@@ -27,10 +28,23 @@ import {
   ShieldAlert,
   ShieldCheck,
   UserCheck,
+  Ellipsis,
 } from "lucide-react";
 import { toast } from "sonner";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { RECORD_AI_EVENT } from "@/lib/ai-record-review";
 import { ReportExportActions } from "@/components/reports/report-export-actions";
 import type { CsvColumn } from "@/lib/csv-export";
+import {
+  ContractFinancialBalancePanel,
+  type ContractCommitment,
+} from "@/components/contracts/contract-financial-balance-panel";
 import { ContractItemsBalance } from "@/components/contracts/contract-items-balance";
 import { ContractReadjustmentCalculator } from "@/components/contracts/contract-readjustment-calculator";
 import { ContractExtensionDialog } from "@/components/contracts/contract-extension-dialog";
@@ -39,6 +53,7 @@ import { PncpExportDialog } from "@/components/procurement/pncp-export-dialog";
 import { PncpPortfolioComplianceBanner } from "@/components/procurement/pncp-portfolio-compliance-banner";
 import { diagnosticarConformidadeContratoPncp } from "@/lib/pncp-compliance-helper";
 import { carregarTodasAsPaginas, db, bancoNaoConfigurado } from "@/lib/db";
+import { isMissingSchemaError } from "@/lib/schema-fallback";
 import { syncContractQuotes } from "@/lib/contract-quote-sync";
 import { camposContratoSubstituidos, sugerirDadosContrato } from "@/lib/contract-process-prefill";
 import { useTenant } from "@/hooks/use-tenant";
@@ -107,7 +122,7 @@ const RenewalWorkspace = lazy(async () => ({
 export const Route = createFileRoute("/_authenticated/contratos")({
   head: () => ({
     meta: [
-      { title: "Contratos e vencimentos — Gestão de Fornecedores da Saúde" },
+      { title: "Contratos e Atas — Primus Gestão" },
       {
         name: "description",
         content: "Contratos, aditivos e régua de alertas de vencimento de 120, 90, 60 e 30 dias.",
@@ -223,6 +238,14 @@ type Aditivo = {
   created_at: string;
 };
 
+type MinutaAditivo = {
+  id: string;
+  amendment_id: string;
+  title: string;
+  status: string;
+  updated_at: string;
+};
+
 type ProcessoOpcao = {
   id: string;
   number: string;
@@ -259,6 +282,12 @@ function Contratos() {
   const [fornecedores, setFornecedores] = useState<SupplierOption[]>([]);
   const [processos, setProcessos] = useState<ProcessoOpcao[]>([]);
   const [aditivos, setAditivos] = useState<Aditivo[]>([]);
+  const [minutasAditivos, setMinutasAditivos] = useState<MinutaAditivo[]>([]);
+  const [empenhos, setEmpenhos] = useState<ContractCommitment[]>([]);
+  const [erroEmpenhos, setErroEmpenhos] = useState(false);
+  const [erroMinutas, setErroMinutas] = useState(false);
+  const [empenhosIndisponiveis, setEmpenhosIndisponiveis] = useState(false);
+  const [minutasIndisponiveis, setMinutasIndisponiveis] = useState(false);
   const [docsFornecedores, setDocsFornecedores] = useState<
     Array<{
       id: string;
@@ -270,6 +299,8 @@ function Contratos() {
   const [tenantCarregadoId, setTenantCarregadoId] = useState<string | null>(null);
   const requisicaoRef = useRef(0);
   const [historicosAbertos, setHistoricosAbertos] = useState<Record<string, boolean>>({});
+  const [empenhosAbertos, setEmpenhosAbertos] = useState<Record<string, boolean>>({});
+  const [pncpExportAbertoId, setPncpExportAbertoId] = useState<string | null>(null);
   const [saldoContratoId, setSaldoContratoId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
@@ -339,6 +370,12 @@ function Contratos() {
     setFornecedores([]);
     setProcessos([]);
     setAditivos([]);
+    setMinutasAditivos([]);
+    setEmpenhos([]);
+    setErroEmpenhos(false);
+    setErroMinutas(false);
+    setEmpenhosIndisponiveis(false);
+    setMinutasIndisponiveis(false);
     setDocsFornecedores([]);
     setHistoricosAbertos({});
     setErro(null);
@@ -351,62 +388,98 @@ function Contratos() {
 
     setLoading(true);
     try {
-      const [contratosRows, fornecedoresRows, processosRows, aditivosRows, docsRows] =
-        await Promise.all([
-          carregarTodasAsPaginas<ResumoContrato>((inicio, fim) =>
-            db
-              .from("contracts")
-              .select(
-                "id,number,object,supplier_id,process_id,modality,instrument_type,total_value,start_date,end_date,manager_name,manager_user_id,inspector_name,inspector_user_id,ordinance,status,pncp_control_number,pncp_published_at,updated_at",
-              )
-              .eq("tenant_id", tenantId)
-              .order("end_date", { ascending: true })
-              .order("id")
-              .range(inicio, fim),
-          ),
-          loadOptions(tenantId),
-          carregarTodasAsPaginas<ProcessoOpcao>((inicio, fim) =>
-            db
-              .from("procurement_processes")
-              .select("id,number,title,description,modality")
-              .eq("tenant_id", tenantId)
-              .neq("status", "arquivado")
-              .order("created_at", { ascending: false })
-              .order("id", { ascending: false })
-              .range(inicio, fim),
-          ),
-          carregarTodasAsPaginas<Aditivo>((inicio, fim) =>
-            db
-              .from("contract_amendments")
-              .select(
-                "id,contract_id,number,kind,new_end_date,value_change,notes,signed_at,created_at",
-              )
-              .eq("tenant_id", tenantId)
-              .order("signed_at", { ascending: false })
-              .order("id", { ascending: false })
-              .range(inicio, fim),
-          ),
-          carregarTodasAsPaginas<{
-            id: string;
-            supplier_id: string;
-            document_type: string | null;
-            expires_at: string | null;
-          }>((inicio, fim) =>
-            db
-              .from("supplier_documents")
-              .select("id,supplier_id,document_type,expires_at")
-              .eq("tenant_id", tenantId)
-              .eq("status", "active")
-              .order("id")
-              .range(inicio, fim),
-          ).catch(() => []),
-        ]);
+      const [
+        contratosRows,
+        fornecedoresRows,
+        processosRows,
+        aditivosRows,
+        docsRows,
+        minutasRows,
+        empenhosRows,
+      ] = await Promise.all([
+        carregarTodasAsPaginas<ResumoContrato>((inicio, fim) =>
+          db
+            .from("contracts")
+            .select(
+              "id,number,object,supplier_id,process_id,modality,instrument_type,total_value,start_date,end_date,manager_name,manager_user_id,inspector_name,inspector_user_id,ordinance,status,pncp_control_number,pncp_published_at,updated_at",
+            )
+            .eq("tenant_id", tenantId)
+            .order("end_date", { ascending: true })
+            .order("id")
+            .range(inicio, fim),
+        ),
+        loadOptions(tenantId),
+        carregarTodasAsPaginas<ProcessoOpcao>((inicio, fim) =>
+          db
+            .from("procurement_processes")
+            .select("id,number,title,description,modality")
+            .eq("tenant_id", tenantId)
+            .neq("status", "arquivado")
+            .order("created_at", { ascending: false })
+            .order("id", { ascending: false })
+            .range(inicio, fim),
+        ),
+        carregarTodasAsPaginas<Aditivo>((inicio, fim) =>
+          db
+            .from("contract_amendments")
+            .select(
+              "id,contract_id,number,kind,new_end_date,value_change,notes,signed_at,created_at",
+            )
+            .eq("tenant_id", tenantId)
+            .order("signed_at", { ascending: false })
+            .order("id", { ascending: false })
+            .range(inicio, fim),
+        ),
+        carregarTodasAsPaginas<{
+          id: string;
+          supplier_id: string;
+          document_type: string | null;
+          expires_at: string | null;
+        }>((inicio, fim) =>
+          db
+            .from("supplier_documents")
+            .select("id,supplier_id,document_type,expires_at")
+            .eq("tenant_id", tenantId)
+            .eq("status", "active")
+            .order("id")
+            .range(inicio, fim),
+        ).catch(() => []),
+        carregarTodasAsPaginas<MinutaAditivo>((inicio, fim) =>
+          db
+            .from("generated_documents")
+            .select("id,amendment_id,title,status,updated_at")
+            .eq("tenant_id", tenantId)
+            .not("amendment_id", "is", null)
+            .order("updated_at", { ascending: false })
+            .order("id", { ascending: false })
+            .range(inicio, fim),
+        ).catch((error) => {
+          if (isMissingSchemaError(error, ["amendment_id"])) setMinutasIndisponiveis(true);
+          else setErroMinutas(true);
+          return [] as MinutaAditivo[];
+        }),
+        carregarTodasAsPaginas<ContractCommitment>((inicio, fim) =>
+          db
+            .from("contract_commitments")
+            .select("id,contract_id,number,amount,issued_on,status,notes,cancellation_reason")
+            .eq("tenant_id", tenantId)
+            .order("issued_on", { ascending: false })
+            .order("id", { ascending: false })
+            .range(inicio, fim),
+        ).catch((error) => {
+          if (isMissingSchemaError(error, ["contract_commitments"])) setEmpenhosIndisponiveis(true);
+          else setErroEmpenhos(true);
+          return [] as ContractCommitment[];
+        }),
+      ]);
 
       if (requisicaoAtual !== requisicaoRef.current) return;
       setLista(contratosRows);
       setFornecedores(fornecedoresRows);
       setProcessos(processosRows);
       setAditivos(aditivosRows);
+      setMinutasAditivos(minutasRows);
+      setEmpenhos(empenhosRows);
       setDocsFornecedores(docsRows);
       setTenantCarregadoId(tenantId);
     } catch (error) {
@@ -740,7 +813,7 @@ function Contratos() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="primus-module-title">Contratos e vencimentos</h1>
+          <h1 className="primus-module-title">Contratos e Atas</h1>
           <p className="text-sm text-muted-foreground">
             Régua de alertas: 120, 90, 60 e 30 dias antes do fim da vigência.
           </p>
@@ -757,19 +830,23 @@ function Contratos() {
             <FilePlus2 className="h-4 w-4" /> Novo aditivo
           </Button>
           <ReportExportActions
+            label="Contratos e atas"
             title="Contratos e Atas de Registro de Preços"
-            filename={`contratos-${new Date().toISOString().slice(0, 10)}.csv`}
+            filename={`contratos-${new Date().toISOString().slice(0, 10)}`}
             columns={colunasRelatorio}
             rows={exibidos}
             loadRows={paginaContratos.exportRows}
             disabled={loadingAtual || pendenteAtual || !!erroAtual}
-          />
-          <ReportExportActions
-            title="Contratos vigentes a vencer nos próximos 90 dias"
-            filename={`contratos-a-vencer-90-dias-${new Date().toLocaleDateString("sv-SE")}`}
-            columns={colunasRelatorio90Dias}
-            rows={contratosAVencer90Dias}
-            disabled={loadingAtual || pendenteAtual || !!erroAtual}
+            groups={[
+              {
+                label: "A vencer em 90 dias",
+                title: "Contratos vigentes a vencer nos próximos 90 dias",
+                filename: `contratos-a-vencer-90-dias-${new Date().toLocaleDateString("sv-SE")}`,
+                columns: colunasRelatorio90Dias,
+                rows: contratosAVencer90Dias,
+                disabled: loadingAtual || pendenteAtual || !!erroAtual,
+              } as never,
+            ]}
           />
           <Button
             onClick={() => {
@@ -833,7 +910,8 @@ function Contratos() {
             });
           }}
         >
-          Contratos e atas ({listaAtual.length})
+          Contratos e atas (
+          <CounterValue value={listaAtual.length} loading={loadingAtual} error={!!erroAtual} />)
         </Button>
         <Button
           variant={aba === "aditivos" ? "default" : "ghost"}
@@ -846,7 +924,8 @@ function Contratos() {
             });
           }}
         >
-          <History className="h-4 w-4" /> Central de aditivos ({aditivosAtuais.length})
+          <History className="h-4 w-4" /> Central de aditivos (
+          <CounterValue value={aditivosAtuais.length} loading={loadingAtual} error={!!erroAtual} />)
         </Button>
         <Button
           variant={aba === "renovacoes" ? "default" : "ghost"}
@@ -1159,8 +1238,6 @@ function Contratos() {
                       <p className="text-sm text-muted-foreground">{c.object}</p>
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <RecordAiAction feature="contract_monitoring" id={c.id} name={c.number} />
-                      <RecordAiAction feature="delivery_receiving" id={c.id} name={c.number} />
                       {(() => {
                         const ficha = c.supplier_id
                           ? fichaPorFornecedor.get(c.supplier_id)
@@ -1294,61 +1371,119 @@ function Contratos() {
                       >
                         <FilePlus2 className="h-4 w-4" /> Registrar aditivo
                       </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="gap-1.5 border-primary/40 text-primary hover:bg-primary/10"
-                        disabled={
-                          c.status !== "vigente" ||
-                          c.instrument_type !== "contrato" ||
-                          diasAte(c.end_date) <= 0
-                        }
-                        aria-label={`Prorrogar vigência — Contrato ${c.number}`}
-                        title="Disponível apenas para contratos vigentes e não vencidos."
-                        onClick={() => setProrrogacaoDe(c)}
-                      >
-                        <CalendarClock className="h-4 w-4" /> Prorrogar vigência
-                      </Button>
-                      {selecionado.enabled_modules?.["documentos"] === true && (
-                        <Button asChild size="sm" variant="outline">
-                          <Link to="/documentos" search={{ contrato: c.id }}>
-                            <FilePlus2 className="h-4 w-4" /> Documentos do contrato
-                          </Link>
-                        </Button>
-                      )}
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => {
-                          setContractFocusId(c.id);
-                          setSupplierFilter("");
-                          setBusca("");
-                          setAba("fiscalizacao");
-                          void navigateTab({ search: { aba: "fiscalizacao" }, replace: true });
-                        }}
-                      >
-                        <ClipboardCheck className="h-4 w-4" /> Fiscalização
-                      </Button>
-                      {c.process_id && (
-                        <Button asChild size="sm" variant="ghost">
-                          <Link to="/processos" search={{ processo: c.process_id }}>
-                            Abrir processo relacionado
-                          </Link>
-                        </Button>
-                      )}
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setEspelhoPncpContrato(c)}
-                        className="gap-1.5"
-                      >
-                        <ShieldCheck className="h-4 w-4" /> Espelho PNCP (Art. 94)
-                      </Button>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            aria-label={`Mais ações — Contrato ${c.number}`}
+                          >
+                            <Ellipsis className="h-4 w-4" /> Mais ações
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-64">
+                          <DropdownMenuItem
+                            disabled={
+                              c.status !== "vigente" ||
+                              c.instrument_type !== "contrato" ||
+                              diasAte(c.end_date) <= 0
+                            }
+                            onSelect={() => setProrrogacaoDe(c)}
+                          >
+                            Prorrogar vigência
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onSelect={() =>
+                              setEmpenhosAbertos((atual) => ({ ...atual, [c.id]: true }))
+                            }
+                          >
+                            Registrar / ver empenhos
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onSelect={() =>
+                              setHistoricosAbertos((atual) => ({
+                                ...atual,
+                                [c.id]: !atual[c.id],
+                              }))
+                            }
+                          >
+                            Histórico de aditivos ({porContrato.get(c.id)?.length ?? 0})
+                          </DropdownMenuItem>
+                          {selecionado.enabled_modules?.["documentos"] === true && (
+                            <DropdownMenuItem asChild>
+                              <Link to="/documentos" search={{ contrato: c.id }}>
+                                Documentos do contrato
+                              </Link>
+                            </DropdownMenuItem>
+                          )}
+                          <DropdownMenuItem
+                            onSelect={() => {
+                              setContractFocusId(c.id);
+                              setSupplierFilter("");
+                              setBusca("");
+                              setAba("fiscalizacao");
+                              void navigateTab({
+                                search: { aba: "fiscalizacao" },
+                                replace: true,
+                              });
+                            }}
+                          >
+                            Fiscalização
+                          </DropdownMenuItem>
+                          {c.process_id && (
+                            <DropdownMenuItem asChild>
+                              <Link to="/processos" search={{ processo: c.process_id }}>
+                                Abrir processo relacionado
+                              </Link>
+                            </DropdownMenuItem>
+                          )}
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem onSelect={() => setEspelhoPncpContrato(c)}>
+                            Espelho PNCP (Art. 94)
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => setPncpExportAbertoId(c.id)}>
+                            Exportar / pré-validar PNCP
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            onSelect={() =>
+                              window.dispatchEvent(
+                                new CustomEvent(RECORD_AI_EVENT, {
+                                  detail: {
+                                    feature: "contract_monitoring",
+                                    id: c.id,
+                                    tenantId: selecionado.id,
+                                  },
+                                }),
+                              )
+                            }
+                          >
+                            Monitoramento com IA
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onSelect={() =>
+                              window.dispatchEvent(
+                                new CustomEvent(RECORD_AI_EVENT, {
+                                  detail: {
+                                    feature: "delivery_receiving",
+                                    id: c.id,
+                                    tenantId: selecionado.id,
+                                  },
+                                }),
+                              )
+                            }
+                          >
+                            Entrega e recebimento com IA
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                       <PncpExportDialog
                         kind="contract"
                         tenantId={selecionado.id}
                         tenantName={selecionado.nome}
-                        triggerLabel="PNCP"
+                        hideTrigger
+                        open={pncpExportAbertoId === c.id}
+                        onOpenChange={(open) => setPncpExportAbertoId(open ? c.id : null)}
                         contract={{
                           id: c.id,
                           number: c.number,
@@ -1377,27 +1512,18 @@ function Contratos() {
                           })),
                         }}
                       />
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        aria-expanded={historicosAbertos[c.id] === true}
-                        aria-controls={`historico-aditivos-${c.id}`}
-                        onClick={() =>
-                          setHistoricosAbertos((current) => ({
-                            ...current,
-                            [c.id]: !current[c.id],
-                          }))
-                        }
-                      >
-                        <History className="h-4 w-4" />
-                        Histórico ({porContrato.get(c.id)?.length ?? 0})
-                        {historicosAbertos[c.id] ? (
-                          <ChevronUp className="h-4 w-4" />
-                        ) : (
-                          <ChevronDown className="h-4 w-4" />
-                        )}
-                      </Button>
                     </div>
+                    <ContractFinancialBalancePanel
+                      tenantId={selecionado.id}
+                      contract={c}
+                      amendments={porContrato.get(c.id) ?? []}
+                      commitments={empenhos.filter((item) => item.contract_id === c.id)}
+                      loading={loadingAtual}
+                      error={erroEmpenhos}
+                      unavailable={empenhosIndisponiveis}
+                      onChanged={carregar}
+                      forceOpen={empenhosAbertos[c.id] === true}
+                    />
                     <ContractItemsBalance
                       autoOpen={saldoContratoId === c.id}
                       contract={c}
@@ -1550,6 +1676,44 @@ function Contratos() {
                         {item.notes}
                       </p>
                     )}
+                    {(() => {
+                      const minuta = minutasAditivos.find(
+                        (doc) => doc.amendment_id === item.id && doc.status !== "cancelled",
+                      );
+                      return (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge variant={minuta ? "secondary" : "outline"}>
+                            {minutasIndisponiveis
+                              ? "Minuta: indisponível aguardando migration"
+                              : erroMinutas
+                                ? "Minuta: indisponível"
+                                : minuta
+                                  ? `Com minuta vinculada · ${minuta.status === "signed" ? "assinada" : "rascunho"}`
+                                  : "Sem minuta vinculada"}
+                          </Badge>
+                          {minuta ? (
+                            <Button size="sm" asChild>
+                              <Link to="/documentos" search={{ documento: minuta.id }}>
+                                Abrir minuta
+                              </Link>
+                            </Button>
+                          ) : (
+                            <Button
+                              size="sm"
+                              asChild
+                              disabled={erroMinutas || minutasIndisponiveis}
+                            >
+                              <Link
+                                to="/documentos"
+                                search={{ aditivo: item.id, contrato: contrato.id }}
+                              >
+                                Gerar minuta deste aditivo
+                              </Link>
+                            </Button>
+                          )}
+                        </div>
+                      );
+                    })()}
                     <Button
                       size="sm"
                       variant="outline"

@@ -6,6 +6,7 @@ import {
   CalendarClock,
   FileText,
   LayoutDashboard,
+  MailPlus,
   ListTree,
   Loader2,
   Plus,
@@ -38,6 +39,7 @@ type RotaComando =
   | "/fornecedores"
   | "/pca"
   | "/documentos"
+  | "/oficios"
   | "/relatorios"
   | "/fluxos"
   | "/organizacoes"
@@ -61,7 +63,7 @@ const centrais = [
 const navegacao: Comando[] = [
   { rotulo: "Painel", rota: "/painel", icone: LayoutDashboard, palavras: ["dashboard", "inicio"] },
   {
-    rotulo: "Processos de Contratação",
+    rotulo: "Processos de contratação",
     rota: "/processos",
     icone: Workflow,
     palavras: ["compras", "licitacao", "dispensa", "pregao"],
@@ -79,49 +81,55 @@ const navegacao: Comando[] = [
     palavras: ["empresas", "cnpj", "cadastro"],
   },
   {
-    rotulo: "Plano de Contratações Anual (PCA)",
+    rotulo: "Plano Anual (PCA)",
     rota: "/pca",
     icone: CalendarClock,
     palavras: ["planejamento", "dfd"],
   },
   {
-    rotulo: "Documentos & Vencimentos",
+    rotulo: "Documentos",
     rota: "/documentos",
     icone: FileText,
     palavras: ["certidoes", "validade", "alertas"],
   },
   {
-    rotulo: "Relatórios & Inteligência Executiva",
+    rotulo: "Ofícios",
+    rota: "/oficios",
+    icone: MailPlus,
+    palavras: ["oficio", "expedidos", "numeracao"],
+  },
+  {
+    rotulo: "Relatórios & BI",
     rota: "/relatorios",
     icone: BarChart3,
     palavras: ["bi", "indicadores", "estatisticas"],
   },
   {
-    rotulo: "Fluxos Personalizados",
+    rotulo: "Fluxos personalizados",
     rota: "/fluxos",
     icone: ListTree,
     palavras: ["etapas", "workflow"],
   },
   {
-    rotulo: "Organizações & Secretarias",
+    rotulo: "Organizações",
     rota: "/organizacoes",
     icone: Building2,
     palavras: ["organizacao", "secretaria"],
   },
   {
-    rotulo: "Usuários & Permissões",
+    rotulo: "Usuários e permissões",
     rota: "/usuarios",
     icone: Users,
     palavras: ["equipe", "acesso", "perfis"],
   },
   {
-    rotulo: "Histórico de atividades",
+    rotulo: "Histórico e auditoria",
     rota: "/historico",
     icone: CalendarClock,
     palavras: ["auditoria", "historico"],
   },
   {
-    rotulo: "Configurações Gerais",
+    rotulo: "Configurações",
     rota: "/configuracoes",
     icone: Settings,
     palavras: ["preferencias", "ajustes"],

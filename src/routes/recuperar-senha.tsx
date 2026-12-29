@@ -10,12 +10,12 @@ import { Label } from "@/components/ui/label";
 export const Route = createFileRoute("/recuperar-senha")({
   head: () => ({
     meta: [
-      { title: "Recuperar senha — Gestão de Fornecedores da Saúde" },
+      { title: "Recuperar senha — Primus Gestão" },
       {
         name: "description",
         content: "Recupere o acesso à sua conta na plataforma de gestão de fornecedores.",
       },
-      { property: "og:title", content: "Recuperar senha — Gestão de Fornecedores da Saúde" },
+      { property: "og:title", content: "Recuperar senha — Primus Gestão" },
       {
         property: "og:description",
         content: "Recupere o acesso à sua conta na plataforma de gestão de fornecedores.",

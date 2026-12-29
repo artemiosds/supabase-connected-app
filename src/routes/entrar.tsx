@@ -32,12 +32,12 @@ export const Route = createFileRoute("/entrar")({
   },
   head: () => ({
     meta: [
-      { title: "Entrar — Gestão de Fornecedores da Saúde" },
+      { title: "Entrar — Primus Gestão" },
       {
         name: "description",
         content: "Acesse sua conta na plataforma de gestão de fornecedores para a saúde.",
       },
-      { property: "og:title", content: "Entrar — Gestão de Fornecedores da Saúde" },
+      { property: "og:title", content: "Entrar — Primus Gestão" },
       {
         property: "og:description",
         content: "Acesse sua conta na plataforma de gestão de fornecedores para a saúde.",

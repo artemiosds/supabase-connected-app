@@ -5,6 +5,15 @@ import { Route } from "@/routes/_authenticated/contratos";
 
 vi.setConfig({ testTimeout: 20000 });
 
+vi.mock("@tanstack/react-router", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@tanstack/react-router")>();
+  return {
+    ...actual,
+    Link: ({ children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement>) => (
+      <a {...props}>{children}</a>
+    ),
+  };
+});
 vi.mock("@/hooks/use-tenant", () => ({
   useTenant: () => ({ selecionado: { id: "tenant-1", nome: "Secretaria" } }),
 }));
@@ -145,6 +154,7 @@ vi.mock("@/lib/db", () => ({
           return query;
         },
         eq: () => query,
+        not: () => query,
         neq: () => query,
         order: () => query,
         range: (start: number, finish: number) => {

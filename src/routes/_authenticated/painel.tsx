@@ -48,7 +48,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
 
 export const Route = createFileRoute("/_authenticated/painel")({
-  head: () => ({ meta: [{ title: "Painel — Gestão de Fornecedores da Saúde" }] }),
+  head: () => ({ meta: [{ title: "Painel — Primus Gestão" }] }),
   component: Painel,
 });
 
@@ -428,7 +428,7 @@ function Painel() {
         />
         <div className="relative grid gap-7 lg:grid-cols-[minmax(0,1.4fr)_minmax(250px,0.6fr)] lg:items-end">
           <div className="max-w-2xl space-y-5">
-            <div className="inline-flex items-center gap-2 rounded-full border border-primary-foreground/20 bg-primary-foreground/10 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.16em]">
+            <div className="inline-flex items-center gap-2 rounded-full border border-primary-foreground/20 bg-primary-foreground/10 px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.16em]">
               <Activity className="size-3.5" aria-hidden="true" />
               Central de operações
             </div>
@@ -437,8 +437,11 @@ function Painel() {
                 Primus Gestão · Saúde Pública
               </p>
               <h1 className="max-w-xl text-3xl font-bold leading-tight tracking-tight sm:text-4xl lg:text-[2.65rem]">
-                Seu trabalho, com mais clareza.
+                Painel
               </h1>
+              <p className="mt-2 text-lg font-medium text-primary-foreground/90">
+                Seu trabalho, com mais clareza.
+              </p>
               <p className="mt-3 max-w-xl text-sm leading-relaxed text-primary-foreground/85 sm:text-base">
                 Acompanhe as prioridades do dia, os prazos e o andamento da gestão em um só lugar.
               </p>
@@ -476,7 +479,8 @@ function Painel() {
                     Itens vencidos
                   </p>
                   <p className="text-xs text-primary-foreground/90">
-                    {indicadores.expired ?? 0} cert. · {indicadores.contractsExpired ?? 0} contr.
+                    {indicadores.expired ?? "—"} cert. · {indicadores.contractsExpired ?? "—"}{" "}
+                    contr.
                   </p>
                 </div>
                 <div className="pl-4">
@@ -493,7 +497,8 @@ function Painel() {
                     Vencem em 30 dias
                   </p>
                   <p className="text-xs text-primary-foreground/90">
-                    {indicadores.expiring ?? 0} cert. · {indicadores.contractsExpiring ?? 0} contr.
+                    {indicadores.expiring ?? "—"} cert. · {indicadores.contractsExpiring ?? "—"}{" "}
+                    contr.
                   </p>
                 </div>
               </div>
@@ -619,7 +624,7 @@ function Painel() {
           <section aria-labelledby="indicadores-titulo" className="space-y-4">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.17em] text-primary">
+                <p className="text-xs font-semibold uppercase tracking-[0.17em] text-primary">
                   Visão da Secretaria
                 </p>
                 <h2
@@ -676,7 +681,7 @@ function Painel() {
                             aria-hidden="true"
                           />
                         </Link>
-                        <p className="px-1.5 text-[11px] text-muted-foreground">{metrica.helper}</p>
+                        <p className="px-1.5 text-xs text-muted-foreground">{metrica.helper}</p>
                       </div>
                     </CardContent>
                   </Card>
@@ -695,7 +700,7 @@ function Painel() {
                   <AlertTriangle className="size-5" aria-hidden="true" />
                 </div>
                 <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.15em] text-muted-foreground">
+                  <p className="text-xs font-semibold uppercase tracking-[0.15em] text-muted-foreground">
                     Monitoramento de fluxo
                   </p>
                   <h2
