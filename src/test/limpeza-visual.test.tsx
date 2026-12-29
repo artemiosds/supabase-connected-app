@@ -86,6 +86,13 @@ const tabelas: Record<string, unknown[]> = {
       contract_id: null,
       process_id: null,
     },
+    {
+      id: "g3",
+      title: "Minuta vinculada a processo de demonstração",
+      supplier_id: "s1",
+      contract_id: "c1",
+      process_id: "p3",
+    },
   ],
   procurement_processes: [
     {
@@ -112,6 +119,18 @@ const tabelas: Record<string, unknown[]> = {
       due_date: futuro,
       updated_at: agora,
     },
+    {
+      id: "p3",
+      number: "TESTE-003",
+      title: "Compra de demonstração concluída",
+      stage: "fiscalizacao",
+      status: "concluido",
+      responsible_user_id: "user-1",
+      responsible_name: null,
+      estimated_value: 500,
+      due_date: futuro,
+      updated_at: agora,
+    },
   ],
   contract_commitments: [
     { id: "e1", contract_id: "c1", number: "NE-001", amount: 400, status: "active" },
@@ -122,17 +141,25 @@ const tabelas: Record<string, unknown[]> = {
 vi.mock("@/lib/db", () => ({
   db: {
     from: (table: string) => {
-      const rows = tabelas[table] ?? [];
-      const resultado = { data: rows, error: null, count: rows.length };
+      let rows = tabelas[table] ?? [];
+      const filtrar = (campo: string, valor: unknown, igual: boolean) => {
+        rows = rows.filter((row) => {
+          if (!row || typeof row !== "object" || !(campo in row)) return true;
+          const atual = (row as Record<string, unknown>)[campo];
+          return igual ? atual === valor : atual !== valor;
+        });
+        return query;
+      };
+      const resultado = () => ({ data: rows, error: null, count: rows.length });
       const query: Record<string, unknown> = {
         select: () => query,
-        eq: () => query,
-        neq: () => query,
+        eq: (campo: string, valor: unknown) => filtrar(campo, valor, true),
+        neq: (campo: string, valor: unknown) => filtrar(campo, valor, false),
         not: () => query,
         in: () => query,
         gt: () => query,
         order: () => query,
-        range: () => Promise.resolve(resultado),
+        range: () => Promise.resolve(resultado()),
         maybeSingle: () =>
           Promise.resolve({
             data:
@@ -141,7 +168,7 @@ vi.mock("@/lib/db", () => ({
                 : { tenant_id: "tenant-1" },
             error: null,
           }),
-        then: (resolve: (value: typeof resultado) => void) => resolve(resultado),
+        then: (resolve: (value: ReturnType<typeof resultado>) => void) => resolve(resultado()),
       };
       return query;
     },
@@ -189,6 +216,19 @@ describe("limpeza visual — Documentos com resumo único", () => {
     expect(documentos).toContain("ReportExportActions");
     expect(documentos).toContain("TestDataVisibilityToggle");
   });
+
+  it("contadores derivam das coleções visíveis; modelos são catálogo", () => {
+    // Vencimentos, Gerados e Dossiês seguem a alternância de teste.
+    expect(documentos).toContain("value={documentosFornecedorVisiveis.length}");
+    expect(documentos).toContain("value={geradosVisiveis.length}");
+    expect(documentos).toContain("value={itensDossies.length}");
+    expect(documentos).toContain("documentosFornecedor={documentosFornecedorVisiveis}");
+    expect(documentos).toContain("contratos={contratosVisiveis}");
+    // Catálogo de modelos/biblioteca permanece, sem filtro de teste.
+    expect(documentos).toContain("value={modelosAtivosCount}");
+    expect(documentos).toContain("value={catalogo.length}");
+    expect(documentos).not.toContain("value={gerados.length}");
+  });
 });
 
 describe("limpeza visual — Painel", () => {
@@ -203,8 +243,8 @@ describe("limpeza visual — Painel", () => {
     expect(screen.getByText("Saldo e empenhos")).toBeInTheDocument();
     expect(screen.getByText(/1 empenho\(s\) ativo\(s\)/)).toBeInTheDocument();
 
-    // Aviso com quantidade: fornecedor, documento, contrato, gerado e processo.
-    expect(screen.getByText(/5 registro\(s\) de teste oculto\(s\)/)).toBeInTheDocument();
+    // Aviso com quantidade: fornecedor, documento, contrato, gerados e processos.
+    expect(screen.getByText(/7 registro\(s\) de teste oculto\(s\)/)).toBeInTheDocument();
     const alternancia = screen.getByRole("switch", { name: "Mostrar dados de teste" });
     expect(alternancia).toHaveAttribute("aria-checked", "false");
 
@@ -215,11 +255,15 @@ describe("limpeza visual — Painel", () => {
     expect(detalhes).not.toHaveAttribute("open");
     expect(detalhes?.textContent).toContain("Radar do Gestor Executivo");
     expect(detalhes?.textContent).toContain("Indicadores de gestão");
+    // Só a minuta real conta: a vinculada ao processo de teste concluído
+    // também é segregada, igual à aba Gerados de Documentos.
+    expect(detalhes?.textContent).toMatch(/Documentos gerados\s*1/);
 
     // Ligar mostra os dados de teste nos contadores e nas tarefas.
     fireEvent.click(alternancia);
     expect(await screen.findByText(/2 cert\. · 1 contr\./)).toBeInTheDocument();
     expect(screen.getByText(/Tarefas acionáveis · dados de teste visíveis/)).toBeInTheDocument();
-    expect(screen.getByText(/Mostrando 5 registro\(s\) de teste/)).toBeInTheDocument();
+    expect(screen.getByText(/Mostrando 7 registro\(s\) de teste/)).toBeInTheDocument();
+    expect(detalhes?.textContent).toMatch(/Documentos gerados\s*3/);
   });
 });

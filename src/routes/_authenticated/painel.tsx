@@ -306,7 +306,9 @@ function Painel() {
               "id, number, title, stage, status, responsible_user_id, responsible_name, estimated_value, due_date, updated_at",
             )
             .eq("tenant_id", tenantId)
-            .neq("status", "concluido")
+            // Concluídos entram na coleção para classificar documentos
+            // gerados de teste vinculados a eles, igual à tela Documentos;
+            // esteira e parados filtram os operacionais na derivação.
             .neq("status", "arquivado")
             .order("updated_at", { ascending: true })
             .order("id", { ascending: true })
@@ -314,7 +316,9 @@ function Painel() {
         ),
       );
       if (req !== requisicaoRef.current) return;
-      const candidatos = (processes ?? []).filter((p) => p.updated_at < cutoffParalisacao);
+      const candidatos = (processes ?? []).filter(
+        (p) => p.status !== "concluido" && p.updated_at < cutoffParalisacao,
+      );
       if (candidatos.length > 0) {
         const ultimas = new Map<string, string>();
         for (let i = 0; i < candidatos.length; i += 100) {
@@ -438,15 +442,22 @@ function Painel() {
     const processosVisiveis = showTestData ? (dados.processes ?? []) : particaoProcessos.visible;
     const geradosVisiveis = showTestData ? (dados.generated ?? []) : particaoGerados.visible;
     const contratosVigentes = contratosVisiveis.filter((c) => c.status === "vigente");
+    const processosOperacionaisVisiveis = processosVisiveis.filter(
+      (p) => p.status !== "concluido" && p.status !== "arquivado",
+    );
 
     const pipeline =
       dados.processes === null
         ? null
-        : resumirEsteiraProcessos(processosVisiveis, session?.user.id);
+        : resumirEsteiraProcessos(processosOperacionaisVisiveis, session?.user.id);
     const stalledProcesses =
       dados.processes === null
         ? null
-        : listarProcessosParados(processosVisiveis, dados.atividadesProcessos, new Date());
+        : listarProcessosParados(
+            processosOperacionaisVisiveis,
+            dados.atividadesProcessos,
+            new Date(),
+          );
 
     const radarGestor =
       dados.contracts === null
