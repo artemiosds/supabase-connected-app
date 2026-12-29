@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useRouterState } from "@tanstack/react-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   AlertTriangle,
@@ -16,13 +16,21 @@ import {
   Users,
 } from "lucide-react";
 import { MyTasks } from "@/components/dashboard/my-tasks";
+import { CounterValue } from "@/components/counter-value";
+import { TestDataVisibilityToggle } from "@/components/test-data-visibility";
+import { useTestDataVisibility } from "@/hooks/use-test-data-visibility";
+import {
+  hasExplicitTestMarker,
+  isTestContract,
+  isTestGeneratedDocument,
+  isTestProcess,
+  isTestSupplierDocument,
+  partitionTestData,
+  testSupplierIdSet,
+} from "@/lib/test-data-visibility";
 import { ExecutivePipelineCard } from "@/components/dashboard/executive-pipeline-card";
 import { ManagerRadarCard } from "@/components/dashboard/manager-radar-card";
-import {
-  consolidarRadarGestor,
-  type ContratoRadarInput,
-  type ResumoRadarGestor,
-} from "@/lib/manager-radar-helper";
+import { consolidarRadarGestor, type ResumoRadarGestor } from "@/lib/manager-radar-helper";
 import {
   avaliarProntidaoSecretaria,
   resumirEsteiraProcessos,
@@ -33,7 +41,7 @@ import {
 import { useAuth } from "@/hooks/use-auth";
 import { useTenant } from "@/hooks/use-tenant";
 import { isCommercialModuleEnabled } from "@/lib/commercial-access";
-import { dataHojeLocalISO } from "@/lib/contratacao";
+import { dataHojeLocalISO, formatarMoeda } from "@/lib/contratacao";
 import { carregarTodasAsPaginas, db } from "@/lib/db";
 import {
   DIAS_PROCESSO_PARADO,
@@ -66,23 +74,72 @@ type Indicadores = {
   prontidao: ResultadoProntidaoSecretaria | null;
 };
 
+type FornecedorPainel = { id: string; legal_name: string; trade_name: string | null };
+type DocumentoPainel = {
+  id: string;
+  title: string;
+  supplier_id: string;
+  expires_at: string | null;
+};
+type ContratoPainel = {
+  id: string;
+  number: string;
+  object: string | null;
+  supplier_id: string | null;
+  end_date: string;
+  status: string;
+  total_value: number;
+};
+type GeradoPainel = {
+  id: string;
+  title: string;
+  supplier_id: string | null;
+  contract_id: string | null;
+  process_id: string | null;
+};
+type EmpenhoPainel = {
+  id: string;
+  contract_id: string;
+  number: string;
+  amount: number;
+  status: string;
+};
+
+/**
+ * Coleções carregadas uma vez; contadores, radar, esteira, processos parados
+ * e saldo/empenhos derivam delas já segregando os dados de teste. Assim a
+ * alternância "Mostrar dados de teste" recalcula a tela sem nova consulta e
+ * nenhum número mistura registro de teste com registro real.
+ * `null` = fonte indisponível (módulo desligado ou erro), distinto de zero.
+ */
+type DadosPainel = {
+  suppliers: FornecedorPainel[] | null;
+  documents: DocumentoPainel[] | null;
+  contracts: ContratoPainel[] | null;
+  generated: GeradoPainel[] | null;
+  members: number | null;
+  processes: ProcessoResumoPainel[] | null;
+  atividadesProcessos: { process_id: string; updated_at: string }[];
+  empenhos: EmpenhoPainel[] | null;
+  prontidao: ResultadoProntidaoSecretaria | null;
+  tenantRadar: {
+    trade_name?: string | null | undefined;
+    manager_name?: string | null | undefined;
+    ibge_code?: string | null | undefined;
+  } | null;
+  hoje: string;
+  limite: string;
+};
+
 function Painel() {
   const { session } = useAuth();
   const { selecionado, loading: carregandoTenant, bancoPendente, erro: erroTenant } = useTenant();
-  const [indicadores, setIndicadores] = useState<Indicadores>({
-    suppliers: null,
-    documents: null,
-    expired: null,
-    expiring: null,
-    contractsExpired: null,
-    contractsExpiring: null,
-    members: null,
-    generated: null,
-    stalledProcesses: null,
-    pipeline: null,
-    prontidao: null,
-  });
+  const { showTestData, setShowTestData } = useTestDataVisibility();
+  const [dados, setDados] = useState<DadosPainel | null>(null);
   const [loading, setLoading] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const requisicaoRef = useRef(0);
+  const detalhesComplementaresRef = useRef<HTMLDetailsElement>(null);
   const dashboardHash = useRouterState({ select: (state) => state.location.hash });
   const ultimoDestino = useRef("");
   useEffect(() => {
@@ -96,6 +153,11 @@ function Painel() {
       )
     )
       return;
+    // Indicadores e processos parados vivem na seção complementar recolhida:
+    // abrir antes de focar para o atalho continuar funcionando.
+    if (dashboardHash !== "minhas-tarefas-titulo" && detalhesComplementaresRef.current) {
+      detalhesComplementaresRef.current.open = true;
+    }
     const destino = document.getElementById(dashboardHash);
     if (!destino) return;
     const chave = `${selecionado.id}:${dashboardHash}`;
@@ -106,9 +168,6 @@ function Painel() {
     destino.focus({ preventScroll: true });
     destino.scrollIntoView({ block: "start" });
   }, [dashboardHash, carregandoTenant, loading, selecionado]);
-  const [erro, setErro] = useState<string | null>(null);
-  const [radarGestor, setRadarGestor] = useState<ResumoRadarGestor | null>(null);
-  const requisicaoRef = useRef(0);
 
   const moduloFornecedores = selecionado
     ? isCommercialModuleEnabled(selecionado.enabled_modules, "fornecedores")
@@ -123,20 +182,7 @@ function Painel() {
   const carregar = useCallback(async () => {
     const req = ++requisicaoRef.current;
     if (!selecionado?.id) {
-      setIndicadores({
-        suppliers: null,
-        documents: null,
-        expired: null,
-        expiring: null,
-        contractsExpired: null,
-        contractsExpiring: null,
-        members: null,
-        generated: null,
-        stalledProcesses: null,
-        pipeline: null,
-        prontidao: null,
-      });
-      setRadarGestor(null);
+      setDados(null);
       setErro(null);
       setLoading(false);
       return;
@@ -152,222 +198,333 @@ function Painel() {
     const cutoffParalisacao = new Date(
       agora.getTime() - DIAS_PROCESSO_PARADO * 86_400_000,
     ).toISOString();
+    const tenantId = selecionado.id;
+    const failures: string[] = [];
 
-    const okEmpty = Promise.resolve({ error: null, count: null as number | null });
+    async function tentar<T>(rotulo: string, promessa: Promise<T>): Promise<T | null> {
+      try {
+        return await promessa;
+      } catch {
+        failures.push(rotulo);
+        return null;
+      }
+    }
 
-    const [s, d, expired, expiring, cExpired, cExpiring, m, g, tenantRes, complianceRes] =
+    const [suppliers, documents, contracts, generated, membersRes, tenantRes, complianceRes] =
       await Promise.all([
-        moduloFornecedores
-          ? db
+        // Fornecedores são lidos mesmo com o módulo desligado: é o vínculo que
+        // identifica contrato/documento de teste sem marcador no próprio número.
+        tentar(
+          "fornecedores",
+          carregarTodasAsPaginas<FornecedorPainel>((from, to) =>
+            db
               .from("suppliers")
-              .select("id", { count: "exact", head: true })
-              .eq("tenant_id", selecionado.id)
-          : okEmpty,
+              .select("id, legal_name, trade_name")
+              .eq("tenant_id", tenantId)
+              .order("id")
+              .range(from, to),
+          ),
+        ),
         moduloDocumentos
-          ? db
-              .from("supplier_documents")
-              .select("id", { count: "exact", head: true })
-              .eq("tenant_id", selecionado.id)
-              .eq("status", "active")
-          : okEmpty,
+          ? tentar(
+              "documentos",
+              carregarTodasAsPaginas<DocumentoPainel>((from, to) =>
+                db
+                  .from("supplier_documents")
+                  .select("id, title, supplier_id, expires_at")
+                  .eq("tenant_id", tenantId)
+                  .eq("status", "active")
+                  .order("id")
+                  .range(from, to),
+              ),
+            )
+          : Promise.resolve(null),
+        tentar(
+          "contratos",
+          carregarTodasAsPaginas<ContratoPainel>((from, to) =>
+            db
+              .from("contracts")
+              .select("id, number, object, supplier_id, end_date, status, total_value")
+              .eq("tenant_id", tenantId)
+              .order("id")
+              .range(from, to),
+          ),
+        ),
         moduloDocumentos
-          ? db
-              .from("supplier_documents")
-              .select("id", { count: "exact", head: true })
-              .eq("tenant_id", selecionado.id)
-              .eq("status", "active")
-              .not("expires_at", "is", null)
-              .lt("expires_at", hoje)
-          : okEmpty,
-        moduloDocumentos
-          ? db
-              .from("supplier_documents")
-              .select("id", { count: "exact", head: true })
-              .eq("tenant_id", selecionado.id)
-              .eq("status", "active")
-              .not("expires_at", "is", null)
-              .gte("expires_at", hoje)
-              .lte("expires_at", limite)
-          : okEmpty,
-        db
-          .from("contracts")
-          .select("id", { count: "exact", head: true })
-          .eq("tenant_id", selecionado.id)
-          .eq("status", "vigente")
-          .lt("end_date", hoje),
-        db
-          .from("contracts")
-          .select("id", { count: "exact", head: true })
-          .eq("tenant_id", selecionado.id)
-          .eq("status", "vigente")
-          .gte("end_date", hoje)
-          .lte("end_date", limite),
+          ? tentar(
+              "documentos gerados",
+              carregarTodasAsPaginas<GeradoPainel>((from, to) =>
+                db
+                  .from("generated_documents")
+                  .select("id, title, supplier_id, contract_id, process_id")
+                  .eq("tenant_id", tenantId)
+                  .order("id")
+                  .range(from, to),
+              ),
+            )
+          : Promise.resolve(null),
         db
           .from("tenant_memberships")
           .select("id", { count: "exact", head: true })
-          .eq("tenant_id", selecionado.id)
+          .eq("tenant_id", tenantId)
           .eq("status", "active"),
-        moduloDocumentos
-          ? db
-              .from("generated_documents")
-              .select("id", { count: "exact", head: true })
-              .eq("tenant_id", selecionado.id)
-          : okEmpty,
         db
           .from("tenants")
           .select("trade_name, manager_name, ibge_code")
-          .eq("id", selecionado.id)
+          .eq("id", tenantId)
           .maybeSingle(),
         db
           .from("tenant_procurement_compliance")
           .select("tenant_id")
-          .eq("tenant_id", selecionado.id)
+          .eq("tenant_id", tenantId)
           .maybeSingle(),
       ]);
 
     if (req !== requisicaoRef.current) return;
 
-    // A consulta dos contratos não depende da análise de paralisação dos processos.
-    const contratosRadar = carregarTodasAsPaginas<ContratoRadarInput>((from, to) =>
+    // Empenhos alimentam o bloco de saldo da primeira tela. Fonte ausente
+    // (migration pendente) apenas omite o bloco, sem derrubar o Painel.
+    const empenhos = await carregarTodasAsPaginas<EmpenhoPainel>((from, to) =>
       db
-        .from("contracts")
-        .select("id, number, end_date, status, total_value")
-        .eq("tenant_id", selecionado.id)
-        .eq("status", "vigente")
+        .from("contract_commitments")
+        .select("id, contract_id, number, amount, status")
+        .eq("tenant_id", tenantId)
         .order("id")
         .range(from, to),
-    ).then(
-      (rows) => ({ rows, error: null }),
-      (error: unknown) => ({ rows: [], error }),
-    );
+    ).catch(() => null);
+    if (req !== requisicaoRef.current) return;
 
-    let stalledProcesses: ProcessoParado[] | null = null;
-    let pipeline: ResumoEsteiraPainel | null = null;
-    let processError: string | null = null;
-
+    let processes: ProcessoResumoPainel[] | null = null;
+    let atividadesProcessos: { process_id: string; updated_at: string }[] = [];
     if (moduloProcessos) {
-      try {
-        const processosRows = await carregarTodasAsPaginas<ProcessoResumoPainel>((from, to) =>
+      processes = await tentar(
+        "processos",
+        carregarTodasAsPaginas<ProcessoResumoPainel>((from, to) =>
           db
             .from("procurement_processes")
             .select(
               "id, number, title, stage, status, responsible_user_id, responsible_name, estimated_value, due_date, updated_at",
             )
-            .eq("tenant_id", selecionado.id)
+            .eq("tenant_id", tenantId)
             .neq("status", "concluido")
             .neq("status", "arquivado")
             .order("updated_at", { ascending: true })
             .order("id", { ascending: true })
             .range(from, to),
-        );
-
-        if (req !== requisicaoRef.current) return;
-
-        pipeline = resumirEsteiraProcessos(processosRows, session?.user.id);
-        const processosParadosCandidatos = processosRows.filter(
-          (p) => p.updated_at < cutoffParalisacao,
-        );
-
-        if (processosParadosCandidatos.length === 0) {
-          stalledProcesses = [];
-        } else {
-          const ultimas = new Map<string, string>();
-          for (let i = 0; i < processosParadosCandidatos.length; i += 100) {
-            const grupo = processosParadosCandidatos.slice(i, i + 100);
-            const primeiro = grupo[0];
-            if (!primeiro) continue;
-            const idsChunk = grupo.map((p) => p.id);
-            // Os processos estão em ordem cronológica. Datas anteriores não mudam o resultado.
-            const chunkRows = await carregarTodasAsPaginas<{
-              process_id: string;
-              updated_at: string;
-            }>((from, to) =>
+        ),
+      );
+      if (req !== requisicaoRef.current) return;
+      const candidatos = (processes ?? []).filter((p) => p.updated_at < cutoffParalisacao);
+      if (candidatos.length > 0) {
+        const ultimas = new Map<string, string>();
+        for (let i = 0; i < candidatos.length; i += 100) {
+          const grupo = candidatos.slice(i, i + 100);
+          const primeiro = grupo[0];
+          if (!primeiro) continue;
+          const idsChunk = grupo.map((p) => p.id);
+          // Os processos estão em ordem cronológica. Datas anteriores não mudam o resultado.
+          const chunkRows = await tentar(
+            "atividade dos processos",
+            carregarTodasAsPaginas<{ process_id: string; updated_at: string }>((from, to) =>
               db
                 .from("process_items")
                 .select("process_id, updated_at")
-                .eq("tenant_id", selecionado.id)
+                .eq("tenant_id", tenantId)
                 .in("process_id", idsChunk)
                 .gt("updated_at", primeiro.updated_at)
                 .order("id")
                 .range(from, to),
-            );
-            if (req !== requisicaoRef.current) return;
-            for (const row of chunkRows) {
-              const anterior = ultimas.get(row.process_id);
-              if (!anterior || Date.parse(row.updated_at) > Date.parse(anterior)) {
-                ultimas.set(row.process_id, row.updated_at);
-              }
+            ),
+          );
+          if (req !== requisicaoRef.current) return;
+          for (const row of chunkRows ?? []) {
+            const anterior = ultimas.get(row.process_id);
+            if (!anterior || Date.parse(row.updated_at) > Date.parse(anterior)) {
+              ultimas.set(row.process_id, row.updated_at);
             }
           }
-          const atividades = Array.from(ultimas, ([process_id, updated_at]) => ({
-            process_id,
-            updated_at,
-          }));
-          stalledProcesses = listarProcessosParados(processosParadosCandidatos, atividades, agora);
         }
-      } catch (err) {
-        processError = err instanceof Error ? err.message : String(err);
+        atividadesProcessos = Array.from(ultimas, ([process_id, updated_at]) => ({
+          process_id,
+          updated_at,
+        }));
       }
     }
 
     if (req !== requisicaoRef.current) return;
-
-    let radarConsolidado: ResumoRadarGestor | null = null;
-    try {
-      const result = await contratosRadar;
-      if (req !== requisicaoRef.current) return;
-      if (result.error) throw result.error;
-      const contratosRows = result.rows;
-
-      radarConsolidado = consolidarRadarGestor({
-        tenant: {
-          id: selecionado.id,
-          trade_name: tenantRes.data?.trade_name,
-          manager_name: tenantRes.data?.manager_name,
-          ibge_code: tenantRes.data?.ibge_code,
-        },
-        contratos: contratosRows,
-        processosParadosTotal: stalledProcesses?.length ?? null,
-        dataBaseISO: hoje,
-      });
-    } catch (err) {
-      console.error("Falha ao consolidar radar do gestor:", err);
-    }
-    if (req !== requisicaoRef.current) return;
-    setRadarGestor(radarConsolidado);
-
-    const failures = [s, d, expired, expiring, m, g]
-      .filter((x) => x.error)
-      .map((x) => x.error?.message ?? "");
-    if (processError) failures.push(processError);
-
+    if (membersRes.error) failures.push("servidores vinculados");
     const prontidao =
       !tenantRes.error && !complianceRes.error
         ? avaliarProntidaoSecretaria(tenantRes.data, Boolean(complianceRes.data))
         : null;
 
-    setIndicadores({
-      suppliers: !moduloFornecedores || s.error ? null : (s.count ?? 0),
-      documents: !moduloDocumentos || d.error ? null : (d.count ?? 0),
-      expired: !moduloDocumentos || expired.error ? null : (expired.count ?? 0),
-      expiring: !moduloDocumentos || expiring.error ? null : (expiring.count ?? 0),
-      contractsExpired: cExpired.error ? null : (cExpired.count ?? 0),
-      contractsExpiring: cExpiring.error ? null : (cExpiring.count ?? 0),
-      members: m.error ? null : (m.count ?? 0),
-      generated: !moduloDocumentos || g.error ? null : (g.count ?? 0),
-      stalledProcesses,
-      pipeline,
+    setDados({
+      suppliers,
+      documents,
+      contracts,
+      generated,
+      members: membersRes.error ? null : (membersRes.count ?? 0),
+      processes,
+      atividadesProcessos,
+      empenhos,
       prontidao,
+      tenantRadar: tenantRes.error ? null : tenantRes.data,
+      hoje,
+      limite,
     });
     if (failures.length) {
       setErro("Alguns indicadores não puderam ser consultados com as permissões deste perfil.");
     }
     setLoading(false);
-  }, [selecionado?.id, moduloFornecedores, moduloDocumentos, moduloProcessos, session?.user.id]);
+  }, [selecionado?.id, moduloDocumentos, moduloProcessos]);
 
   useEffect(() => {
     void carregar();
   }, [carregar]);
+
+  const derivado = useMemo(() => {
+    const vazio: Indicadores = {
+      suppliers: null,
+      documents: null,
+      expired: null,
+      expiring: null,
+      contractsExpired: null,
+      contractsExpiring: null,
+      members: null,
+      generated: null,
+      stalledProcesses: null,
+      pipeline: null,
+      prontidao: null,
+    };
+    if (!dados || !selecionado) {
+      return {
+        indicadores: vazio,
+        radarGestor: null as ResumoRadarGestor | null,
+        registrosTesteOcultos: 0,
+        saldo: null as {
+          contratosSemEmpenho: number;
+          empenhosAtivos: number;
+          valorEmpenhado: number;
+        } | null,
+      };
+    }
+
+    const idsFornecedoresTeste = testSupplierIdSet(dados.suppliers ?? []);
+    const particaoFornecedores = partitionTestData(dados.suppliers ?? [], (fornecedor) =>
+      idsFornecedoresTeste.has(fornecedor.id),
+    );
+    const particaoDocumentos = partitionTestData(dados.documents ?? [], (documento) =>
+      isTestSupplierDocument(documento, idsFornecedoresTeste),
+    );
+    const particaoContratos = partitionTestData(dados.contracts ?? [], (contrato) =>
+      isTestContract(contrato, idsFornecedoresTeste),
+    );
+    const particaoProcessos = partitionTestData(dados.processes ?? [], isTestProcess);
+    const idsContratosTeste = new Set(particaoContratos.testRecords.map((c) => c.id));
+    const idsProcessosTeste = new Set(particaoProcessos.testRecords.map((p) => p.id));
+    const particaoGerados = partitionTestData(dados.generated ?? [], (documento) =>
+      isTestGeneratedDocument(documento, {
+        testSupplierIds: idsFornecedoresTeste,
+        testContractIds: idsContratosTeste,
+        testProcessIds: idsProcessosTeste,
+      }),
+    );
+
+    const fornecedoresVisiveis = showTestData
+      ? (dados.suppliers ?? [])
+      : particaoFornecedores.visible;
+    const documentosVisiveis = showTestData ? (dados.documents ?? []) : particaoDocumentos.visible;
+    const contratosVisiveis = showTestData ? (dados.contracts ?? []) : particaoContratos.visible;
+    const processosVisiveis = showTestData ? (dados.processes ?? []) : particaoProcessos.visible;
+    const geradosVisiveis = showTestData ? (dados.generated ?? []) : particaoGerados.visible;
+    const contratosVigentes = contratosVisiveis.filter((c) => c.status === "vigente");
+
+    const pipeline =
+      dados.processes === null
+        ? null
+        : resumirEsteiraProcessos(processosVisiveis, session?.user.id);
+    const stalledProcesses =
+      dados.processes === null
+        ? null
+        : listarProcessosParados(processosVisiveis, dados.atividadesProcessos, new Date());
+
+    const radarGestor =
+      dados.contracts === null
+        ? null
+        : consolidarRadarGestor({
+            tenant: { id: selecionado.id, ...dados.tenantRadar },
+            contratos: contratosVigentes,
+            processosParadosTotal: stalledProcesses?.length ?? null,
+            dataBaseISO: dados.hoje,
+          });
+
+    let saldo: {
+      contratosSemEmpenho: number;
+      empenhosAtivos: number;
+      valorEmpenhado: number;
+    } | null = null;
+    if (dados.empenhos !== null && dados.contracts !== null) {
+      const idsContratosVisiveis = new Set(contratosVisiveis.map((c) => c.id));
+      const empenhosVisiveis = dados.empenhos.filter(
+        (empenho) =>
+          showTestData ||
+          (idsContratosVisiveis.has(empenho.contract_id) && !hasExplicitTestMarker(empenho.number)),
+      );
+      const empenhosAtivos = empenhosVisiveis.filter((empenho) => empenho.status === "active");
+      const contratosComEmpenho = new Set(empenhosAtivos.map((empenho) => empenho.contract_id));
+      saldo = {
+        contratosSemEmpenho: contratosVigentes.filter((c) => !contratosComEmpenho.has(c.id)).length,
+        empenhosAtivos: empenhosAtivos.length,
+        valorEmpenhado: empenhosAtivos.reduce(
+          (total, empenho) => total + Number(empenho.amount || 0),
+          0,
+        ),
+      };
+    }
+
+    return {
+      indicadores: {
+        suppliers:
+          !moduloFornecedores || dados.suppliers === null ? null : fornecedoresVisiveis.length,
+        documents: dados.documents === null ? null : documentosVisiveis.length,
+        expired:
+          dados.documents === null
+            ? null
+            : documentosVisiveis.filter((d) => d.expires_at && d.expires_at < dados.hoje).length,
+        expiring:
+          dados.documents === null
+            ? null
+            : documentosVisiveis.filter(
+                (d) => d.expires_at && d.expires_at >= dados.hoje && d.expires_at <= dados.limite,
+              ).length,
+        contractsExpired:
+          dados.contracts === null
+            ? null
+            : contratosVigentes.filter((c) => c.end_date < dados.hoje).length,
+        contractsExpiring:
+          dados.contracts === null
+            ? null
+            : contratosVigentes.filter(
+                (c) => c.end_date >= dados.hoje && c.end_date <= dados.limite,
+              ).length,
+        members: dados.members,
+        generated: dados.generated === null ? null : geradosVisiveis.length,
+        stalledProcesses,
+        pipeline,
+        prontidao: dados.prontidao,
+      } satisfies Indicadores,
+      radarGestor,
+      registrosTesteOcultos:
+        (moduloFornecedores ? particaoFornecedores.hiddenCount : 0) +
+        particaoDocumentos.hiddenCount +
+        particaoContratos.hiddenCount +
+        particaoGerados.hiddenCount +
+        particaoProcessos.hiddenCount,
+      saldo,
+    };
+  }, [dados, selecionado, session?.user.id, showTestData, moduloFornecedores]);
+  const indicadores = derivado.indicadores;
+  const radarGestor = derivado.radarGestor;
 
   if (carregandoTenant)
     return (
@@ -412,8 +569,8 @@ function Painel() {
   ] as const;
 
   return (
-    <div className="mx-auto w-full max-w-[1480px] space-y-8 pb-10">
-      <section className="relative isolate overflow-hidden rounded-[28px] border border-primary/30 bg-primary px-5 py-7 text-primary-foreground shadow-[0_22px_60px_-38px_rgba(0,0,0,0.5)] sm:px-8 sm:py-9 lg:px-10 lg:py-10">
+    <div className="mx-auto w-full max-w-[1480px] space-y-6 pb-10">
+      <section className="relative isolate overflow-hidden rounded-[28px] border border-primary/30 bg-primary px-5 py-6 text-primary-foreground shadow-[0_22px_60px_-38px_rgba(0,0,0,0.5)] sm:px-8 sm:py-7 lg:px-10">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute -right-20 -top-32 size-[340px] rounded-full border border-primary-foreground/15"
@@ -518,6 +675,13 @@ function Painel() {
         </div>
       </section>
 
+      {selecionado && (
+        <TestDataVisibilityToggle
+          showTestData={showTestData}
+          onShowTestDataChange={setShowTestData}
+          hiddenCount={derivado.registrosTesteOcultos}
+        />
+      )}
       {bancoPendente && (
         <Alert variant="destructive">
           <AlertTitle>Estrutura pendente</AlertTitle>
@@ -607,209 +771,248 @@ function Painel() {
             </Card>
           )}
 
-          {radarGestor && <ManagerRadarCard radar={radarGestor} loading={loading} />}
-
           {session?.user.id && (
             <MyTasks
               key={`${selecionado.id}:${session.user.id}`}
               tenantId={selecionado.id}
               userId={session.user.id}
+              showTestData={showTestData}
             />
           )}
 
-          {moduloProcessos && indicadores.pipeline && indicadores.pipeline.totalAtivos > 0 && (
-            <ExecutivePipelineCard resumo={indicadores.pipeline} />
-          )}
-
-          <section aria-labelledby="indicadores-titulo" className="space-y-4">
-            <div className="flex flex-wrap items-end justify-between gap-3">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.17em] text-primary">
-                  Visão da Secretaria
-                </p>
-                <h2
-                  id="indicadores-titulo"
-                  className="mt-1 text-xl font-semibold tracking-tight sm:text-2xl"
-                >
-                  Indicadores de gestão
-                </h2>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Os principais números da operação, organizados para consulta rápida.
-                </p>
-              </div>
-              <span className="inline-flex items-center gap-1.5 rounded-full border bg-card px-3 py-1.5 text-xs text-muted-foreground">
-                <Activity className="size-3.5" aria-hidden="true" />
-                Dados da Secretaria ativa
-              </span>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              {metricas.map((metrica) => {
-                const Icon = metrica.icon;
-                return (
-                  <Card
-                    key={metrica.label}
-                    className="group relative overflow-hidden rounded-2xl border-border/70 bg-card/90 shadow-2xs transition-all duration-200 hover:-translate-y-1 hover:border-primary/40 hover:bg-card hover:shadow-md"
-                  >
-                    <CardContent className="p-5 sm:p-6">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex size-11 items-center justify-center rounded-xl border border-primary/15 bg-primary/10 text-primary transition-transform duration-200 group-hover:scale-105 group-hover:bg-primary/15">
-                          <Icon className="size-5" aria-hidden="true" />
-                        </div>
-                        <ArrowUpRight
-                          className="size-4 text-muted-foreground/40 transition-all duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-primary"
-                          aria-hidden="true"
-                        />
-                      </div>
-                      <p className="mt-5 text-xs font-medium text-muted-foreground">
-                        {metrica.label}
-                      </p>
-                      {loading ? (
-                        <Skeleton className="my-1 h-8 w-20" />
-                      ) : (
-                        <p className="mt-1 text-3xl font-bold tracking-tight tabular-nums">
-                          {metrica.value ?? "—"}
-                        </p>
-                      )}
-                      <div className="mt-4 border-t border-border/60 pt-3">
-                        <Link
-                          to={metrica.href}
-                          className="inline-flex min-h-8 items-center gap-1.5 rounded-md px-1.5 py-1 text-xs font-semibold text-primary transition-colors hover:bg-primary/5 hover:underline"
-                        >
-                          {metrica.action}
-                          <ArrowRight
-                            className="size-3.5 transition-transform duration-200 group-hover:translate-x-0.5"
-                            aria-hidden="true"
-                          />
-                        </Link>
-                        <p className="px-1.5 text-xs text-muted-foreground">{metrica.helper}</p>
-                      </div>
-                    </CardContent>
-                  </Card>
-                );
-              })}
-            </div>
-          </section>
-
-          <section
-            aria-labelledby="processos-parados-titulo"
-            className="overflow-hidden rounded-2xl border border-border/75 bg-card shadow-sm"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 bg-muted/20 px-5 py-5 sm:px-7">
-              <div className="flex items-center gap-3">
-                <div className="flex size-11 items-center justify-center rounded-xl border border-warning/20 bg-warning/10 text-warning">
-                  <AlertTriangle className="size-5" aria-hidden="true" />
-                </div>
+          {derivado.saldo &&
+            (derivado.saldo.contratosSemEmpenho > 0 || derivado.saldo.empenhosAtivos > 0) && (
+              <section
+                aria-labelledby="saldo-empenhos-titulo"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/75 bg-card px-5 py-4 shadow-sm"
+              >
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.15em] text-muted-foreground">
-                    Monitoramento de fluxo
-                  </p>
-                  <h2
-                    id="processos-parados-titulo"
-                    className="mt-0.5 text-lg font-semibold tracking-tight"
-                  >
-                    Processos sem movimentação
+                  <h2 id="saldo-empenhos-titulo" className="text-base font-semibold">
+                    Saldo e empenhos
                   </h2>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {derivado.saldo.contratosSemEmpenho > 0
+                      ? `${derivado.saldo.contratosSemEmpenho} contrato(s) vigente(s) sem empenho ativo. `
+                      : "Todos os contratos vigentes têm empenho ativo. "}
+                    {derivado.saldo.empenhosAtivos} empenho(s) ativo(s),{" "}
+                    {formatarMoeda(derivado.saldo.valorEmpenhado)} empenhados.
+                  </p>
                 </div>
-              </div>
-              <Badge variant="outline" className="bg-card">
-                Mais de {DIAS_PROCESSO_PARADO} dias
-              </Badge>
-            </div>
-            <div className="px-5 py-5 sm:px-7">
-              {loading ? (
-                <div
-                  className="space-y-3"
-                  role="status"
-                  aria-label="Verificando a atividade dos processos"
-                >
-                  <Skeleton className="h-14 w-full rounded-xl" />
-                  <Skeleton className="h-14 w-full rounded-xl" />
-                  <Skeleton className="h-14 w-full rounded-xl" />
-                </div>
-              ) : !moduloProcessos ? (
-                <Alert>
-                  <AlertTitle>Módulo de processos desativado</AlertTitle>
-                  <AlertDescription>
-                    Habilite o módulo de Processos no plano desta Secretaria para acompanhar a
-                    esteira de contratações e alertas de estagnação.
-                  </AlertDescription>
-                </Alert>
-              ) : indicadores.stalledProcesses === null ? (
-                <Alert>
-                  <AlertTitle>Alerta indisponível</AlertTitle>
-                  <AlertDescription>
-                    Não foi possível consultar a atividade dos processos com as permissões atuais.
-                  </AlertDescription>
-                </Alert>
-              ) : indicadores.stalledProcesses.length === 0 ? (
-                <EmptyState
-                  icon={CheckCircle2}
-                  title="Nenhum processo parado"
-                  description="Todos os processos administrativos em andamento estão com movimentação recente dentro do prazo legal."
-                  className="border-none bg-transparent py-8"
-                />
-              ) : (
-                <div className="space-y-3">
-                  {indicadores.stalledProcesses.slice(0, 5).map((processo) => (
-                    <div
-                      key={processo.id}
-                      className="group flex flex-col gap-3 rounded-xl border border-destructive/20 bg-destructive/[0.03] p-4 transition-all duration-200 hover:border-destructive/35 hover:bg-destructive/[0.06] sm:flex-row sm:items-center sm:justify-between"
+                <Button asChild variant="outline">
+                  <Link to="/contratos">
+                    Ver contratos e saldo <ArrowRight className="size-4" aria-hidden />
+                  </Link>
+                </Button>
+              </section>
+            )}
+
+          <details
+            ref={detalhesComplementaresRef}
+            className="rounded-2xl border border-border/75 bg-card/60 px-5 py-4"
+          >
+            <summary className="cursor-pointer rounded-md text-sm font-semibold focus-visible:outline-2 focus-visible:outline-ring">
+              Visão complementar — Radar do Gestor, esteira de processos, indicadores e processos
+              parados
+            </summary>
+            <div className="space-y-6 pt-5">
+              {radarGestor && <ManagerRadarCard radar={radarGestor} loading={loading} />}
+
+              {moduloProcessos && indicadores.pipeline && indicadores.pipeline.totalAtivos > 0 && (
+                <ExecutivePipelineCard resumo={indicadores.pipeline} />
+              )}
+
+              <section aria-labelledby="indicadores-titulo" className="space-y-4">
+                <div className="flex flex-wrap items-end justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-[0.17em] text-primary">
+                      Visão da Secretaria
+                    </p>
+                    <h2
+                      id="indicadores-titulo"
+                      className="mt-1 text-xl font-semibold tracking-tight sm:text-2xl"
                     >
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-semibold text-foreground">
-                            Processo nº {processo.number}
-                          </span>
-                          <Badge
-                            variant="outline"
-                            className="border-destructive/30 bg-destructive/10 font-medium text-destructive shadow-2xs"
-                          >
-                            {processo.diasSemAtividade} dias sem movimentação
-                          </Badge>
-                        </div>
-                        <p className="mt-1 line-clamp-1 text-sm text-muted-foreground">
-                          {processo.title}
-                        </p>
-                        <p className="mt-1 text-xs text-muted-foreground/90">
-                          Etapa:{" "}
-                          <span className="font-medium text-foreground">{processo.stage}</span>
-                          {processo.responsible_name ? (
-                            <>
-                              {" · Responsável: "}
-                              <span className="font-medium text-foreground">
-                                {processo.responsible_name}
+                      Indicadores de gestão
+                    </h2>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      Os principais números da operação, organizados para consulta rápida.
+                    </p>
+                  </div>
+                  <span className="inline-flex items-center gap-1.5 rounded-full border bg-card px-3 py-1.5 text-xs text-muted-foreground">
+                    <Activity className="size-3.5" aria-hidden="true" />
+                    Dados da Secretaria ativa
+                  </span>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                  {metricas.map((metrica) => {
+                    const Icon = metrica.icon;
+                    return (
+                      <Card
+                        key={metrica.label}
+                        className="group relative overflow-hidden rounded-2xl border-border/70 bg-card/90 shadow-2xs transition-all duration-200 hover:-translate-y-1 hover:border-primary/40 hover:bg-card hover:shadow-md"
+                      >
+                        <CardContent className="p-5 sm:p-6">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="flex size-11 items-center justify-center rounded-xl border border-primary/15 bg-primary/10 text-primary transition-transform duration-200 group-hover:scale-105 group-hover:bg-primary/15">
+                              <Icon className="size-5" aria-hidden="true" />
+                            </div>
+                            <ArrowUpRight
+                              className="size-4 text-muted-foreground/40 transition-all duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-primary"
+                              aria-hidden="true"
+                            />
+                          </div>
+                          <p className="mt-5 text-xs font-medium text-muted-foreground">
+                            {metrica.label}
+                          </p>
+                          <p className="mt-1 text-3xl font-bold tracking-tight tabular-nums">
+                            <CounterValue
+                              value={metrica.value ?? 0}
+                              loading={loading}
+                              error={!loading && metrica.value === null}
+                            />
+                          </p>
+                          <div className="mt-4 border-t border-border/60 pt-3">
+                            <Link
+                              to={metrica.href}
+                              className="inline-flex min-h-8 items-center gap-1.5 rounded-md px-1.5 py-1 text-xs font-semibold text-primary transition-colors hover:bg-primary/5 hover:underline"
+                            >
+                              {metrica.action}
+                              <ArrowRight
+                                className="size-3.5 transition-transform duration-200 group-hover:translate-x-0.5"
+                                aria-hidden="true"
+                              />
+                            </Link>
+                            <p className="px-1.5 text-xs text-muted-foreground">{metrica.helper}</p>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    );
+                  })}
+                </div>
+              </section>
+
+              <section
+                aria-labelledby="processos-parados-titulo"
+                className="overflow-hidden rounded-2xl border border-border/75 bg-card shadow-sm"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 bg-muted/20 px-5 py-5 sm:px-7">
+                  <div className="flex items-center gap-3">
+                    <div className="flex size-11 items-center justify-center rounded-xl border border-warning/20 bg-warning/10 text-warning">
+                      <AlertTriangle className="size-5" aria-hidden="true" />
+                    </div>
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-[0.15em] text-muted-foreground">
+                        Monitoramento de fluxo
+                      </p>
+                      <h2
+                        id="processos-parados-titulo"
+                        className="mt-0.5 text-lg font-semibold tracking-tight"
+                      >
+                        Processos sem movimentação
+                      </h2>
+                    </div>
+                  </div>
+                  <Badge variant="outline" className="bg-card">
+                    Mais de {DIAS_PROCESSO_PARADO} dias
+                  </Badge>
+                </div>
+                <div className="px-5 py-5 sm:px-7">
+                  {loading ? (
+                    <div
+                      className="space-y-3"
+                      role="status"
+                      aria-label="Verificando a atividade dos processos"
+                    >
+                      <Skeleton className="h-14 w-full rounded-xl" />
+                      <Skeleton className="h-14 w-full rounded-xl" />
+                      <Skeleton className="h-14 w-full rounded-xl" />
+                    </div>
+                  ) : !moduloProcessos ? (
+                    <Alert>
+                      <AlertTitle>Módulo de processos desativado</AlertTitle>
+                      <AlertDescription>
+                        Habilite o módulo de Processos no plano desta Secretaria para acompanhar a
+                        esteira de contratações e alertas de estagnação.
+                      </AlertDescription>
+                    </Alert>
+                  ) : indicadores.stalledProcesses === null ? (
+                    <Alert>
+                      <AlertTitle>Alerta indisponível</AlertTitle>
+                      <AlertDescription>
+                        Não foi possível consultar a atividade dos processos com as permissões
+                        atuais.
+                      </AlertDescription>
+                    </Alert>
+                  ) : indicadores.stalledProcesses.length === 0 ? (
+                    <EmptyState
+                      icon={CheckCircle2}
+                      title="Nenhum processo parado"
+                      description="Todos os processos administrativos em andamento estão com movimentação recente dentro do prazo legal."
+                      className="border-none bg-transparent py-8"
+                    />
+                  ) : (
+                    <div className="space-y-3">
+                      {indicadores.stalledProcesses.slice(0, 5).map((processo) => (
+                        <div
+                          key={processo.id}
+                          className="group flex flex-col gap-3 rounded-xl border border-destructive/20 bg-destructive/[0.03] p-4 transition-all duration-200 hover:border-destructive/35 hover:bg-destructive/[0.06] sm:flex-row sm:items-center sm:justify-between"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-semibold text-foreground">
+                                Processo nº {processo.number}
                               </span>
-                            </>
-                          ) : (
-                            ""
-                          )}
-                        </p>
-                      </div>
+                              <Badge
+                                variant="outline"
+                                className="border-destructive/30 bg-destructive/10 font-medium text-destructive shadow-2xs"
+                              >
+                                {processo.diasSemAtividade} dias sem movimentação
+                              </Badge>
+                            </div>
+                            <p className="mt-1 line-clamp-1 text-sm text-muted-foreground">
+                              {processo.title}
+                            </p>
+                            <p className="mt-1 text-xs text-muted-foreground/90">
+                              Etapa:{" "}
+                              <span className="font-medium text-foreground">{processo.stage}</span>
+                              {processo.responsible_name ? (
+                                <>
+                                  {" · Responsável: "}
+                                  <span className="font-medium text-foreground">
+                                    {processo.responsible_name}
+                                  </span>
+                                </>
+                              ) : (
+                                ""
+                              )}
+                            </p>
+                          </div>
+                          <Link
+                            to="/processos"
+                            search={{ processo: processo.id } as never}
+                            className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg border border-destructive/20 bg-background/80 px-3 py-1.5 text-xs font-semibold text-destructive shadow-2xs transition-all duration-200 hover:bg-destructive hover:text-destructive-foreground sm:self-center"
+                          >
+                            Ver processo
+                            <ArrowUpRight className="size-3.5" aria-hidden="true" />
+                          </Link>
+                        </div>
+                      ))}
                       <Link
                         to="/processos"
-                        search={{ processo: processo.id } as never}
-                        className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg border border-destructive/20 bg-background/80 px-3 py-1.5 text-xs font-semibold text-destructive shadow-2xs transition-all duration-200 hover:bg-destructive hover:text-destructive-foreground sm:self-center"
+                        className="inline-flex min-h-10 items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
                       >
-                        Ver processo
-                        <ArrowUpRight className="size-3.5" aria-hidden="true" />
+                        Todos os processos <ArrowRight className="size-4" aria-hidden="true" />
                       </Link>
                     </div>
-                  ))}
-                  <Link
-                    to="/processos"
-                    className="inline-flex min-h-10 items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
-                  >
-                    Todos os processos <ArrowRight className="size-4" aria-hidden="true" />
-                  </Link>
+                  )}
                 </div>
-              )}
+              </section>
+              <p className="flex items-start gap-2 px-1 text-xs leading-relaxed text-muted-foreground">
+                <ShieldCheck className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                Informações restritas à Secretaria ativa e às permissões da sua conta. Os
+                indicadores refletem os registros acessíveis no momento da consulta.
+              </p>
             </div>
-          </section>
-          <p className="flex items-start gap-2 px-1 text-xs leading-relaxed text-muted-foreground">
-            <ShieldCheck className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            Informações restritas à Secretaria ativa e às permissões da sua conta. Os indicadores
-            refletem os registros acessíveis no momento da consulta.
-          </p>
+          </details>
         </>
       )}
     </div>

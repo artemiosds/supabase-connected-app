@@ -35,6 +35,7 @@ import {
   Star,
 } from "lucide-react";
 import { SinoAlertas } from "@/components/sino-alertas";
+import { TestDataVisibilityProvider } from "@/hooks/use-test-data-visibility";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { GlobalCommandPalette } from "@/components/global-command-palette";
 import { useGlobalCommandShortcut } from "@/hooks/use-global-command-shortcut";
@@ -226,128 +227,126 @@ function LayoutAutenticado() {
 
   return (
     <TenantProvider>
-      <SidebarNavigationProvider>
-        <div className="flex min-h-screen bg-background">
-          <a
-            href="#conteudo-principal"
-            className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:rounded-md focus:bg-card focus:px-4 focus:py-3 focus:text-foreground focus:ring-2 focus:ring-ring"
-          >
-            Pular para o conteúdo
-          </a>
-          <DesktopSidebar onSearch={() => setPaletaAberta(true)} />
-          <div className="flex min-w-0 flex-1 flex-col">
-            <Sheet open={menuMobileAberto} onOpenChange={setMenuMobileAberto}>
-              <header className="flex h-14 items-center justify-between gap-2 border-b bg-card px-3 md:gap-4 md:px-6">
-                <div className="flex min-w-0 items-center gap-2">
-                  <SheetTrigger asChild>
+      <TestDataVisibilityProvider>
+        <SidebarNavigationProvider>
+          <div className="flex min-h-screen bg-background">
+            <a
+              href="#conteudo-principal"
+              className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:rounded-md focus:bg-card focus:px-4 focus:py-3 focus:text-foreground focus:ring-2 focus:ring-ring"
+            >
+              Pular para o conteúdo
+            </a>
+            <DesktopSidebar />
+            <div className="flex min-w-0 flex-1 flex-col">
+              <Sheet open={menuMobileAberto} onOpenChange={setMenuMobileAberto}>
+                <header className="flex h-14 items-center justify-between gap-2 border-b bg-card px-3 md:gap-4 md:px-6">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <SheetTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="shrink-0 md:hidden"
+                        aria-label="Abrir menu de navegação"
+                      >
+                        <Menu className="h-5 w-5" aria-hidden />
+                      </Button>
+                    </SheetTrigger>
+                    <SeletorOrganizacao />
+                  </div>
+                  <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      aria-label="Buscar telas ou ações"
+                      aria-keyshortcuts="Control+K Meta+K"
+                      aria-haspopup="dialog"
+                      aria-expanded={paletaAberta}
+                      onClick={() => setPaletaAberta(true)}
+                      className="size-10 gap-2 rounded-lg border-border/60 bg-muted/30 p-0 text-xs text-muted-foreground hover:text-foreground xl:w-auto xl:px-3"
+                    >
+                      <Search className="h-4 w-4" aria-hidden />
+                      <span className="hidden xl:inline">Buscar telas ou ações...</span>
+                      <kbd className="pointer-events-none hidden h-5 select-none items-center rounded border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground xl:inline-flex">
+                        Ctrl/⌘ K
+                      </kbd>
+                    </Button>
+                    <PrimusAiAssistant />
+                    <SinoAlertas />
+                    <ThemeToggle />
+                    <AtalhoCentralSuporte />
+                    <div className="hidden items-center gap-2 rounded-lg border border-border/60 bg-muted/20 px-2 py-1 sm:flex">
+                      <span
+                        aria-hidden
+                        className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[11px] font-semibold text-primary ring-1 ring-primary/15"
+                      >
+                        {(session.user.email ?? "U").slice(0, 2).toUpperCase()}
+                      </span>
+                      <div className="min-w-0">
+                        <p
+                          className="max-w-[150px] truncate text-xs font-medium text-foreground"
+                          title={session.user.email ?? undefined}
+                        >
+                          {session.user.email}
+                        </p>
+                        <p className="text-[10px] leading-none text-muted-foreground">
+                          Sessão ativa
+                        </p>
+                      </div>
+                    </div>
                     <Button
                       type="button"
                       variant="ghost"
                       size="icon"
-                      className="shrink-0 md:hidden"
-                      aria-label="Abrir menu de navegação"
+                      className="size-9 shrink-0 text-muted-foreground hover:text-foreground"
+                      onClick={() => void signOut()}
+                      aria-label="Sair"
+                      title="Sair"
                     >
-                      <Menu className="h-5 w-5" aria-hidden />
+                      <LogOut className="h-4 w-4" aria-hidden />
                     </Button>
-                  </SheetTrigger>
-                  <SeletorOrganizacao />
-                </div>
-                <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    aria-label="Buscar telas ou ações"
-                    aria-keyshortcuts="Control+K Meta+K"
-                    aria-haspopup="dialog"
-                    aria-expanded={paletaAberta}
-                    onClick={() => setPaletaAberta(true)}
-                    className="size-10 gap-2 rounded-lg border-border/60 bg-muted/30 p-0 text-xs text-muted-foreground hover:text-foreground xl:w-auto xl:px-3"
-                  >
-                    <Search className="h-4 w-4" aria-hidden />
-                    <span className="hidden xl:inline">Buscar telas ou ações...</span>
-                    <kbd className="pointer-events-none hidden h-5 select-none items-center rounded border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground xl:inline-flex">
-                      Ctrl/⌘ K
-                    </kbd>
-                  </Button>
-                  <PrimusAiAssistant />
-                  <SinoAlertas />
-                  <ThemeToggle />
-                  <AtalhoCentralSuporte />
-                  <div className="hidden items-center gap-2 rounded-lg border border-border/60 bg-muted/20 px-2 py-1 sm:flex">
-                    <span
-                      aria-hidden
-                      className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[11px] font-semibold text-primary ring-1 ring-primary/15"
-                    >
-                      {(session.user.email ?? "U").slice(0, 2).toUpperCase()}
-                    </span>
-                    <div className="min-w-0">
-                      <p
-                        className="max-w-[150px] truncate text-xs font-medium text-foreground"
-                        title={session.user.email ?? undefined}
-                      >
-                        {session.user.email}
-                      </p>
-                      <p className="text-[10px] leading-none text-muted-foreground">Sessão ativa</p>
-                    </div>
                   </div>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="size-9 shrink-0 text-muted-foreground hover:text-foreground"
-                    onClick={() => void signOut()}
-                    aria-label="Sair"
-                    title="Sair"
-                  >
-                    <LogOut className="h-4 w-4" aria-hidden />
-                  </Button>
-                </div>
-              </header>
-              <SheetContent
-                side="left"
-                className="flex w-[min(84vw,18rem)] flex-col gap-0 border-r border-sidebar-border bg-sidebar p-0 text-sidebar-foreground [&>button]:text-sidebar-foreground [&>button]:ring-offset-sidebar [&>button]:focus:ring-sidebar-ring [&>button[data-state=open]]:bg-sidebar-accent"
-              >
-                <SheetHeader className="border-b border-sidebar-border py-4 pr-12 pl-5 text-left">
-                  <SheetTitle className="flex items-center gap-3 text-sidebar-foreground">
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
-                      <HeartPulse className="h-5 w-5" aria-hidden />
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block text-sm font-semibold text-sidebar-foreground">
-                        Primus Gestão
+                </header>
+                <SheetContent
+                  side="left"
+                  className="flex w-[min(84vw,18rem)] flex-col gap-0 border-r border-sidebar-border bg-sidebar p-0 text-sidebar-foreground [&>button]:text-sidebar-foreground [&>button]:ring-offset-sidebar [&>button]:focus:ring-sidebar-ring [&>button[data-state=open]]:bg-sidebar-accent"
+                >
+                  <SheetHeader className="border-b border-sidebar-border py-4 pr-12 pl-5 text-left">
+                    <SheetTitle className="flex items-center gap-3 text-sidebar-foreground">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
+                        <HeartPulse className="h-5 w-5" aria-hidden />
                       </span>
-                      <span className="block text-xs font-normal text-sidebar-foreground/70">
-                        Gestão de Fornecedores da Saúde
+                      <span className="min-w-0">
+                        <span className="block text-sm font-semibold text-sidebar-foreground">
+                          Primus Gestão
+                        </span>
+                        <span className="block text-xs font-normal text-sidebar-foreground/70">
+                          Gestão de Fornecedores da Saúde
+                        </span>
                       </span>
-                    </span>
-                  </SheetTitle>
-                </SheetHeader>
-                <MenuLateral
-                  onNavigate={() => setMenuMobileAberto(false)}
-                  onSearch={() => {
-                    setMenuMobileAberto(false);
-                    setPaletaAberta(true);
-                  }}
-                />
-              </SheetContent>
-            </Sheet>
-            <main id="conteudo-principal" tabIndex={-1} className="min-w-0 flex-1 p-4 md:p-8">
-              <ConteudoPortal />
-            </main>
+                    </SheetTitle>
+                  </SheetHeader>
+                  <MenuLateral onNavigate={() => setMenuMobileAberto(false)} />
+                </SheetContent>
+              </Sheet>
+              <main id="conteudo-principal" tabIndex={-1} className="min-w-0 flex-1 p-4 md:p-8">
+                <ConteudoPortal />
+              </main>
+            </div>
+            <PaletaPortal
+              key={session.user.id}
+              aberto={paletaAberta}
+              onOpenChange={setPaletaAberta}
+            />
           </div>
-          <PaletaPortal
-            key={session.user.id}
-            aberto={paletaAberta}
-            onOpenChange={setPaletaAberta}
-          />
-        </div>
-      </SidebarNavigationProvider>
+        </SidebarNavigationProvider>
+      </TestDataVisibilityProvider>
     </TenantProvider>
   );
 }
 
-function DesktopSidebar({ onSearch }: { onSearch: () => void }) {
+function DesktopSidebar() {
   const { preferences, update } = useSidebarNavigation();
   const compact = preferences.compact;
   const ToggleIcon = compact ? PanelLeftOpen : PanelLeftClose;
@@ -384,7 +383,7 @@ function DesktopSidebar({ onSearch }: { onSearch: () => void }) {
           <ToggleIcon className="size-4" aria-hidden />
         </button>
       </div>
-      <MenuLateral compact={compact} trackHistory onSearch={onSearch} />
+      <MenuLateral compact={compact} trackHistory />
     </aside>
   );
 }
@@ -449,12 +448,10 @@ function AtalhoCentralSuporte() {
 
 function MenuLateral({
   onNavigate,
-  onSearch,
   compact = false,
   trackHistory = false,
 }: {
   onNavigate?: () => void;
-  onSearch: () => void;
   compact?: boolean;
   trackHistory?: boolean;
 }) {
@@ -522,7 +519,7 @@ function MenuLateral({
     const label = shortcut ? `${shortcut}: ${rotulo}` : rotulo;
     return (
       <div key={para} className="min-w-0 space-y-1">
-        <div className="flex min-w-0 items-center gap-0.5">
+        <div className="group/menu-item flex min-w-0 items-center gap-0.5">
           {compactTooltip(
             label + (count ? ` · ${count} pendência(s) atribuída(s)` : ""),
             <Link
@@ -581,8 +578,12 @@ function MenuLateral({
                 }))
               }
               className={cn(
-                "flex size-7 shrink-0 items-center justify-center rounded text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-primary focus-visible:outline-2 focus-visible:outline-sidebar-ring",
-                favorite && "text-sidebar-primary",
+                // Estrela discreta: só aparece no item favoritado, no hover do
+                // item ou com foco de teclado. O botão continua no fluxo de
+                // tabulação (opacity, não display/visibility), com
+                // aria-pressed e rótulo preservados.
+                "flex size-7 shrink-0 items-center justify-center rounded text-sidebar-foreground/60 opacity-0 transition-opacity hover:bg-sidebar-accent hover:text-sidebar-primary focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-sidebar-ring group-hover/menu-item:opacity-100 group-focus-within/menu-item:opacity-100",
+                favorite && "text-sidebar-primary opacity-100",
               )}
             >
               <Star className={cn("size-3.5", favorite && "fill-current")} aria-hidden />
@@ -602,27 +603,6 @@ function MenuLateral({
           compact && "px-2",
         )}
       >
-        {compactTooltip(
-          "Buscar no menu",
-          <button
-            type="button"
-            onClick={onSearch}
-            aria-label="Buscar no menu"
-            aria-haspopup="dialog"
-            className={cn(
-              "mb-2 flex min-h-10 w-full items-center gap-2 rounded-md border border-sidebar-border px-2 text-xs text-sidebar-foreground/80 hover:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-sidebar-ring",
-              compact && "justify-center",
-            )}
-          >
-            <Search className="size-4 shrink-0" aria-hidden />
-            {!compact && (
-              <>
-                <span className="flex-1 text-left">Buscar funcionalidades</span>
-                <kbd className="text-[10px]">Ctrl K</kbd>
-              </>
-            )}
-          </button>,
-        )}
         {personalNavigation &&
           !isPlatformStaff &&
           allowedItems.some((item) => item.para === "/painel") &&

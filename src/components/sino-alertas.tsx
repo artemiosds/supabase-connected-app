@@ -31,6 +31,14 @@ import {
   type ContratoComSaldoCritico,
 } from "@/lib/stock-replenishment-helper";
 import { Button } from "@/components/ui/button";
+import { useTestDataVisibility } from "@/hooks/use-test-data-visibility";
+import {
+  hasExplicitTestMarker,
+  isTestContract,
+  isTestProcess,
+  isTestSupplier,
+  visibleTestData,
+} from "@/lib/test-data-visibility";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 type ContratoAlertaRegistro = {
@@ -113,20 +121,22 @@ function SinoAlertasInterno() {
   const [reposicaoAlvo, setReposicaoAlvo] = useState<ContratoComSaldoCritico | null>(null);
   const [refresh, setRefresh] = useState(0);
   const atualizar = useCallback(() => setRefresh((value) => value + 1), []);
-  const [fluxosTotal, setFluxosTotal] = useState(0);
   const [fluxosFalhou, setFluxosFalhou] = useState(false);
   const [fluxosCarregando, setFluxosCarregando] = useState(true);
   useOperationalRefresh(atualizar, !!tenantIdAtual, carregando || fluxosCarregando);
   const [fluxosPrazo, setFluxosPrazo] = useState<
     { id: string; title: string; due_date: string; template_name: string }[]
   >([]);
+  // IDs de contratos/documentos de teste, para segregar os avisos do sino
+  // junto com as telas (alternância compartilhada, desligada por padrão).
+  const [idsTeste, setIdsTeste] = useState<ReadonlySet<string>>(new Set());
+  const { showTestData } = useTestDataVisibility();
 
   useEffect(() => {
     const tenantId = selecionado?.id ?? "";
     const userId = session?.user.id ?? "";
     if (!tenantId || !userId) {
       setFluxosPrazo([]);
-      setFluxosTotal(0);
       setFluxosCarregando(false);
       return;
     }
@@ -136,32 +146,42 @@ function SinoAlertasInterno() {
     limite.setDate(limite.getDate() + 7);
     const limiteISO = limite.toISOString().slice(0, 10);
 
-    void db
-      .from("workflow_instances")
-      .select("id,title,due_date,template_name", { count: "exact" })
-      .eq("tenant_id", tenantId)
-      .eq("status", "em_andamento")
-      .eq("assigned_to", userId)
-      .not("due_date", "is", null)
-      .lte("due_date", limiteISO)
-      .order("due_date")
-      .order("id")
-      .limit(5)
-      .then(({ data, error, count }) => {
+    void carregarTodasAsPaginas<{
+      id: string;
+      title: string;
+      due_date: string | null;
+      template_name: string;
+    }>((inicio, fim) =>
+      db
+        .from("workflow_instances")
+        .select("id,title,due_date,template_name")
+        .eq("tenant_id", tenantId)
+        .eq("status", "em_andamento")
+        .eq("assigned_to", userId)
+        .not("due_date", "is", null)
+        .lte("due_date", limiteISO)
+        .order("due_date")
+        .order("id")
+        .range(inicio, fim),
+    )
+      .then((data) => {
         if (!ativo) return;
-        setFluxosFalhou(!!error);
-        setFluxosTotal(error ? 0 : (count ?? 0));
+        setFluxosFalhou(false);
         setFluxosCarregando(false);
         setFluxosPrazo(
-          error
-            ? []
-            : (data ?? []).map((row) => ({
-                id: row.id,
-                title: row.title,
-                due_date: row.due_date ?? "",
-                template_name: row.template_name,
-              })),
+          data.map((row) => ({
+            id: row.id,
+            title: row.title,
+            due_date: row.due_date ?? "",
+            template_name: row.template_name,
+          })),
         );
+      })
+      .catch(() => {
+        if (!ativo) return;
+        setFluxosFalhou(true);
+        setFluxosCarregando(false);
+        setFluxosPrazo([]);
       });
 
     return () => {
@@ -181,6 +201,7 @@ function SinoAlertasInterno() {
     // Limpa imediatamente os avisos anteriores para não exibir dados
     // da Secretaria anterior durante a troca de contexto.
     setAvisos([]);
+    setIdsTeste(new Set());
     setAlertasSaldo([]);
     setContratosPorId({});
     setCotacoesRecebidas([]);
@@ -313,6 +334,19 @@ function SinoAlertasInterno() {
 
       if (!ativo || tenantRef.current !== tenantId) return;
       const contratosVencendo = contratos.data.filter((contract) => contract.end_date <= limite);
+      setIdsTeste(
+        new Set([
+          ...contratos.data
+            .filter((contract) => isTestContract(contract) || isTestSupplier(contract.suppliers))
+            .map((contract) => contract.id),
+          ...documentos.data
+            .filter(
+              (documento) =>
+                hasExplicitTestMarker(documento.title) || isTestSupplier(documento.suppliers),
+            )
+            .map((documento) => documento.id),
+        ]),
+      );
       setContratosPorId(mapaContratos);
       setAvisos(calcularAvisosVencimento(contratosVencendo, documentos.data));
       setAlertasSaldo(
@@ -443,7 +477,29 @@ function SinoAlertasInterno() {
     setPopoverAberto(false);
   }
 
-  const totalAlertas = avisos.length + alertasSaldo.length + cotacoesRecebidas.length + fluxosTotal;
+  const avisosVisiveis = visibleTestData(avisos, showTestData, (aviso) => idsTeste.has(aviso.id));
+  const alertasSaldoVisiveis = visibleTestData(alertasSaldo, showTestData, (alerta) =>
+    idsTeste.has(alerta.contractId),
+  );
+  const cotacoesVisiveis = visibleTestData(
+    cotacoesRecebidas,
+    showTestData,
+    (cotacao) =>
+      hasExplicitTestMarker(cotacao.supplierName) ||
+      hasExplicitTestMarker(cotacao.protocol) ||
+      isTestProcess({ number: cotacao.processNumber, title: cotacao.processTitle }),
+  );
+  const fluxosVisiveis = visibleTestData(
+    fluxosPrazo,
+    showTestData,
+    (fluxo) => hasExplicitTestMarker(fluxo.title) || hasExplicitTestMarker(fluxo.template_name),
+  );
+  const fluxosTotalVisivel = fluxosVisiveis.length;
+  const totalAlertas =
+    avisosVisiveis.length +
+    alertasSaldoVisiveis.length +
+    cotacoesVisiveis.length +
+    fluxosTotalVisivel;
   const carregandoTudo = carregando || fluxosCarregando;
   const falhou = falhaParcial || fluxosFalhou;
   const ariaLabel = carregandoTudo
@@ -508,13 +564,13 @@ function SinoAlertasInterno() {
                     Alguns alertas não puderam ser carregados. Verifique a conexão ou as permissões.
                   </p>
                 )}
-                {fluxosPrazo.length > 0 && (
+                {fluxosVisiveis.length > 0 && (
                   <div className="mb-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3">
                     <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-amber-600 dark:text-amber-400">
-                      Fluxos vencidos ou nos próximos 7 dias ({fluxosTotal})
+                      Fluxos vencidos ou nos próximos 7 dias ({fluxosTotalVisivel})
                     </p>
                     <ul className="mt-2 space-y-1.5">
-                      {fluxosPrazo.map((fluxo) => (
+                      {fluxosVisiveis.slice(0, 5).map((fluxo) => (
                         <li
                           key={fluxo.id}
                           className="flex items-center justify-between gap-2 text-xs"
@@ -536,7 +592,7 @@ function SinoAlertasInterno() {
                         </li>
                       ))}
                     </ul>
-                    {fluxosTotal > fluxosPrazo.length && (
+                    {fluxosTotalVisivel > Math.min(5, fluxosVisiveis.length) && (
                       <Link
                         to="/painel"
                         hash="minhas-tarefas-titulo"
@@ -562,7 +618,7 @@ function SinoAlertasInterno() {
                   </div>
                 ) : (
                   <ul className="max-h-[430px] space-y-2.5 overflow-y-auto pr-1">
-                    {cotacoesRecebidas.map((cot) => {
+                    {cotacoesVisiveis.map((cot) => {
                       const processHref = `/processos?processo=${encodeURIComponent(cot.processId)}`;
                       const submittedLabel = new Date(cot.submittedAt).toLocaleString("pt-BR", {
                         day: "2-digit",
@@ -615,7 +671,7 @@ function SinoAlertasInterno() {
                       );
                     })}
 
-                    {alertasSaldo.map((alerta) => {
+                    {alertasSaldoVisiveis.map((alerta) => {
                       const detailHref = `/contratos?contrato=${encodeURIComponent(alerta.contractId)}`;
                       const temEsgotado = alerta.esgotadosCount > 0;
                       const statusClass = temEsgotado
@@ -667,7 +723,7 @@ function SinoAlertasInterno() {
                       );
                     })}
 
-                    {avisos.map((aviso) => {
+                    {avisosVisiveis.map((aviso) => {
                       const contrato = aviso.tipo === "Contrato";
                       const emAndamento = contrato && marcados.has(aviso.id);
                       const detailHref = `${aviso.destino}?${contrato ? "contrato" : "documento"}=${encodeURIComponent(aviso.id)}`;

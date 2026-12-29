@@ -1,0 +1,225 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { Route } from "@/routes/_authenticated/painel";
+
+vi.mock("@tanstack/react-router", () => ({
+  createFileRoute: () => (options: Record<string, unknown>) => ({ options }),
+  Link: ({
+    to,
+    children,
+    ...props
+  }: {
+    to: string;
+    children: React.ReactNode;
+    className?: string;
+  }) => (
+    <a href={to} {...props}>
+      {children}
+    </a>
+  ),
+  useRouterState: () => "",
+}));
+vi.mock("@/hooks/use-auth", () => ({
+  useAuth: () => ({ session: { user: { id: "user-1", email: "a@b.c" } } }),
+}));
+vi.mock("@/hooks/use-tenant", () => ({
+  useTenant: () => ({
+    selecionado: {
+      id: "tenant-1",
+      nome: "Secretaria",
+      enabled_modules: { fornecedores: true, documentos: true, processos: true, contratos: true },
+    },
+    loading: false,
+    bancoPendente: false,
+    erro: null,
+  }),
+}));
+vi.mock("@/components/dashboard/my-tasks", () => ({
+  MyTasks: ({ showTestData }: { showTestData?: boolean }) => (
+    <section aria-label="Minhas tarefas">
+      Tarefas acionáveis · dados de teste {showTestData ? "visíveis" : "ocultos"}
+    </section>
+  ),
+}));
+
+const ontem = new Date(Date.now() - 86_400_000).toLocaleDateString("sv-SE");
+const futuro = new Date(Date.now() + 90 * 86_400_000).toLocaleDateString("sv-SE");
+const agora = new Date().toISOString();
+
+const tabelas: Record<string, unknown[]> = {
+  suppliers: [
+    { id: "s1", legal_name: "Alfa Medicamentos LTDA", trade_name: null },
+    { id: "s2", legal_name: "TESTE FICTÍCIO — Beta LTDA", trade_name: null },
+  ],
+  supplier_documents: [
+    { id: "d1", title: "Certidão federal", supplier_id: "s1", expires_at: ontem },
+    { id: "d2", title: "Certidão federal", supplier_id: "s2", expires_at: ontem },
+  ],
+  contracts: [
+    {
+      id: "c1",
+      number: "001/2026",
+      object: "Material hospitalar",
+      supplier_id: "s1",
+      end_date: futuro,
+      status: "vigente",
+      total_value: 1000,
+    },
+    {
+      id: "c2",
+      number: "TESTE-001",
+      object: "Material hospitalar",
+      supplier_id: "s1",
+      end_date: ontem,
+      status: "vigente",
+      total_value: 2000,
+    },
+  ],
+  generated_documents: [
+    { id: "g1", title: "Minuta real", supplier_id: "s1", contract_id: "c1", process_id: null },
+    {
+      id: "g2",
+      title: "TESTE FICTÍCIO — minuta",
+      supplier_id: null,
+      contract_id: null,
+      process_id: null,
+    },
+  ],
+  procurement_processes: [
+    {
+      id: "p1",
+      number: "001/2026",
+      title: "Compra de material",
+      stage: "dfd",
+      status: "em_andamento",
+      responsible_user_id: "user-1",
+      responsible_name: null,
+      estimated_value: 500,
+      due_date: futuro,
+      updated_at: agora,
+    },
+    {
+      id: "p2",
+      number: "TESTE-002",
+      title: "Compra de demonstração",
+      stage: "dfd",
+      status: "em_andamento",
+      responsible_user_id: "user-1",
+      responsible_name: null,
+      estimated_value: 500,
+      due_date: futuro,
+      updated_at: agora,
+    },
+  ],
+  contract_commitments: [
+    { id: "e1", contract_id: "c1", number: "NE-001", amount: 400, status: "active" },
+  ],
+  process_items: [],
+};
+
+vi.mock("@/lib/db", () => ({
+  db: {
+    from: (table: string) => {
+      const rows = tabelas[table] ?? [];
+      const resultado = { data: rows, error: null, count: rows.length };
+      const query: Record<string, unknown> = {
+        select: () => query,
+        eq: () => query,
+        neq: () => query,
+        not: () => query,
+        in: () => query,
+        gt: () => query,
+        order: () => query,
+        range: () => Promise.resolve(resultado),
+        maybeSingle: () =>
+          Promise.resolve({
+            data:
+              table === "tenants"
+                ? { trade_name: "Secretaria", manager_name: "Gestora", ibge_code: "1505304" }
+                : { tenant_id: "tenant-1" },
+            error: null,
+          }),
+        then: (resolve: (value: typeof resultado) => void) => resolve(resultado),
+      };
+      return query;
+    },
+  },
+  carregarTodasAsPaginas: async (
+    consultar: (inicio: number, fim: number) => Promise<{ data: unknown[] }>,
+  ) => (await consultar(0, 499)).data,
+}));
+
+function fonte(relativo: string): string {
+  return readFileSync(path.resolve(process.cwd(), relativo), "utf8");
+}
+
+describe("limpeza visual — busca única e favoritos", () => {
+  const layout = fonte("src/routes/_authenticated.tsx");
+
+  it("mantém só a busca global do topo, sem a entrada do menu", () => {
+    expect(layout).not.toContain("Buscar funcionalidades");
+    expect(layout).not.toContain("Buscar no menu");
+    expect(layout).toContain('aria-label="Buscar telas ou ações"');
+    expect(layout).toContain('aria-keyshortcuts="Control+K Meta+K"');
+  });
+
+  it("estrela só no favoritado/hover/foco, botão focável com aria-pressed", () => {
+    expect(layout).toContain("group/menu-item");
+    expect(layout).toContain("opacity-0");
+    expect(layout).toContain("group-hover/menu-item:opacity-100");
+    expect(layout).toContain("group-focus-within/menu-item:opacity-100");
+    expect(layout).toContain("focus-visible:opacity-100");
+    expect(layout).toContain("aria-pressed={favorite}");
+    expect(layout).toContain('favorite && "text-sidebar-primary opacity-100"');
+  });
+});
+
+describe("limpeza visual — Documentos com resumo único", () => {
+  const documentos = fonte("src/routes/_authenticated/documentos.tsx");
+
+  it("sem os cartões superiores duplicados; cockpit é o resumo único", () => {
+    expect(documentos).not.toContain("Documentos ativos");
+    expect(documentos).not.toContain("Cadastrados no acervo da Secretaria");
+    expect(documentos.match(/<DocumentExpiryCockpit/g)).toHaveLength(1);
+    // Abas, filtros e exportações preservados.
+    expect(documentos).toContain('value="vencimentos"');
+    expect(documentos).toContain('value="gerados"');
+    expect(documentos).toContain("ReportExportActions");
+    expect(documentos).toContain("TestDataVisibilityToggle");
+  });
+});
+
+describe("limpeza visual — Painel", () => {
+  it("primeira tela acionável, complementos recolhidos e teste segregado", async () => {
+    const Page = (Route as unknown as { options: { component: React.ComponentType } }).options
+      .component;
+    render(<Page />);
+
+    // Vencimentos críticos sem o contrato/documento de teste.
+    expect(await screen.findByText(/1 cert\. · 0 contr\./)).toBeInTheDocument();
+    expect(screen.getByText(/Tarefas acionáveis · dados de teste ocultos/)).toBeInTheDocument();
+    expect(screen.getByText("Saldo e empenhos")).toBeInTheDocument();
+    expect(screen.getByText(/1 empenho\(s\) ativo\(s\)/)).toBeInTheDocument();
+
+    // Aviso com quantidade: fornecedor, documento, contrato, gerado e processo.
+    expect(screen.getByText(/5 registro\(s\) de teste oculto\(s\)/)).toBeInTheDocument();
+    const alternancia = screen.getByRole("switch", { name: "Mostrar dados de teste" });
+    expect(alternancia).toHaveAttribute("aria-checked", "false");
+
+    // Radar do Gestor/indicadores fora da primeira tela, em seção recolhida.
+    const resumo = screen.getByText(/Visão complementar/);
+    const detalhes = resumo.closest("details");
+    expect(detalhes).not.toBeNull();
+    expect(detalhes).not.toHaveAttribute("open");
+    expect(detalhes?.textContent).toContain("Radar do Gestor Executivo");
+    expect(detalhes?.textContent).toContain("Indicadores de gestão");
+
+    // Ligar mostra os dados de teste nos contadores e nas tarefas.
+    fireEvent.click(alternancia);
+    expect(await screen.findByText(/2 cert\. · 1 contr\./)).toBeInTheDocument();
+    expect(screen.getByText(/Tarefas acionáveis · dados de teste visíveis/)).toBeInTheDocument();
+    expect(screen.getByText(/Mostrando 5 registro\(s\) de teste/)).toBeInTheDocument();
+  });
+});

@@ -1,5 +1,16 @@
 import { RecordAiAction } from "@/components/ai/record-ai-action";
 import { CounterValue } from "@/components/counter-value";
+import { TestDataVisibilityToggle } from "@/components/test-data-visibility";
+import { useTestDataVisibility } from "@/hooks/use-test-data-visibility";
+import {
+  hasExplicitTestMarker,
+  isTestContract,
+  isTestProcess,
+  isTestSupplier,
+  isTestSupplierDocument,
+  partitionTestData,
+  testSupplierIdSet,
+} from "@/lib/test-data-visibility";
 import { useServerPage } from "@/hooks/use-server-page";
 import { useSupplierOptions } from "@/hooks/use-supplier-options";
 import { usePageDetails } from "@/hooks/use-page-details";
@@ -280,6 +291,7 @@ function Contratos() {
   const { session } = useAuth();
   const { loadOptions } = useSupplierOptions(session?.user.id);
   const [lista, setLista] = useState<ResumoContrato[]>([]);
+  const { showTestData, setShowTestData } = useTestDataVisibility();
   const [fornecedores, setFornecedores] = useState<SupplierOption[]>([]);
   const [processos, setProcessos] = useState<ProcessoOpcao[]>([]);
   const [aditivos, setAditivos] = useState<Aditivo[]>([]);
@@ -293,6 +305,7 @@ function Contratos() {
     Array<{
       id: string;
       supplier_id: string;
+      title: string;
       document_type: string | null;
       expires_at: string | null;
     }>
@@ -435,12 +448,13 @@ function Contratos() {
         carregarTodasAsPaginas<{
           id: string;
           supplier_id: string;
+          title: string;
           document_type: string | null;
           expires_at: string | null;
         }>((inicio, fim) =>
           db
             .from("supplier_documents")
-            .select("id,supplier_id,document_type,expires_at")
+            .select("id,supplier_id,title,document_type,expires_at")
             .eq("tenant_id", tenantId)
             .eq("status", "active")
             .order("id")
@@ -510,6 +524,7 @@ function Contratos() {
     const supplier = fornecedorParam
       ? fornecedores.find((item) => item.id === fornecedorParam)
       : undefined;
+    if (supplier && isTestSupplier(supplier)) setShowTestData(true);
     if (fornecedorParam) {
       setContractFocusId("");
       if (supplier) {
@@ -532,6 +547,9 @@ function Contratos() {
     }
     if (contractId) {
       const contrato = lista.find((item) => item.id === contractId);
+      if (contrato && isTestContract(contrato, testSupplierIdSet(fornecedores))) {
+        setShowTestData(true);
+      }
       if (!contrato) {
         setContractFocusId("");
         toast.error("O contrato solicitado não está disponível nesta Secretaria.");
@@ -589,25 +607,64 @@ function Contratos() {
     pendente,
     erro,
     navigateTab,
+    setShowTestData,
   ]);
 
   const dadosTenantAtual = !!selecionado?.id && tenantCarregadoId === selecionado.id;
-  const listaAtual = useMemo(() => (dadosTenantAtual ? lista : []), [dadosTenantAtual, lista]);
+  // Segregação de dados de teste: contadores, listas, alertas e exportações
+  // derivam das coleções visíveis; a alternância ligada volta tudo.
+  const fornecedoresCarregados = useMemo(
+    () => (dadosTenantAtual ? fornecedores : []),
+    [dadosTenantAtual, fornecedores],
+  );
+  const idsFornecedoresTeste = useMemo(
+    () => testSupplierIdSet(fornecedoresCarregados),
+    [fornecedoresCarregados],
+  );
+  const particaoContratos = useMemo(
+    () =>
+      partitionTestData(dadosTenantAtual ? lista : [], (contrato) =>
+        isTestContract(contrato, idsFornecedoresTeste),
+      ),
+    [dadosTenantAtual, lista, idsFornecedoresTeste],
+  );
+  const idsContratosTeste = useMemo(
+    () => new Set(particaoContratos.testRecords.map((contrato) => contrato.id)),
+    [particaoContratos],
+  );
+  const particaoAditivos = useMemo(
+    () =>
+      partitionTestData(
+        dadosTenantAtual ? aditivos : [],
+        (aditivo) =>
+          idsContratosTeste.has(aditivo.contract_id) || hasExplicitTestMarker(aditivo.number),
+      ),
+    [dadosTenantAtual, aditivos, idsContratosTeste],
+  );
+  const registrosTesteOcultos = particaoContratos.hiddenCount + particaoAditivos.hiddenCount;
+  const listaAtual = useMemo(
+    () => (showTestData ? (dadosTenantAtual ? lista : []) : particaoContratos.visible),
+    [showTestData, dadosTenantAtual, lista, particaoContratos],
+  );
   const contratosFoco = useMemo(
     () => (contractFocusId ? listaAtual.filter((c) => c.id === contractFocusId) : listaAtual),
     [listaAtual, contractFocusId],
   );
   const fornecedoresAtuais = useMemo(
-    () => (dadosTenantAtual ? fornecedores : []),
-    [dadosTenantAtual, fornecedores],
+    () =>
+      showTestData
+        ? fornecedoresCarregados
+        : fornecedoresCarregados.filter((item) => !isTestSupplier(item)),
+    [showTestData, fornecedoresCarregados],
   );
   const processosAtuais = useMemo(
-    () => (dadosTenantAtual ? processos : []),
-    [dadosTenantAtual, processos],
+    () =>
+      (dadosTenantAtual ? processos : []).filter((item) => showTestData || !isTestProcess(item)),
+    [dadosTenantAtual, processos, showTestData],
   );
   const aditivosAtuais = useMemo(
-    () => (dadosTenantAtual ? aditivos : []),
-    [dadosTenantAtual, aditivos],
+    () => (showTestData ? (dadosTenantAtual ? aditivos : []) : particaoAditivos.visible),
+    [showTestData, dadosTenantAtual, aditivos, particaoAditivos],
   );
   const fornecedorPorId = useMemo(
     () => new Map(fornecedoresAtuais.map((item) => [item.id, item])),
@@ -628,8 +685,11 @@ function Contratos() {
     return grupos;
   }, [aditivosAtuais]);
   const docsFornecedoresAtuais = useMemo(
-    () => (dadosTenantAtual ? docsFornecedores : []),
-    [dadosTenantAtual, docsFornecedores],
+    () =>
+      (dadosTenantAtual ? docsFornecedores : []).filter(
+        (doc) => showTestData || !isTestSupplierDocument(doc, idsFornecedoresTeste),
+      ),
+    [dadosTenantAtual, docsFornecedores, showTestData, idsFornecedoresTeste],
   );
   const fichaPorFornecedor = useMemo(() => {
     const map = new Map<string, FichaConformidadeFornecedor>();
@@ -705,6 +765,7 @@ function Contratos() {
       mine: somenteMeus,
       supplier: supplierFilter,
       contract: contractFocusId,
+      excludeIds: showTestData ? [] : particaoContratos.testRecords.map((item) => item.id),
     },
   );
   const exibidos = paginaContratos.rows;
@@ -775,7 +836,12 @@ function Contratos() {
     dadosTenantAtual ? selecionado?.id : undefined,
     session?.user.id,
     busca,
-    { table: "contract_amendments", kind: tipoAditivo, contract: contractFocusId },
+    {
+      table: "contract_amendments",
+      kind: tipoAditivo,
+      contract: contractFocusId,
+      excludeIds: showTestData ? [] : particaoAditivos.testRecords.map((item) => item.id),
+    },
   );
   const aditivosFiltrados = paginaAditivos.rows;
   const detalhes = usePageDetails<DetalheContrato>({
@@ -872,6 +938,11 @@ function Contratos() {
         </div>
       </div>
 
+      <TestDataVisibilityToggle
+        showTestData={showTestData}
+        onShowTestDataChange={setShowTestData}
+        hiddenCount={registrosTesteOcultos}
+      />
       {contractFocusId && contratoPorId.has(contractFocusId) && (
         <div className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/20 p-3">
           <span className="text-sm font-medium">

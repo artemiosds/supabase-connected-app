@@ -1,5 +1,17 @@
 import { RecordAiAction } from "@/components/ai/record-ai-action";
 import { CounterValue } from "@/components/counter-value";
+import { TestDataVisibilityToggle } from "@/components/test-data-visibility";
+import { useTestDataVisibility } from "@/hooks/use-test-data-visibility";
+import {
+  hasExplicitTestMarker,
+  isTestContract,
+  isTestGeneratedDocument,
+  isTestProcess,
+  isTestSupplier,
+  isTestSupplierDocument,
+  partitionTestData,
+  testSupplierIdSet,
+} from "@/lib/test-data-visibility";
 import { ListPagination } from "@/components/list-pagination";
 import { useServerPage } from "@/hooks/use-server-page";
 import { useSupplierOptions } from "@/hooks/use-supplier-options";
@@ -10,10 +22,8 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   AlertCircle,
-  AlertOctagon,
   Archive,
   CheckCircle2,
-  Clock,
   Copy,
   Download,
   ExternalLink,
@@ -253,7 +263,15 @@ type DocumentoGerado = Omit<
 >;
 type ResumoGerado = Pick<
   DocumentoGerado,
-  "id" | "template_id" | "updated_at" | "amendment_id" | "status"
+  | "id"
+  | "template_id"
+  | "updated_at"
+  | "amendment_id"
+  | "status"
+  | "title"
+  | "supplier_id"
+  | "contract_id"
+  | "process_id"
 >;
 type AditivoGeracao = Pick<
   Tables<"contract_amendments">,
@@ -421,11 +439,80 @@ function Documentos() {
   const [gerados, setGerados] = useState<ResumoGerado[]>([]);
   const [podeEnviarAprovacao, setPodeEnviarAprovacao] = useState(false);
   const [podeAprovarDocumento, setPodeAprovarDocumento] = useState(false);
+  const { showTestData, setShowTestData } = useTestDataVisibility();
+  // Segregação de dados de teste: resumo, contadores, listas, dossiês e
+  // exportações derivam das coleções visíveis; ligar a alternância volta tudo.
+  // Modelos/biblioteca são catálogo de configuração, não registro operacional
+  // de demonstração, e permanecem como estão.
+  const idsFornecedoresTeste = useMemo(() => testSupplierIdSet(fornecedores), [fornecedores]);
+  const particaoDocumentos = useMemo(
+    () => partitionTestData(documentos, (doc) => isTestSupplierDocument(doc, idsFornecedoresTeste)),
+    [documentos, idsFornecedoresTeste],
+  );
+  const particaoContratos = useMemo(
+    () =>
+      partitionTestData(contratos, (contrato) => isTestContract(contrato, idsFornecedoresTeste)),
+    [contratos, idsFornecedoresTeste],
+  );
+  const particaoProcessos = useMemo(() => partitionTestData(processos, isTestProcess), [processos]);
+  const idsContratosTeste = useMemo(
+    () => new Set(particaoContratos.testRecords.map((contrato) => contrato.id)),
+    [particaoContratos],
+  );
+  const idsProcessosTeste = useMemo(
+    () => new Set(particaoProcessos.testRecords.map((processo) => processo.id)),
+    [particaoProcessos],
+  );
+  const particaoGerados = useMemo(
+    () =>
+      partitionTestData(gerados, (doc) =>
+        isTestGeneratedDocument(doc, {
+          testSupplierIds: idsFornecedoresTeste,
+          testContractIds: idsContratosTeste,
+          testProcessIds: idsProcessosTeste,
+        }),
+      ),
+    [gerados, idsFornecedoresTeste, idsContratosTeste, idsProcessosTeste],
+  );
+  const fornecedoresVisiveis = useMemo(
+    () => (showTestData ? fornecedores : fornecedores.filter((f) => !isTestSupplier(f))),
+    [showTestData, fornecedores],
+  );
+  const documentosFornecedorVisiveis = showTestData ? documentos : particaoDocumentos.visible;
+  const contratosVisiveis = showTestData ? contratos : particaoContratos.visible;
+  const processosVisiveis = showTestData ? processos : particaoProcessos.visible;
+  const geradosVisiveis = showTestData ? gerados : particaoGerados.visible;
+  const sancoesVisiveis = useMemo(
+    () =>
+      sancoesFornecedores.filter(
+        (sancao) =>
+          showTestData ||
+          (!idsFornecedoresTeste.has(sancao.supplier_id) &&
+            !hasExplicitTestMarker(sancao.reference_number)),
+      ),
+    [sancoesFornecedores, showTestData, idsFornecedoresTeste],
+  );
+  const registrosFiscalizacaoVisiveis = useMemo(
+    () =>
+      registrosFiscalizacao.filter(
+        (registro) =>
+          showTestData ||
+          (!idsContratosTeste.has(registro.contract_id) &&
+            !hasExplicitTestMarker(registro.record_number) &&
+            !hasExplicitTestMarker(registro.title)),
+      ),
+    [registrosFiscalizacao, showTestData, idsContratosTeste],
+  );
+  const registrosTesteOcultos =
+    particaoDocumentos.hiddenCount +
+    particaoGerados.hiddenCount +
+    particaoContratos.hiddenCount +
+    particaoProcessos.hiddenCount;
   const itensDossies = useMemo<OfficialDossierItem[]>(() => {
     const hoje = new Date().toISOString().slice(0, 10);
     const items: OfficialDossierItem[] = [];
 
-    for (const p of processos) {
+    for (const p of processosVisiveis) {
       const resp = p.responsible_name?.trim() || p.requesting_unit?.trim() || "";
       items.push({
         id: `proc-${p.id}`,
@@ -455,7 +542,7 @@ function Documentos() {
       });
     }
 
-    for (const c of contratos) {
+    for (const c of contratosVisiveis) {
       const resp = c.manager_name?.trim() || c.inspector_name?.trim() || "";
       items.push({
         id: `cont-${c.id}`,
@@ -509,14 +596,14 @@ function Documentos() {
     }
 
     const docsPorFornecedor = new Map<string, DocumentoFornecedor[]>();
-    for (const d of documentos) {
+    for (const d of documentosFornecedorVisiveis) {
       if (!d.supplier_id) continue;
       const listaDocs = docsPorFornecedor.get(d.supplier_id) ?? [];
       listaDocs.push(d);
       docsPorFornecedor.set(d.supplier_id, listaDocs);
     }
 
-    for (const f of fornecedores) {
+    for (const f of fornecedoresVisiveis) {
       const docsForn = docsPorFornecedor.get(f.id) ?? [];
       if (docsForn.length === 0) continue;
       const latestDoc = docsForn.reduce(
@@ -538,8 +625,8 @@ function Documentos() {
       });
     }
 
-    const fornecedorMap = new Map(fornecedores.map((f) => [f.id, f]));
-    for (const s of sancoesFornecedores) {
+    const fornecedorMap = new Map(fornecedoresVisiveis.map((f) => [f.id, f]));
+    for (const s of sancoesVisiveis) {
       const fornecedor = fornecedorMap.get(s.supplier_id);
       const statusExibido = getSanctionDisplayStatus(s, hoje);
       items.push({
@@ -556,8 +643,8 @@ function Documentos() {
       });
     }
 
-    const contratoMap = new Map(contratos.map((c) => [c.id, c]));
-    for (const r of registrosFiscalizacao) {
+    const contratoMap = new Map(contratosVisiveis.map((c) => [c.id, c]));
+    for (const r of registrosFiscalizacaoVisiveis) {
       const contratoVinculado = contratoMap.get(r.contract_id);
       const numContrato = contratoVinculado?.number ? `CT ${contratoVinculado.number}` : "Contrato";
       const tipoFiscalizacao = (
@@ -639,12 +726,12 @@ function Documentos() {
 
     return items;
   }, [
-    processos,
-    contratos,
-    fornecedores,
-    documentos,
-    sancoesFornecedores,
-    registrosFiscalizacao,
+    processosVisiveis,
+    contratosVisiveis,
+    fornecedoresVisiveis,
+    documentosFornecedorVisiveis,
+    sancoesVisiveis,
+    registrosFiscalizacaoVisiveis,
     municipioSecretaria,
     ufSecretaria,
     codigoIbgeSecretaria,
@@ -1229,7 +1316,9 @@ function Documentos() {
         carregarTodasAsPaginas<ResumoGerado>((inicio, fim) =>
           db
             .from("generated_documents")
-            .select("id,template_id,updated_at,amendment_id,status")
+            .select(
+              "id,template_id,updated_at,amendment_id,status,title,supplier_id,contract_id,process_id",
+            )
             .eq("tenant_id", selecionado.id)
             .order("created_at", { ascending: false })
             .order("id", { ascending: false })
@@ -1241,7 +1330,7 @@ function Documentos() {
             (inicio, fim) =>
               db
                 .from("generated_documents")
-                .select("id,template_id,updated_at,status")
+                .select("id,template_id,updated_at,status,title,supplier_id,contract_id,process_id")
                 .eq("tenant_id", selecionado.id)
                 .order("created_at", { ascending: false })
                 .order("id", { ascending: false })
@@ -1393,21 +1482,21 @@ function Documentos() {
     setSupplierFilter("");
   }, [selecionado?.id]);
   const fornecedorPorId = useMemo(
-    () => new Map(fornecedores.map((f) => [f.id, f])),
-    [fornecedores],
+    () => new Map(fornecedoresVisiveis.map((f) => [f.id, f])),
+    [fornecedoresVisiveis],
   );
   const contratoPorId = useMemo(
-    () => new Map(contratos.map((contrato) => [contrato.id, contrato])),
-    [contratos],
+    () => new Map(contratosVisiveis.map((contrato) => [contrato.id, contrato])),
+    [contratosVisiveis],
   );
   const contratoEmFoco = contratoPorId.get(contractFilter);
   const processoPorId = useMemo(
-    () => new Map(processos.map((processo) => [processo.id, processo])),
-    [processos],
+    () => new Map(processosVisiveis.map((processo) => [processo.id, processo])),
+    [processosVisiveis],
   );
   const visibleDocuments = useMemo(() => {
     const q = buscaVencimento.trim().toLocaleLowerCase("pt-BR");
-    return documentos.filter((row) => {
+    return documentosFornecedorVisiveis.filter((row) => {
       if (supplierFilter && row.supplier_id !== supplierFilter) return false;
       if (tipoVencimentoFiltro !== "todos" && row.document_type !== tipoVencimentoFiltro)
         return false;
@@ -1435,7 +1524,7 @@ function Documentos() {
       return true;
     });
   }, [
-    documentos,
+    documentosFornecedorVisiveis,
     buscaVencimento,
     supplierFilter,
     tipoVencimentoFiltro,
@@ -1459,10 +1548,10 @@ function Documentos() {
     { header: "Vencimento", value: (d) => dataLocal(d.expires_at) },
     { header: "Situação", value: (d) => situacaoVencimento(d.expires_at).label },
   ];
-  const vencidos = documentos.filter(
+  const vencidos = documentosFornecedorVisiveis.filter(
     (d) => d.expires_at && situacaoVencimento(d.expires_at).label === "Vencido",
   ).length;
-  const proximos = documentos.filter(
+  const proximos = documentosFornecedorVisiveis.filter(
     (d) => d.expires_at && situacaoVencimento(d.expires_at).variant === "secondary",
   ).length;
 
@@ -1482,6 +1571,7 @@ function Documentos() {
   useEffect(() => {
     if (loading || !selecionado?.id || tenantCarregadoId !== selecionado.id) return;
     if (!fornecedorAtalho) return;
+    if (idsFornecedoresTeste.has(fornecedorAtalho)) setShowTestData(true);
     if (!fornecedores.some((row) => row.id === fornecedorAtalho)) {
       toast.error("Fornecedor indisponível nesta Secretaria.");
     } else {
@@ -1506,6 +1596,8 @@ function Documentos() {
     capacidades.can_create,
     abrirNovoDocumento,
     navigateShortcut,
+    idsFornecedoresTeste,
+    setShowTestData,
   ]);
 
   function abrirEdicaoDocumento(d: DocumentoFornecedor) {
@@ -2816,13 +2908,13 @@ function Documentos() {
   const modelosAtivosCount = useMemo(() => modelos.filter((m) => m.is_active).length, [modelos]);
   const geradosPorModeloCount = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const item of gerados) {
+    for (const item of geradosVisiveis) {
       if (item.template_id) {
         counts.set(item.template_id, (counts.get(item.template_id) ?? 0) + 1);
       }
     }
     return counts;
-  }, [gerados]);
+  }, [geradosVisiveis]);
   const contagemFluxoModelos = useMemo(() => contarModelosPorFluxo(modelos), [modelos]);
   const modelosFiltradosNaAba = useMemo(
     () =>
@@ -2863,7 +2955,7 @@ function Documentos() {
     [modelos, escopoGerador, processoDoGerador?.stage, mostrarTodosModelosGerador],
   );
   const paginaDocumentos = useServerPage(
-    gerados,
+    geradosVisiveis,
     aba === "gerados" && tenantCarregadoId === selecionado?.id ? selecionado?.id : undefined,
     session?.user.id,
     buscaGerado,
@@ -2873,6 +2965,7 @@ function Documentos() {
       processes: selecionado?.enabled_modules["processos"] === true,
       contracts: selecionado?.enabled_modules["contratos"] === true,
       contract: contractFilter,
+      excludeIds: showTestData ? [] : particaoGerados.testRecords.map((item) => item.id),
     },
   );
 
@@ -3495,6 +3588,12 @@ function Documentos() {
     const documentoId = documentoParam;
     if (documentoParamRef.current === documentoId) return;
     const gerado = gerados.some((item) => item.id === documentoId);
+    if (
+      particaoGerados.testRecords.some((item) => item.id === documentoId) ||
+      particaoDocumentos.testRecords.some((item) => item.id === documentoId)
+    ) {
+      setShowTestData(true);
+    }
     if (!gerado && !documentos.some((item) => item.id === documentoId)) {
       toast.error("O documento solicitado não está disponível nesta Secretaria.");
     } else {
@@ -3527,6 +3626,9 @@ function Documentos() {
     documentoParam,
     detalhesGerados.data,
     navigateShortcut,
+    particaoDocumentos.testRecords,
+    particaoGerados.testRecords,
+    setShowTestData,
   ]);
 
   if (!selecionado)
@@ -3609,108 +3711,22 @@ function Documentos() {
         </div>
       ) : (
         <>
-          <div className="print:hidden grid gap-4 sm:grid-cols-3">
-            <Card
-              className={`rounded-2xl border-border/70 bg-card/90 shadow-2xs transition-all duration-200 hover:border-primary/40 hover:shadow-xs focus-within:ring-2 focus-within:ring-ring ${situacaoVencimentoFiltro === "todos" ? "ring-2 ring-primary/40" : ""}`}
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  setAba("vencimentos");
-                  setSituacaoVencimentoFiltro("todos");
-                }}
-                aria-pressed={situacaoVencimentoFiltro === "todos"}
-                className="w-full rounded-2xl text-left focus-visible:outline-none"
-              >
-                <CardHeader className="flex flex-row items-center justify-between pb-2">
-                  <CardTitle className="text-sm font-medium text-muted-foreground">
-                    Documentos ativos
-                  </CardTitle>
-                  <div className="flex size-9 items-center justify-center rounded-xl border border-primary/15 bg-primary/10 text-primary">
-                    <FileCheck2 className="size-4" aria-hidden="true" />
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  <p className="text-2xl font-bold tracking-tight text-foreground">
-                    {documentos.length}
-                  </p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Cadastrados no acervo da Secretaria
-                  </p>
-                </CardContent>
-              </button>
-            </Card>
-
-            <Card
-              className={`rounded-2xl border-border/70 bg-card/90 shadow-2xs transition-all duration-200 hover:border-destructive/40 hover:shadow-xs focus-within:ring-2 focus-within:ring-ring ${situacaoVencimentoFiltro === "vencidos" ? "ring-2 ring-destructive/40" : ""}`}
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  setAba("vencimentos");
-                  setSituacaoVencimentoFiltro(
-                    situacaoVencimentoFiltro === "vencidos" ? "todos" : "vencidos",
-                  );
-                }}
-                aria-pressed={situacaoVencimentoFiltro === "vencidos"}
-                className="w-full rounded-2xl text-left focus-visible:outline-none"
-              >
-                <CardHeader className="flex flex-row items-center justify-between pb-2">
-                  <CardTitle className="text-sm font-medium text-muted-foreground">
-                    Vencidos
-                  </CardTitle>
-                  <div className="flex size-9 items-center justify-center rounded-xl border border-destructive/20 bg-destructive/10 text-destructive">
-                    <AlertOctagon className="size-4" aria-hidden="true" />
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  <p className="text-2xl font-bold tracking-tight text-destructive">{vencidos}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Exigem certidão recente ou renovação
-                  </p>
-                </CardContent>
-              </button>
-            </Card>
-
-            <Card
-              className={`rounded-2xl border-border/70 bg-card/90 shadow-2xs transition-all duration-200 hover:border-amber-500/40 hover:shadow-xs focus-within:ring-2 focus-within:ring-ring ${situacaoVencimentoFiltro === "30dias" ? "ring-2 ring-amber-500/40" : ""}`}
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  setAba("vencimentos");
-                  setSituacaoVencimentoFiltro(
-                    situacaoVencimentoFiltro === "30dias" ? "todos" : "30dias",
-                  );
-                }}
-                aria-pressed={situacaoVencimentoFiltro === "30dias"}
-                className="w-full rounded-2xl text-left focus-visible:outline-none"
-              >
-                <CardHeader className="flex flex-row items-center justify-between pb-2">
-                  <CardTitle className="text-sm font-medium text-muted-foreground">
-                    Vencem em até 30 dias
-                  </CardTitle>
-                  <div className="flex size-9 items-center justify-center rounded-xl border border-amber-500/20 bg-amber-500/10 text-amber-600 dark:text-amber-400">
-                    <Clock className="size-4" aria-hidden="true" />
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  <p className="text-2xl font-bold tracking-tight text-amber-600 dark:text-amber-400">
-                    {proximos}
-                  </p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Acompanhamento prioritário no radar
-                  </p>
-                </CardContent>
-              </button>
-            </Card>
-          </div>
-
+          <TestDataVisibilityToggle
+            showTestData={showTestData}
+            onShowTestDataChange={setShowTestData}
+            hiddenCount={registrosTesteOcultos}
+            className="print:hidden"
+          />
           <Tabs value={aba} onValueChange={setAba} className="print:hidden">
             <TabsList className="h-auto flex-wrap">
               <TabsTrigger value="vencimentos">
                 Vencimentos (
-                <CounterValue value={documentos.length} loading={loading} error={!!erro} />)
+                <CounterValue
+                  value={documentosFornecedorVisiveis.length}
+                  loading={loading}
+                  error={!!erro}
+                />
+                )
               </TabsTrigger>
               {moduloModelosAtivo && (
                 <TabsTrigger value="modelos">
@@ -3720,7 +3736,8 @@ function Documentos() {
                 </TabsTrigger>
               )}
               <TabsTrigger value="gerados">
-                Gerados (<CounterValue value={gerados.length} loading={loading} error={!!erro} />)
+                Gerados (
+                <CounterValue value={geradosVisiveis.length} loading={loading} error={!!erro} />)
               </TabsTrigger>
               <TabsTrigger value="dossies">
                 Dossiês &amp; Peças (
@@ -3735,9 +3752,9 @@ function Documentos() {
             </TabsList>
             <TabsContent value="vencimentos" className="mt-4 space-y-4">
               <DocumentExpiryCockpit
-                documentosFornecedor={documentos}
-                contratos={contratos}
-                fornecedores={fornecedores}
+                documentosFornecedor={documentosFornecedorVisiveis}
+                contratos={contratosVisiveis}
+                fornecedores={fornecedoresVisiveis}
                 busca={buscaVencimento}
                 onFocarDocumento={(docId) => {
                   const el = document.getElementById(`documento-${docId}`);
@@ -3745,8 +3762,8 @@ function Documentos() {
                 }}
               />
               <SupplierComplianceSheet
-                fornecedores={fornecedores}
-                documentosFornecedor={documentos}
+                fornecedores={fornecedoresVisiveis}
+                documentosFornecedor={documentosFornecedorVisiveis}
                 busca={buscaVencimento}
                 onFiltrarFornecedor={(supId) => setSupplierFilter(supId)}
               />
@@ -4368,7 +4385,7 @@ function Documentos() {
               </div>
               <p className="text-xs text-muted-foreground" aria-live="polite">
                 Exibindo {paginaDocumentos.start}–{paginaDocumentos.end} de {paginaDocumentos.total}{" "}
-                documento(s) encontrado(s) · {gerados.length} cadastrado(s).
+                documento(s) encontrado(s) · {geradosVisiveis.length} cadastrado(s).
               </p>
               <div className="overflow-hidden rounded-lg border bg-card">
                 <div className="overflow-x-auto">
@@ -4404,12 +4421,12 @@ function Documentos() {
                             <EmptyState
                               icon={FileCheck2}
                               title={
-                                gerados.length === 0
+                                geradosVisiveis.length === 0
                                   ? "Nenhum documento gerado"
                                   : "Nenhum documento encontrado"
                               }
                               description={
-                                gerados.length === 0
+                                geradosVisiveis.length === 0
                                   ? "Gere novos termos, contratos ou despachos a partir dos modelos da Secretaria."
                                   : "Nenhum documento gerado corresponde aos filtros aplicados."
                               }
@@ -5332,7 +5349,7 @@ function Documentos() {
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="sem_vinculo">Documento avulso (sem processo)</SelectItem>
-                        {processos.map((p) => (
+                        {processosVisiveis.map((p) => (
                           <SelectItem key={p.id} value={p.id}>
                             {p.number} — {p.title}
                           </SelectItem>
@@ -5698,7 +5715,7 @@ function Documentos() {
                         </SelectTrigger>
                         <SelectContent>
                           <SelectItem value="nenhum">Nenhum processo</SelectItem>
-                          {processos.map((p) => (
+                          {processosVisiveis.map((p) => (
                             <SelectItem key={p.id} value={p.id}>
                               {p.number} — {p.title}
                             </SelectItem>
@@ -5717,7 +5734,7 @@ function Documentos() {
                         </SelectTrigger>
                         <SelectContent>
                           <SelectItem value="nenhum">Nenhum contrato</SelectItem>
-                          {contratos.map((c) => (
+                          {contratosVisiveis.map((c) => (
                             <SelectItem key={c.id} value={c.id}>
                               {c.number} — {c.object}
                             </SelectItem>
@@ -5736,7 +5753,7 @@ function Documentos() {
                         </SelectTrigger>
                         <SelectContent>
                           <SelectItem value="nenhum">Nenhum fornecedor</SelectItem>
-                          {fornecedores.map((f) => (
+                          {fornecedoresVisiveis.map((f) => (
                             <SelectItem key={f.id} value={f.id}>
                               {f.trade_name || f.legal_name}
                             </SelectItem>

@@ -1,5 +1,13 @@
 import { RecordAiAction } from "@/components/ai/record-ai-action";
 import { CounterValue } from "@/components/counter-value";
+import { TestDataVisibilityToggle } from "@/components/test-data-visibility";
+import { useTestDataVisibility } from "@/hooks/use-test-data-visibility";
+import {
+  isTestContract,
+  isTestSupplier,
+  partitionTestData,
+  testSupplierIdSet,
+} from "@/lib/test-data-visibility";
 import { supplierPrefill } from "@/lib/supplier-prefill";
 import { useServerPage } from "@/hooks/use-server-page";
 import { useSupplierOptions } from "@/hooks/use-supplier-options";
@@ -214,6 +222,7 @@ function Fornecedores() {
   const { session } = useAuth();
   const { clearOptions } = useSupplierOptions(session?.user.id);
   const [fornecedores, setFornecedores] = useState<ResumoFornecedor[]>([]);
+  const { showTestData, setShowTestData } = useTestDataVisibility();
   const [tenantCarregadoId, setTenantCarregadoId] = useState<string | null>(null);
   const [capacidades, setCapacidades] = useState<Capacidades>({
     can_view: false,
@@ -244,18 +253,17 @@ function Fornecedores() {
   const consultaCnpjRef = useRef(0);
   const ultimoCnpjConsultadoRef = useRef("");
   const [resumosSancoes, setResumosSancoes] = useState<ResumoSancaoFornecedor[]>([]);
-  const [contratosPorFornecedor, setContratosPorFornecedor] = useState<
-    Record<
-      string,
-      {
-        count: number;
-        total: number;
-        committed: number;
-        available: number | null;
-        incomplete: number;
-      }
-    >
-  >({});
+  const [saldoBruto, setSaldoBruto] = useState<{
+    contratos: Array<{
+      id: string;
+      supplier_id: string | null;
+      number: string;
+      object: string | null;
+      total_value: number;
+      status: string;
+    }>;
+    empenhos: Array<{ contract_id: string; amount: number; status: string }>;
+  }>({ contratos: [], empenhos: [] });
   const [somenteComContrato, setSomenteComContrato] = useState(false);
   const [saldoIndisponivel, setSaldoIndisponivel] = useState<"migration" | "error" | null>(null);
   const [fichaId, setFichaId] = useState<string | null>(null);
@@ -303,7 +311,7 @@ function Fornecedores() {
     setFornecedores([]);
     setFichaId(null);
     setResumosSancoes([]);
-    setContratosPorFornecedor({});
+    setSaldoBruto({ contratos: [], empenhos: [] });
     setCapacidades({
       can_view: false,
       can_create: false,
@@ -364,12 +372,14 @@ function Fornecedores() {
         carregarTodasAsPaginas<{
           id: string;
           supplier_id: string | null;
+          number: string;
+          object: string | null;
           total_value: number;
           status: string;
         }>((inicio, fim) =>
           db
             .from("contracts")
-            .select("id,supplier_id,total_value,status")
+            .select("id,supplier_id,number,object,total_value,status")
             .eq("tenant_id", tenantId)
             .eq("status", "vigente")
             .not("supplier_id", "is", null)
@@ -394,38 +404,7 @@ function Fornecedores() {
       if (requisicaoAtual !== requisicaoRef.current) return;
       setFornecedores(todosFornecedores);
       setResumosSancoes(todosResumos);
-      const map: Record<
-        string,
-        {
-          count: number;
-          total: number;
-          committed: number;
-          available: number | null;
-          incomplete: number;
-        }
-      > = {};
-      const porFornecedor = new Map<string, typeof contratosVigentes>();
-      for (const c of contratosVigentes) {
-        if (!c.supplier_id) continue;
-        porFornecedor.set(c.supplier_id, [...(porFornecedor.get(c.supplier_id) ?? []), c]);
-      }
-      for (const [supplierId, contratos] of porFornecedor) {
-        const saldo = calculateSupplierFinancialBalance(
-          contratos.map((c) => ({
-            status: c.status,
-            currentContractValue: Number(c.total_value || 0),
-            commitments: empenhos.filter((item) => item.contract_id === c.id),
-          })),
-        );
-        map[supplierId] = {
-          count: saldo.activeContracts,
-          total: saldo.contractedValue,
-          committed: saldo.committedValue,
-          available: saldo.availableValue,
-          incomplete: saldo.incompleteContracts,
-        };
-      }
-      setContratosPorFornecedor(map);
+      setSaldoBruto({ contratos: contratosVigentes, empenhos });
       setTenantCarregadoId(tenantId);
     } catch (e) {
       if (requisicaoAtual !== requisicaoRef.current) return;
@@ -458,6 +437,7 @@ function Fornecedores() {
       (fornecedor) => fornecedor.id === fornecedorParam && fornecedor.tenant_id === selecionado?.id,
     );
     if (encontrado) {
+      if (isTestSupplier(encontrado)) setShowTestData(true);
       fornecedorParamRef.current = fornecedorParam;
       if (fichaParam === 1) setFichaId(encontrado.id);
       else setProfileId(encontrado.id);
@@ -466,7 +446,14 @@ function Fornecedores() {
         replace: true,
       });
     }
-  }, [fornecedorParam, fichaParam, fornecedores, selecionado?.id, navigateShortcut]);
+  }, [
+    fornecedorParam,
+    fichaParam,
+    fornecedores,
+    selecionado?.id,
+    navigateShortcut,
+    setShowTestData,
+  ]);
 
   const filtrosAtivos =
     !!busca.trim() || filtroStatus !== "todos" || filtroCategoria !== "todas" || somenteComContrato;
@@ -478,8 +465,46 @@ function Fornecedores() {
     setSomenteComContrato(false);
   }
 
+  const contratosPorFornecedor = useMemo(() => {
+    const idsTeste = testSupplierIdSet(fornecedores);
+    const map: Record<
+      string,
+      {
+        count: number;
+        total: number;
+        committed: number;
+        available: number | null;
+        incomplete: number;
+      }
+    > = {};
+    const porFornecedor = new Map<string, typeof saldoBruto.contratos>();
+    for (const c of saldoBruto.contratos) {
+      if (!c.supplier_id) continue;
+      if (!showTestData && isTestContract(c, idsTeste)) continue;
+      porFornecedor.set(c.supplier_id, [...(porFornecedor.get(c.supplier_id) ?? []), c]);
+    }
+    for (const [supplierId, contratos] of porFornecedor) {
+      const saldo = calculateSupplierFinancialBalance(
+        contratos.map((c) => ({
+          status: c.status,
+          currentContractValue: Number(c.total_value || 0),
+          commitments: saldoBruto.empenhos.filter((item) => item.contract_id === c.id),
+        })),
+      );
+      map[supplierId] = {
+        count: saldo.activeContracts,
+        total: saldo.contractedValue,
+        committed: saldo.committedValue,
+        available: saldo.availableValue,
+        incomplete: saldo.incompleteContracts,
+      };
+    }
+    return map;
+  }, [saldoBruto, fornecedores, showTestData]);
+  const particaoTeste = partitionTestData(fornecedores, isTestSupplier);
+  const fornecedoresVisiveis = showTestData ? fornecedores : particaoTeste.visible;
   const paginaFornecedores = useServerPage(
-    fornecedores,
+    fornecedoresVisiveis,
     capacidades.can_view && tenantCarregadoId === selecionado?.id ? selecionado?.id : undefined,
     session?.user.id,
     busca,
@@ -488,6 +513,8 @@ function Fornecedores() {
       status: filtroStatus,
       category: filtroCategoria,
       contracted: somenteComContrato,
+      // Segregação na consulta paginada: página, total e exportação fecham.
+      excludeIds: showTestData ? [] : particaoTeste.testRecords.map((item) => item.id),
     },
   );
 
@@ -1210,6 +1237,11 @@ function Fornecedores() {
         </Alert>
       ) : (
         <>
+          <TestDataVisibilityToggle
+            showTestData={showTestData}
+            onShowTestDataChange={setShowTestData}
+            hiddenCount={particaoTeste.hiddenCount}
+          />
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="group flex items-center justify-between rounded-2xl border border-border/70 bg-card/90 p-4 shadow-2xs transition-all duration-200 hover:border-primary/40 hover:shadow-xs">
               <div>
@@ -1237,7 +1269,7 @@ function Fornecedores() {
                 <p className="text-xs font-medium text-muted-foreground">Cadastros Ativos</p>
                 <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-emerald-600 dark:text-emerald-400">
                   <CounterValue
-                    value={fornecedores.filter((f) => f.status === "active").length}
+                    value={fornecedoresVisiveis.filter((f) => f.status === "active").length}
                     loading={loading}
                     error={!!erro}
                   />
@@ -1258,7 +1290,7 @@ function Fornecedores() {
                 <p className="text-xs font-medium text-muted-foreground">Inativos / Suspensos</p>
                 <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-muted-foreground">
                   <CounterValue
-                    value={fornecedores.filter((f) => f.status === "inactive").length}
+                    value={fornecedoresVisiveis.filter((f) => f.status === "inactive").length}
                     loading={loading}
                     error={!!erro}
                   />
@@ -1274,7 +1306,7 @@ function Fornecedores() {
             key={selecionado?.id}
             tenantId={selecionado?.id ?? ""}
             enabled={selecionado?.enabled_modules["documentos"] === true}
-            fornecedores={fornecedores}
+            fornecedores={fornecedoresVisiveis}
             onAbrirFicha={(id) => {
               const fornecedor = fornecedores.find((item) => item.id === id);
               if (fornecedor) setFichaId(fornecedor.id);
@@ -1341,7 +1373,7 @@ function Fornecedores() {
               loading={loading || paginaFornecedores.isLoading}
               error={paginaFornecedores.isError}
             />{" "}
-            de <CounterValue value={fornecedores.length} loading={loading} error={!!erro} />{" "}
+            de <CounterValue value={fornecedoresVisiveis.length} loading={loading} error={!!erro} />{" "}
             fornecedor(es).
           </p>
 
@@ -1378,7 +1410,7 @@ function Fornecedores() {
                 ) : paginaFornecedores.total === 0 ? (
                   <TableRow>
                     <TableCell colSpan={5} className="p-4">
-                      {fornecedores.length === 0 ? (
+                      {fornecedoresVisiveis.length === 0 ? (
                         <EmptyState
                           icon={Building2}
                           title="Nenhum fornecedor cadastrado"

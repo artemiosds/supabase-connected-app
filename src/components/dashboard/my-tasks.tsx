@@ -37,6 +37,14 @@ import {
   type TarefaRenovacaoMinhaTarefa,
 } from "@/lib/my-tasks";
 import { useOperationalRefresh } from "@/hooks/use-operational-refresh";
+import {
+  hasExplicitTestMarker,
+  hasTestMarkerPrefix,
+  isTestContract,
+  isTestProcess,
+  isTestSupplierDocument,
+  testSupplierIdSet,
+} from "@/lib/test-data-visibility";
 import type { Tables } from "@/integrations/supabase/types";
 
 type ContractItemRow = Pick<
@@ -85,7 +93,16 @@ function classePrazo(dias: number | null): string {
   return "border-border bg-muted text-muted-foreground";
 }
 
-export function MyTasks({ tenantId, userId }: { tenantId: string; userId: string }) {
+export function MyTasks({
+  tenantId,
+  userId,
+  showTestData = false,
+}: {
+  tenantId: string;
+  userId: string;
+  /** Dados de teste segregados por padrão; a alternância do Painel liga. */
+  showTestData?: boolean;
+}) {
   const [state, setState] = useState<TaskState>(EMPTY);
   const [filtro, setFiltro] = useState<"todas" | "urgentes" | MinhaTarefa["tipo"]>("todas");
   const [busca, setBusca] = useState("");
@@ -108,6 +125,7 @@ export function MyTasks({ tenantId, userId }: { tenantId: string; userId: string
         contractsResult,
         renewalTasksResult,
         workflowsResult,
+        suppliersResult,
         profileResult,
         documentCap,
         supplierCap,
@@ -131,10 +149,12 @@ export function MyTasks({ tenantId, userId }: { tenantId: string; userId: string
             .order("id")
             .range(start, end),
         ),
-        carregarTodasAsPaginas<ContratoMinhaTarefa>((start, end) =>
+        carregarTodasAsPaginas<ContratoMinhaTarefa & { object: string | null }>((start, end) =>
           db
             .from("contracts")
-            .select("id,number,supplier_id,end_date,status,manager_user_id,inspector_user_id")
+            .select(
+              "id,number,object,supplier_id,end_date,status,manager_user_id,inspector_user_id",
+            )
             .eq("tenant_id", tenantId)
             .eq("status", "vigente")
             .order("id")
@@ -161,17 +181,45 @@ export function MyTasks({ tenantId, userId }: { tenantId: string; userId: string
             .order("id")
             .range(start, end),
         ),
+        carregarTodasAsPaginas<{ id: string; legal_name: string; trade_name: string | null }>(
+          (start, end) =>
+            db
+              .from("suppliers")
+              .select("id,legal_name,trade_name")
+              .eq("tenant_id", tenantId)
+              .order("id")
+              .range(start, end),
+        ),
         db.from("profiles").select("full_name").eq("id", userId).maybeSingle(),
         db.rpc("get_document_capabilities", { p_tenant_id: tenantId }),
         db.rpc("get_supplier_capabilities", { p_tenant_id: tenantId }),
       ]);
 
-      const processes = processesResult.status === "fulfilled" ? processesResult.value : [];
-      const stages = stagesResult.status === "fulfilled" ? stagesResult.value : [];
-      const contracts = contractsResult.status === "fulfilled" ? contractsResult.value : [];
-      const renewalTasks =
-        renewalTasksResult.status === "fulfilled" ? renewalTasksResult.value : [];
-      const workflows = workflowsResult.status === "fulfilled" ? workflowsResult.value : [];
+      const idsFornecedoresTeste = testSupplierIdSet(
+        suppliersResult.status === "fulfilled" ? suppliersResult.value : [],
+      );
+      const processes = (
+        processesResult.status === "fulfilled" ? processesResult.value : []
+      ).filter((processo) => showTestData || !isTestProcess(processo));
+      const idsProcessosVisiveis = new Set(processes.map((processo) => processo.id));
+      const stages = (stagesResult.status === "fulfilled" ? stagesResult.value : []).filter(
+        (etapa) =>
+          showTestData ||
+          (idsProcessosVisiveis.has(etapa.process_id) && !hasExplicitTestMarker(etapa.title)),
+      );
+      const contracts = (
+        contractsResult.status === "fulfilled" ? contractsResult.value : []
+      ).filter((contrato) => showTestData || !isTestContract(contrato, idsFornecedoresTeste));
+      const renewalTasks = (
+        renewalTasksResult.status === "fulfilled" ? renewalTasksResult.value : []
+      ).filter((tarefa) => showTestData || !hasExplicitTestMarker(tarefa.title));
+      const workflows = (
+        workflowsResult.status === "fulfilled" ? workflowsResult.value : []
+      ).filter(
+        (fluxo) =>
+          showTestData ||
+          (!hasExplicitTestMarker(fluxo.title) && !hasExplicitTestMarker(fluxo.template_name)),
+      );
       const fullName =
         profileResult.status === "fulfilled" && !profileResult.value.error
           ? (profileResult.value.data?.full_name ?? null)
@@ -229,14 +277,16 @@ export function MyTasks({ tenantId, userId }: { tenantId: string; userId: string
               movementsByItem.set(movement.contract_item_id, list);
             }
           }
-          itensSaldo = contractItems.map((item) => ({
-            contract_id: item.contract_id,
-            contract_number: numeros.get(item.contract_id) ?? "",
-            item_id: item.id,
-            description: item.description,
-            quantity_total: Number(item.quantity_total),
-            movements: movementsByItem.get(item.id) ?? [],
-          }));
+          itensSaldo = contractItems
+            .filter((item) => showTestData || !hasTestMarkerPrefix(item.description))
+            .map((item) => ({
+              contract_id: item.contract_id,
+              contract_number: numeros.get(item.contract_id) ?? "",
+              item_id: item.id,
+              description: item.description,
+              quantity_total: Number(item.quantity_total),
+              movements: movementsByItem.get(item.id) ?? [],
+            }));
         } catch {
           saldoFailed = true;
         }
@@ -288,6 +338,16 @@ export function MyTasks({ tenantId, userId }: { tenantId: string; userId: string
         }
       }
 
+      fiscalizacoes = fiscalizacoes.filter(
+        (registro) =>
+          showTestData ||
+          (!hasExplicitTestMarker(registro.title) &&
+            !hasExplicitTestMarker(registro.record_number)),
+      );
+      documents = documents.filter(
+        (documento) => showTestData || !isTestSupplierDocument(documento, idsFornecedoresTeste),
+      );
+
       if (!active) return;
       const canCreateDocuments =
         documentCap.status === "fulfilled" &&
@@ -311,6 +371,7 @@ export function MyTasks({ tenantId, userId }: { tenantId: string; userId: string
           contractsResult.status === "rejected" ||
           renewalTasksResult.status === "rejected" ||
           workflowsResult.status === "rejected" ||
+          suppliersResult.status === "rejected" ||
           fiscalizacoesFailed ||
           profileResult.status === "rejected" ||
           !!(profileResult.status === "fulfilled" && profileResult.value.error) ||
@@ -341,7 +402,7 @@ export function MyTasks({ tenantId, userId }: { tenantId: string; userId: string
     return () => {
       active = false;
     };
-  }, [tenantId, userId, revisao]);
+  }, [tenantId, userId, revisao, showTestData]);
 
   const current = state.tenantId === tenantId && state.userId === userId ? state : EMPTY;
   useOperationalRefresh(atualizar, !!tenantId && !!userId, current.pending);

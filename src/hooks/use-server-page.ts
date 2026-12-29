@@ -5,7 +5,15 @@ import { normalizarCnpj } from "@/lib/cnpj";
 import { ROTULOS_TIPO_ADITIVO } from "@/lib/contract-amendments";
 import { CERTIDOES_ESSENCIAIS_ART68 } from "@/lib/document-expiry-cockpit-helper";
 
-type Filter =
+/**
+ * `excludeIds`: registros segregados da exibição (dados de teste) removidos
+ * na própria consulta paginada, para página, total e exportação fecharem.
+ * A lista é a dos registros de teste já carregados pela tela (coleção
+ * completa via carregarTodasAsPaginas); se ela crescer para centenas de IDs,
+ * a URL da consulta cresce junto — nesse caso, migrar a marcação para uma
+ * coluna no banco em vez de alongar esta lista.
+ */
+type Filter = (
   | { table: "contracts"; level: string; mine: boolean; supplier?: string; contract?: string }
   | { table: "contract_amendments"; kind: string; contract?: string }
   | { table: "suppliers"; status: string; category: string; contracted: boolean }
@@ -15,7 +23,8 @@ type Filter =
       processes: boolean;
       contracts: boolean;
       contract?: string;
-    };
+    }
+) & { excludeIds?: readonly string[] };
 
 const pageSize = 25;
 const accents: Record<string, string> = {
@@ -173,6 +182,11 @@ async function readPage(request: Request, start: number, size: number, signal: A
         groups.push([values.join(",")]);
       }
     });
+  }
+
+  const excludeIds = (filter.excludeIds ?? []).filter((id) => /^[A-Za-z0-9-]+$/.test(id));
+  if (excludeIds.length > 0) {
+    rules.push(["id", "not.in", `(${excludeIds.map((id) => `"${id}"`).join(",")})`]);
   }
 
   const query = db
