@@ -144,7 +144,14 @@ describe("r2-storage-client", () => {
     expect(Object.prototype.toString.call(blob)).toBe("[object Blob]");
     expect(blob.size).toBe(14);
     expect(blob.type).toBe("application/pdf");
-    expect(await blob.text()).toBe("dados-binarios");
+    // jsdom's Blob does not implement text(); read the content through FileReader.
+    const conteudo = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(reader.error);
+      reader.readAsText(blob);
+    });
+    expect(conteudo).toBe("dados-binarios");
     expect(fetchMock).toHaveBeenNthCalledWith(
       1,
       "/api/public/r2-storage",
