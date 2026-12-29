@@ -2,6 +2,8 @@ import { getAllowedOrigins } from "../_shared/origins.ts";
 import {
   AiProviderError,
   aiAttemptTimeoutMs,
+  aiMaxOutputTokens,
+  aiProviderBudgetMs,
   invokeAiProvider,
   type AiProviderConfig,
 } from "../_shared/ai-providers.ts";
@@ -608,7 +610,7 @@ Deno.serve(async (request: Request) => {
     }));
 
     const profile = isInteractiveFeature(featureKey) ? "interactive" : "analysis";
-    const providerBudgetMs = profile === "interactive" ? 30_000 : 45_000;
+    const providerBudgetMs = aiProviderBudgetMs(profile);
     const providerDeadline = performance.now() + providerBudgetMs;
     let timedOut = false;
     for (const [index, provider] of providerCandidates.entries()) {
@@ -648,7 +650,7 @@ Deno.serve(async (request: Request) => {
           apiKey,
           inputMessages,
           featureInstructions(featureKey),
-          1_500,
+          aiMaxOutputTokens(profile),
           attemptTimeout,
           profile,
         );
@@ -737,6 +739,8 @@ Deno.serve(async (request: Request) => {
           duration_ms: Math.round(performance.now() - attemptStarted),
           timeout: details?.errorType === "timeout",
           http_status: details?.httpStatus ?? null,
+          error_type: details?.errorType ?? null,
+          error_code: details?.errorCode ?? null,
         });
       }
     }

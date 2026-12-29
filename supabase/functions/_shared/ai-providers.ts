@@ -264,8 +264,7 @@ function requestForProvider(
       headers["Authorization"] = "Bearer " + apiKey;
       const hostname = new URL(provider.api_base_url).hostname.toLowerCase();
       const isOpenRouter = hostname === "openrouter.ai" || hostname === "www.openrouter.ai";
-      const isOpenRouterNemotron =
-        isOpenRouter && /^nvidia\/nemotron-3-ultra-550b-a55b(?::free)?$/i.test(provider.model);
+      const isNemotron = /nemotron/i.test(provider.model);
       // Use only documented OpenRouter options. Never apply latency sorting to
       // paid/unknown tariffs, which could select a more expensive endpoint.
       const lowLatencyFreeRoute =
@@ -278,7 +277,7 @@ function requestForProvider(
         ],
         max_tokens: maxOutputTokens,
         stream: false,
-        ...(isOpenRouterNemotron ? { reasoning: { effort: "low" } } : {}),
+        ...(isNemotron ? { reasoning: { effort: "low" } } : {}),
         ...(isOpenRouter && profile
           ? {
               provider: {
@@ -296,13 +295,27 @@ function requestForProvider(
   return { url, headers, body };
 }
 
+// Supabase Edge Functions return 504 after 150s without a response (Free and
+// paid). Keep the provider budget below that ceiling, leaving room for auth,
+// context collection and usage/audit writes around the provider call.
+export function aiProviderBudgetMs(profile: AiResponseProfile): number {
+  return profile === "interactive" ? 90_000 : 120_000;
+}
+
+export function aiMaxOutputTokens(profile: AiResponseProfile): number {
+  return profile === "interactive" ? 1_000 : 1_500;
+}
+
 // Share one latency budget across the authorized providers rather than restarting
-// the full timeout after every failure. Preserve more time for the last candidate.
+// the full timeout after every failure. The primary candidate gets most of the
+// budget; each fallback keeps a usable reserve instead of half the clock.
 export function aiAttemptTimeoutMs(remainingMs: number, remainingProviders: number): number {
   const available = Math.floor(remainingMs);
   if (available < 1_000 || remainingProviders < 1) return 0;
   if (remainingProviders === 1) return available;
-  return Math.max(1_000, Math.floor(available / 2));
+  const reservePerFallback = 25_000;
+  const primaryShare = available - reservePerFallback * (remainingProviders - 1);
+  return Math.max(1_000, Math.min(available - 1_000, primaryShare));
 }
 
 export async function invokeAiProvider(

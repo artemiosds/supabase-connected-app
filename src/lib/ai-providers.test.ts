@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   AiProviderError,
   aiAttemptTimeoutMs,
+  aiMaxOutputTokens,
+  aiProviderBudgetMs,
   invokeAiProvider,
   type AiProviderConfig,
 } from "../../supabase/functions/_shared/ai-providers";
@@ -275,7 +277,12 @@ describe("adaptadores multiprovedor de IA", () => {
 
 describe("orçamento compartilhado de latência da IA", () => {
   it("reserva tempo para a alternativa e não reinicia o prazo", () => {
-    expect(aiAttemptTimeoutMs(30_000, 2)).toBe(15_000);
+    expect(aiProviderBudgetMs("interactive")).toBe(90_000);
+    expect(aiProviderBudgetMs("analysis")).toBe(120_000);
+    expect(aiMaxOutputTokens("interactive")).toBe(1_000);
+    expect(aiMaxOutputTokens("analysis")).toBe(1_500);
+    expect(aiAttemptTimeoutMs(90_000, 2)).toBe(65_000);
+    expect(aiAttemptTimeoutMs(30_000, 2)).toBe(5_000);
     expect(aiAttemptTimeoutMs(15_000, 1)).toBe(15_000);
     expect(aiAttemptTimeoutMs(28_000, 1)).toBe(28_000);
     expect(aiAttemptTimeoutMs(45_000, 1)).toBe(45_000);
