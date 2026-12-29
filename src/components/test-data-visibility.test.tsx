@@ -1,10 +1,15 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TestDataVisibilityToggle } from "./test-data-visibility";
 import {
+  TEST_DATA_VISIBILITY_STORAGE_KEY,
   TestDataVisibilityProvider,
   useTestDataVisibility,
 } from "@/hooks/use-test-data-visibility";
+
+beforeEach(() => {
+  window.localStorage.clear();
+});
 
 describe("TestDataVisibilityToggle", () => {
   it("desligada por padrão, avisa a quantidade oculta e liga ao alternar", () => {
@@ -47,25 +52,62 @@ describe("TestDataVisibilityToggle", () => {
   });
 });
 
-function Sonda() {
+function Sonda({ tela }: { tela: string }) {
   const { showTestData, setShowTestData } = useTestDataVisibility();
   return (
     <button type="button" onClick={() => setShowTestData(!showTestData)}>
-      {showTestData ? "mostrando" : "ocultando"}
+      {tela}: {showTestData ? "mostrando" : "ocultando"}
     </button>
   );
 }
 
 describe("useTestDataVisibility", () => {
-  it("começa desligado e compartilha o estado entre telas", () => {
+  it("começa desligado por padrão e sincroniza entre duas telas", () => {
     render(
+      <>
+        <TestDataVisibilityProvider>
+          <Sonda tela="Documentos" />
+        </TestDataVisibilityProvider>
+        <TestDataVisibilityProvider>
+          <Sonda tela="Painel" />
+        </TestDataVisibilityProvider>
+      </>,
+    );
+
+    expect(screen.getByRole("button", { name: "Documentos: ocultando" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Painel: ocultando" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Documentos: ocultando" }));
+
+    expect(screen.getByRole("button", { name: "Documentos: mostrando" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Painel: mostrando" })).toBeInTheDocument();
+    expect(window.localStorage.getItem(TEST_DATA_VISIBILITY_STORAGE_KEY)).toBe("true");
+  });
+
+  it("mantém a preferência após remontar, como ao recarregar a página", () => {
+    const primeira = render(
       <TestDataVisibilityProvider>
-        <Sonda />
-        <Sonda />
+        <Sonda tela="Documentos" />
       </TestDataVisibilityProvider>,
     );
-    expect(screen.getAllByRole("button", { name: "ocultando" })).toHaveLength(2);
-    fireEvent.click(screen.getAllByRole("button", { name: "ocultando" })[0]!);
-    expect(screen.getAllByRole("button", { name: "mostrando" })).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Documentos: ocultando" }));
+    primeira.unmount();
+
+    render(
+      <TestDataVisibilityProvider>
+        <Sonda tela="Painel" />
+      </TestDataVisibilityProvider>,
+    );
+    expect(screen.getByRole("button", { name: "Painel: mostrando" })).toBeInTheDocument();
+  });
+
+  it("valor inválido armazenado volta ao padrão desligado", () => {
+    window.localStorage.setItem(TEST_DATA_VISIBILITY_STORAGE_KEY, "sim");
+    render(
+      <TestDataVisibilityProvider>
+        <Sonda tela="Painel" />
+      </TestDataVisibilityProvider>,
+    );
+    expect(screen.getByRole("button", { name: "Painel: ocultando" })).toBeInTheDocument();
   });
 });
