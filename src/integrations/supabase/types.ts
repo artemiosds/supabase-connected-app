@@ -1409,6 +1409,7 @@ export type Database = {
           updated_at: string
           year: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           last_number?: number
@@ -1463,6 +1464,7 @@ export type Database = {
           updated_at: string
           year: number
         }
+        ComputedFields: never
         Insert: {
           cancellation_reason?: string | null
           cancelled_at?: string | null
@@ -2085,38 +2087,6 @@ export type Database = {
         }
         Relationships: []
       }
-      platform_trial_requests: {
-        Row: {
-          id: string
-          requester_id: string
-          organization_name: string
-          contact_email: string
-          plan_id: string
-          status: string
-          tenant_id: string | null
-          created_at: string
-          reviewed_at: string | null
-          reviewed_by: string | null
-        }
-        Insert: never
-        Update: never
-        Relationships: [
-          {
-            foreignKeyName: "platform_trial_requests_plan_id_fkey"
-            columns: ["plan_id"]
-            isOneToOne: false
-            referencedRelation: "platform_plans"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "platform_trial_requests_tenant_id_fkey"
-            columns: ["tenant_id"]
-            isOneToOne: true
-            referencedRelation: "tenants"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       platform_staff: {
         Row: {
           activated_at: string | null
@@ -2410,6 +2380,61 @@ export type Database = {
             foreignKeyName: "platform_support_sessions_tenant_id_fkey"
             columns: ["tenant_id"]
             isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      platform_trial_requests: {
+        Row: {
+          contact_email: string
+          created_at: string
+          id: string
+          organization_name: string
+          plan_id: string
+          requester_id: string
+          reviewed_at: string | null
+          reviewed_by: string | null
+          status: string
+          tenant_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          contact_email: string
+          created_at?: string
+          id?: string
+          organization_name: string
+          plan_id: string
+          requester_id: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+          tenant_id?: string | null
+        }
+        Update: {
+          contact_email?: string
+          created_at?: string
+          id?: string
+          organization_name?: string
+          plan_id?: string
+          requester_id?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+          tenant_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "platform_trial_requests_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "platform_plans"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "platform_trial_requests_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: true
             referencedRelation: "tenants"
             referencedColumns: ["id"]
           },
@@ -5061,37 +5086,6 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      confirm_verified_platform_payment: {
-        Args: {
-          p_invoice_id: string
-          p_external_reference: string
-          p_provider: string
-          p_event_id: string
-          p_amount_cents: number
-          p_currency: string
-          p_live: boolean
-        }
-        Returns: Json
-      }
-      list_public_commercial_plans: {
-        Args: Record<PropertyKey, never>
-        Returns: {
-          id: string
-          name: string
-          description: string
-          monthly_fee: number
-          max_users: number
-          modules: Json
-        }[]
-      }
-      submit_platform_trial_request: {
-        Args: { p_organization_name: string; p_plan_id: string }
-        Returns: string
-      }
-      review_platform_trial_request: {
-        Args: { p_request_id: string; p_approve: boolean }
-        Returns: string | null
-      }
       accept_my_tenant_invitations: {
         Args: Record<PropertyKey, never>
         Returns: number
@@ -5190,6 +5184,18 @@ export type Database = {
           p_tenant_id: string
         }
         Returns: boolean
+      }
+      confirm_verified_platform_payment: {
+        Args: {
+          p_amount_cents: number
+          p_currency: string
+          p_event_id: string
+          p_external_reference: string
+          p_invoice_id: string
+          p_live: boolean
+          p_provider: string
+        }
+        Returns: Json
       }
       create_platform_invoice: {
         Args: {
@@ -5479,6 +5485,11 @@ export type Database = {
           can_view: boolean
         }[]
       }
+      install_document_template: {
+        Args: { p_catalog_template_id: string; p_tenant_id: string }
+        Returns: string
+      }
+      is_valid_cnpj: { Args: { p_cnpj: string }; Returns: boolean }
       issue_official_letter: {
         Args: {
           p_recipient: string
@@ -5513,12 +5524,13 @@ export type Database = {
           updated_at: string
           year: number
         }
+        SetofOptions: {
+          from: "*"
+          to: "official_letters"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
-      install_document_template: {
-        Args: { p_catalog_template_id: string; p_tenant_id: string }
-        Returns: string
-      }
-      is_valid_cnpj: { Args: { p_cnpj: string }; Returns: boolean }
       list_generated_document_workflows: {
         Args: { p_tenant_id: string }
         Returns: {
@@ -5648,6 +5660,17 @@ export type Database = {
           monthly_budget_usd: number
           monthly_token_limit: number
           tenant_id: string
+        }[]
+      }
+      list_public_commercial_plans: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          description: string
+          id: string
+          max_users: number
+          modules: Json
+          monthly_fee: number
+          name: string
         }[]
       }
       list_supplier_pending_tasks: {
@@ -5935,6 +5958,10 @@ export type Database = {
         Args: { p_movement_id: string; p_reason: string; p_tenant_id: string }
         Returns: string
       }
+      review_platform_trial_request: {
+        Args: { p_approve: boolean; p_request_id: string }
+        Returns: string
+      }
       revoke_platform_staff_invitation: {
         Args: { p_user_id: string }
         Returns: undefined
@@ -6119,6 +6146,10 @@ export type Database = {
         }
         Returns: string
       }
+      submit_platform_trial_request: {
+        Args: { p_organization_name: string; p_plan_id: string }
+        Returns: string
+      }
       submit_procurement_quote_portal: {
         Args: { p_payload: Json; p_token: string }
         Returns: Json
@@ -6181,6 +6212,12 @@ export type Database = {
           tenant_id: string
           updated_at: string
           year: number
+        }
+        SetofOptions: {
+          from: "*"
+          to: "official_letters"
+          isOneToOne: true
+          isSetofReturn: false
         }
       }
       update_platform_invoice_status: {
