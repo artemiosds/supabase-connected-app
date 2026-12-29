@@ -1,4 +1,20 @@
-export type ExpiryAlertLevel = "overdue" | "due" | "30" | "60" | "90" | "120";
+/**
+ * Fonte única da régua de vencimento (front e Edge Function importam daqui):
+ * marcos de 180/120/90/60/30 dias. O admin só é copiado no escalonamento:
+ * contrato sem responsável vinculado, ou sem ação registrada por 30 dias
+ * ou mais depois de atingido o marco de 90 dias (ou sem ação até o marco
+ * de 30 dias). "Ação" é providência registrada no sistema (acompanhamento
+ * de renovação, avaliação de renovação ou registro de ação do alerta).
+ */
+export const EXPIRY_ALERT_MILESTONES = [180, 120, 90, 60, 30] as const;
+export const EXPIRY_ALERT_HORIZON_DAYS = 180;
+export const EXPIRY_ESCALATION_MILESTONE_DAYS = 90;
+export const EXPIRY_ESCALATION_NO_ACTION_DAYS = 30;
+
+export type ExpiryAlertLevel = "overdue" | "due" | "30" | "60" | "90" | "120" | "180";
+export type ExpiryRecipientRole =
+  "responsavel" | "admin_escalonamento" | "admin_sem_responsavel" | "admin_legado";
+export type ExpiryEscalationReason = "sem_responsavel" | "sem_acao_30_dias" | null;
 
 export function utcDateOnly(now: Date): string {
   return now.toISOString().slice(0, 10);
@@ -31,6 +47,7 @@ export function alertLevelForDays(days: number): ExpiryAlertLevel | null {
   if (days <= 60) return "60";
   if (days <= 90) return "90";
   if (days <= 120) return "120";
+  if (days <= EXPIRY_ALERT_HORIZON_DAYS) return "180";
   return null;
 }
 
@@ -141,4 +158,65 @@ export function missingNotificationConfiguration(
   }
 
   return required.filter(([, value]) => !value?.trim()).map(([name]) => name);
+}
+
+export type ExpiryRecipients = {
+  /** Gestor/fiscal vinculados (deduplicados; o mesmo usuário pode ser os dois). */
+  principalUserIds: string[];
+  /** Admins copiados somente no escalonamento (nunca toda a organização). */
+  escalatedAdminUserIds: string[];
+  orphan: boolean;
+  escalated: boolean;
+  escalationReason: ExpiryEscalationReason;
+};
+
+function isoDatePart(value: string | null | undefined): string | null {
+  const date = value?.slice(0, 10) ?? "";
+  return /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null;
+}
+
+/**
+ * Decide quem recebe o alerta de vencimento de um contrato.
+ * Principal: gestor e fiscal vinculados. Sem nenhum dos dois, o admin é o
+ * destinatário (órfão não pode ficar sem alerta). Com responsável, o admin
+ * só entra copiado no escalonamento por falta de ação (ver régua acima).
+ */
+export function expiryAlertRecipients(input: {
+  managerUserId?: string | null | undefined;
+  inspectorUserId?: string | null | undefined;
+  adminUserIds: readonly string[];
+  daysUntil: number;
+  today: string;
+  /** Última ação registrada (ISO); null quando nunca houve ação. */
+  lastActionAt?: string | null | undefined;
+  /** Primeiro alerta já enviado deste vencimento (ISO), se houver. */
+  firstAlertSentAt?: string | null | undefined;
+}): ExpiryRecipients {
+  const principalUserIds = [
+    ...new Set([input.managerUserId, input.inspectorUserId].filter((id): id is string => !!id)),
+  ];
+  const admins = [...new Set(input.adminUserIds.filter(Boolean))];
+  if (principalUserIds.length === 0) {
+    return {
+      principalUserIds,
+      escalatedAdminUserIds: admins,
+      orphan: true,
+      escalated: true,
+      escalationReason: "sem_responsavel",
+    };
+  }
+  const lastAction = isoDatePart(input.lastActionAt);
+  const reference = lastAction ?? isoDatePart(input.firstAlertSentAt);
+  const semAcaoProlongada =
+    reference !== null && daysUntilDate(input.today, reference) >= EXPIRY_ESCALATION_NO_ACTION_DAYS;
+  const semAcaoAteMarco30 = lastAction === null && input.daysUntil <= 30;
+  const escalated =
+    input.daysUntil <= EXPIRY_ESCALATION_MILESTONE_DAYS && (semAcaoProlongada || semAcaoAteMarco30);
+  return {
+    principalUserIds,
+    escalatedAdminUserIds: escalated ? admins.filter((id) => !principalUserIds.includes(id)) : [],
+    orphan: false,
+    escalated,
+    escalationReason: escalated ? "sem_acao_30_dias" : null,
+  };
 }

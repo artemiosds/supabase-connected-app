@@ -44,7 +44,14 @@ import {
 import { toast } from "sonner";
 import { ReportExportActions } from "@/components/reports/report-export-actions";
 import type { CsvColumn } from "@/lib/csv-export";
-import { carregarTodasAsPaginas, db, bancoNaoConfigurado } from "@/lib/db";
+import {
+  carregarTodasAsPaginas,
+  db,
+  bancoNaoConfigurado,
+  listTemplateGovernanceOptions,
+} from "@/lib/db";
+import { isMissingSchemaError } from "@/lib/schema-fallback";
+import type { TemplateGovernanceFields } from "@/lib/template-governance";
 import { getSignedDownloadUrl } from "@/lib/r2-storage-client";
 import { attachQuoteEvidence, validQuoteEvidence } from "@/lib/quote-evidence";
 import { isCommercialModuleEnabled } from "@/lib/commercial-access";
@@ -1442,8 +1449,15 @@ const DOCUMENTOS_POR_PAGINA = 10;
 
 type ModeloProcesso = Pick<
   Tables<"document_templates">,
-  "id" | "title" | "template_type" | "is_active" | "availability_scopes" | "process_stages"
->;
+  | "id"
+  | "title"
+  | "template_type"
+  | "is_active"
+  | "availability_scopes"
+  | "process_stages"
+  | "version"
+> &
+  TemplateGovernanceFields;
 
 function DocumentosVinculados(props: {
   aberto: boolean;
@@ -1482,18 +1496,27 @@ function DocumentosVinculados(props: {
     staleTime: 30_000,
     gcTime: 60_000,
     retry: false,
-    queryFn: ({ signal }) =>
-      carregarTodasAsPaginas<ModeloProcesso>((from, to) =>
-        db
-          .from("document_templates")
-          .select("id,title,template_type,is_active,availability_scopes,process_stages")
-          .eq("tenant_id", tenantId)
-          .eq("is_active", true)
-          .order("title")
-          .order("id")
-          .range(from, to)
-          .abortSignal(signal),
-      ),
+    queryFn: async ({ signal }) => {
+      try {
+        return await carregarTodasAsPaginas<ModeloProcesso>((from, to) =>
+          listTemplateGovernanceOptions({ tenantId, from, to, signal }),
+        );
+      } catch (error) {
+        // Sem a migration da Fase 6, lista como antes (modelo ativo).
+        if (!isMissingSchemaError(error, ["governance_status", "approved_version"])) throw error;
+        return carregarTodasAsPaginas<ModeloProcesso>((from, to) =>
+          db
+            .from("document_templates")
+            .select("id,title,template_type,is_active,availability_scopes,process_stages,version")
+            .eq("tenant_id", tenantId)
+            .eq("is_active", true)
+            .order("title")
+            .order("id")
+            .range(from, to)
+            .abortSignal(signal),
+        );
+      }
+    },
   });
   const previa = useQuery({
     queryKey: ["process-document-preview", userId, tenantId, processId, visualizarId],
@@ -1530,6 +1553,7 @@ function DocumentosVinculados(props: {
     scope: "processos",
     processStage: props.processStage ?? null,
     status: "active",
+    governanceEligibleOnly: true,
   });
 
   return (

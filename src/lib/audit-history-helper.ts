@@ -32,6 +32,8 @@ const ENTITY_LABELS: Record<string, string> = {
   contracts: "Contrato / Ata",
   contract_items: "Item de contrato",
   contract_movements: "Movimentação de saldo (OF)",
+  contract_item_movements: "Movimentação de saldo (OF)",
+  contract_commitments: "Empenho do contrato",
   contract_amendments: "Termo aditivo",
   contract_renewals: "Prorrogação contratual",
   contract_inspection_records: "Livro de fiscalização (art. 117)",
@@ -86,6 +88,12 @@ const DETAIL_FIELD_LABELS: Record<string, string> = {
   distinct_source_count: "Fontes distintas",
   document_type: "Tipo documental",
   version: "Versão",
+  template_title: "Modelo",
+  template_version: "Versão aprovada do modelo",
+  template_legal_basis: "Base legal do modelo",
+  template_approved_at: "Aprovação do modelo",
+  governance_status: "Governança do modelo",
+  approved_version: "Versão aprovada",
 };
 
 export function rotuloEntidadeAuditoria(value: string): string {

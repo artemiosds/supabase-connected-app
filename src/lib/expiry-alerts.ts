@@ -1,6 +1,12 @@
-import { diasAte, nivelAlerta, type NivelAlerta } from "@/lib/contratacao";
+import {
+  diasAte,
+  nivelAlerta,
+  EXPIRY_ALERT_HORIZON_DAYS,
+  type NivelAlerta,
+} from "@/lib/contratacao";
+import { rotuloResponsaveis, type ContratoResponsavel } from "@/lib/contract-responsibility";
 
-export type ContratoParaAlerta = {
+export type ContratoParaAlerta = ContratoResponsavel & {
   id: string;
   number: string;
   end_date: string;
@@ -26,7 +32,10 @@ export type AvisoVencimento = {
   destino: "/contratos" | "/documentos";
 };
 
-export function dataLimiteAvisosISO(hoje: Date, diasAntecedencia = 120): string {
+export function dataLimiteAvisosISO(
+  hoje: Date,
+  diasAntecedencia = EXPIRY_ALERT_HORIZON_DAYS,
+): string {
   const limite = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() + diasAntecedencia);
   return [
     limite.getFullYear(),
@@ -46,7 +55,7 @@ export function calcularAvisosVencimento(
       id: contrato.id,
       tipo: "Contrato",
       titulo: `Contrato nº ${contrato.number}`,
-      complemento: null,
+      complemento: rotuloResponsaveis(contrato),
       dias,
       nivel: nivelAlerta(dias),
       destino: "/contratos",

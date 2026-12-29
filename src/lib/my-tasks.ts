@@ -1,4 +1,4 @@
-import { diasAte } from "@/lib/contratacao";
+import { diasAte, EXPIRY_ALERT_HORIZON_DAYS } from "@/lib/contratacao";
 import { calcularPercentualDisponivel, classificarNivelSaldo } from "@/lib/contract-item-balance";
 import type { Tables } from "@/integrations/supabase/types";
 
@@ -149,15 +149,17 @@ export function montarMinhasTarefas(
   );
   for (const contrato of meusContratos) {
     const dias = diasAte(contrato.end_date, hoje);
-    if (dias > 120) continue;
+    if (dias > EXPIRY_ALERT_HORIZON_DAYS) continue;
     tarefas.push({
       id: `contrato-${contrato.id}`,
       tipo: "contrato",
       titulo: `Contrato nº ${contrato.number}`,
       descricao:
-        contrato.inspector_user_id === userId
-          ? "Revisar vigência do contrato sob sua fiscalização"
-          : "Planejar providências para o contrato sob sua gestão",
+        contrato.manager_user_id === userId && contrato.inspector_user_id === userId
+          ? "Contrato sob sua gestão e fiscalização (mesmo usuário): planejar providências e revisar a vigência"
+          : contrato.inspector_user_id === userId
+            ? "Revisar vigência do contrato sob sua fiscalização"
+            : "Planejar providências para o contrato sob sua gestão",
       dias,
       destino: "/contratos",
       entityId: contrato.id,
@@ -225,7 +227,7 @@ export function montarMinhasTarefas(
     )
       continue;
     const dias = diasAte(documento.expires_at, hoje);
-    if (dias > 120) continue;
+    if (dias > EXPIRY_ALERT_HORIZON_DAYS) continue;
     tarefas.push({
       id: `certidao-${documento.id}`,
       tipo: "certidao",
@@ -289,7 +291,7 @@ export function montarMinhasTarefas(
 export function criticidadeTarefa(
   dias: number | null,
 ): "critical" | "attention" | "info" | "normal" {
-  if (dias === null || dias > 120) return "normal";
+  if (dias === null || dias > EXPIRY_ALERT_HORIZON_DAYS) return "normal";
   if (dias < 30) return "critical";
   if (dias <= 60) return "attention";
   return "info";

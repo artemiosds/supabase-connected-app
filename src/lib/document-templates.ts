@@ -1,4 +1,5 @@
 import { ETAPAS } from "./contratacao";
+import { podeGerarComModelo, type TemplateGovernanceFields } from "./template-governance";
 import {
   buildDocumentVariableValues,
   isKnownDocumentVariable,
@@ -123,7 +124,8 @@ export function sanitizeProcessStages(raw: readonly string[] | null | undefined)
   return Array.from(new Set(valid));
 }
 
-export interface TemplateFilterable {
+export interface TemplateFilterable extends TemplateGovernanceFields {
+  version?: number;
   id: string;
   title: string;
   description?: string | null;
@@ -144,6 +146,8 @@ export function filterAndSortTemplatesForContext<T extends Omit<TemplateFilterab
     status?: "active" | "inactive" | "all";
     search?: string;
     includeOutOfScope?: boolean;
+    /** Só modelos que podem gerar minuta oficial (Fase 6: ativo, não arquivado, com versão aprovada). */
+    governanceEligibleOnly?: boolean;
   },
 ): Array<T & { recommendedForStage: boolean; scopesResolved: TemplateAvailabilityScope[] }> {
   const status = options.status ?? "active";
@@ -160,6 +164,12 @@ export function filterAndSortTemplatesForContext<T extends Omit<TemplateFilterab
   const entries: Entry[] = [];
   for (const template of templates) {
     if (status === "active" && !template.is_active) continue;
+    if (
+      options.governanceEligibleOnly &&
+      !podeGerarComModelo({ ...template, version: template.version ?? 1 })
+    ) {
+      continue;
+    }
     if (status === "inactive" && template.is_active) continue;
     if (
       options.category &&

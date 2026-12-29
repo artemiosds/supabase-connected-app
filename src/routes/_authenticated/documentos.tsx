@@ -85,8 +85,30 @@ import {
   type EtapaFluxoContratacaoId,
   type TemplateAvailabilityScope,
 } from "@/lib/document-templates";
-import { carregarTodasAsPaginas, db } from "@/lib/db";
-import { AMENDMENT_LINK_UNAVAILABLE_MESSAGE, isMissingSchemaError } from "@/lib/schema-fallback";
+import {
+  carregarTodasAsPaginas,
+  db,
+  loadContractAmendments,
+  setDocumentTemplateGovernance,
+} from "@/lib/db";
+import { amendmentSummary, isCancelledAmendment, isDraftAmendment } from "@/lib/amendment-draft";
+import {
+  AMENDMENT_LINK_UNAVAILABLE_MESSAGE,
+  TEMPLATE_GOVERNANCE_UNAVAILABLE_MESSAGE,
+  isMissingSchemaError,
+} from "@/lib/schema-fallback";
+import {
+  governancaDisponivel,
+  modeloEfetivoParaGeracao,
+  pendenciasGovernanca,
+  podeAprovarModelo,
+  podeGerarComModelo,
+  statusGovernanca,
+  temRascunhoMaisNovoQueAprovada,
+  ROTULOS_GOVERNANCA_MODELO,
+  type TemplateGovernanceFields,
+} from "@/lib/template-governance";
+import { AssigneeSelect, useAssignees } from "@/components/assignee-select";
 import {
   deleteFileFromR2,
   downloadBlob,
@@ -95,6 +117,7 @@ import {
   uploadFileToR2,
 } from "@/lib/r2-storage-client";
 import { useTenant } from "@/hooks/use-tenant";
+import { useContractCapabilities } from "@/hooks/use-contract-capabilities";
 import { useAuth } from "@/hooks/use-auth";
 import { DocumentViewerSheet } from "@/components/documents/document-viewer-sheet";
 import { Button } from "@/components/ui/button";
@@ -154,7 +177,6 @@ import {
   amendmentTemplateType,
   buildAmendmentOriginSnapshot,
 } from "@/lib/amendment-document";
-import { ROTULOS_TIPO_ADITIVO } from "@/lib/contract-amendments";
 import {
   extractGoogleDriveFileId,
   normalizeExternalDocumentUrl,
@@ -207,9 +229,15 @@ type DocumentSearch = Partial<Record<(typeof DOCUMENT_SEARCH_KEYS)[number], stri
 
 type Fornecedor = Pick<Tables<"suppliers">, "id" | "legal_name" | "trade_name" | "cnpj" | "city">;
 type DocumentoFornecedor = Tables<"supplier_documents">;
-type Modelo = Tables<"document_templates">;
+// Governança (Fase 6) ainda não está nos tipos gerados; sem a migration os
+// campos vêm ausentes e a tela mantém o comportamento anterior.
+type Modelo = Tables<"document_templates"> & TemplateGovernanceFields;
 type ModeloCatalogo = Tables<"document_template_catalog">;
-type VersaoModelo = Tables<"document_template_versions">;
+type VersaoModelo = Tables<"document_template_versions"> & {
+  owner_user_id?: string | null;
+  approved_at?: string | null;
+  approved_by?: string | null;
+};
 
 function isPrivateStoredProvider(provider: string | null | undefined): boolean {
   return provider === "supabase_storage" || provider === "r2";
@@ -260,7 +288,13 @@ type CampoComplementar = {
 type DocumentoGerado = Omit<
   Tables<"generated_documents">,
   "process_snapshot" | "variables_snapshot"
->;
+> & {
+  template_title_snapshot?: string | null;
+  template_legal_basis?: string | null;
+  template_approved_at?: string | null;
+  template_approved_by?: string | null;
+  template_owner_user_id?: string | null;
+};
 type ResumoGerado = Pick<
   DocumentoGerado,
   | "id"
@@ -275,8 +309,13 @@ type ResumoGerado = Pick<
 >;
 type AditivoGeracao = Pick<
   Tables<"contract_amendments">,
-  "id" | "contract_id" | "number" | "kind" | "new_end_date" | "value_change" | "signed_at" | "notes"
->;
+  "id" | "contract_id" | "number" | "kind" | "new_end_date" | "value_change" | "notes"
+> & {
+  // Fase 7: minuta pode nascer do rascunho ou do formalizado.
+  signed_at: string | null;
+  status: string;
+  effects: unknown;
+};
 type FluxoDocumento = {
   document_id: string;
   status: string;
@@ -393,6 +432,7 @@ function situacaoVencimento(data: string | null): {
 
 function Documentos() {
   const { selecionado } = useTenant();
+  const { capabilities: capacidadesContratos } = useContractCapabilities(selecionado?.id);
   const {
     documento: documentoParam,
     fornecedor: fornecedorAtalho,
@@ -418,6 +458,12 @@ function Documentos() {
     can_sign: false,
     can_manage_templates: false,
   });
+  // Geração de minuta/documento tem permissão própria (documents:generate);
+  // enquanto as capacidades de contratos não carregam, vale o comportamento
+  // anterior (documents:create). Exportação idem (reports:export).
+  const podeGerarDocumento =
+    capacidadesContratos === null ? capacidades.can_create : capacidadesContratos.documentsGenerate;
+  const podeExportarRelatorio = capacidadesContratos === null || capacidadesContratos.reportsExport;
   const [fornecedores, setFornecedores] = useState<Fornecedor[]>([]);
   const [municipioSecretaria, setMunicipioSecretaria] = useState("");
   const [ufSecretaria, setUfSecretaria] = useState("");
@@ -1102,6 +1148,31 @@ function Documentos() {
   const [abaEditorModelo, setAbaEditorModelo] = useState<"edicao" | "previa">("edicao");
   const [salvandoModelo, setSalvandoModelo] = useState(false);
   const [carregandoOriginalModelo, setCarregandoOriginalModelo] = useState(false);
+  const [donoModelo, setDonoModelo] = useState("");
+  const [versoesAprovadasModelo, setVersoesAprovadasModelo] = useState<
+    Record<string, VersaoModelo>
+  >({});
+  const [processandoGovernancaId, setProcessandoGovernancaId] = useState<string | null>(null);
+  // Nomes de membros só para quem gerencia modelos (dono/aprovador).
+  const membrosSecretaria = useAssignees(
+    capacidades.can_manage_templates ? selecionado?.id : undefined,
+  );
+  const nomeMembro = useCallback(
+    (userId: string | null | undefined): string | null => {
+      if (!userId) return null;
+      return (
+        membrosSecretaria?.find((membro) => membro.user_id === userId)?.profiles?.full_name ?? null
+      );
+    },
+    [membrosSecretaria],
+  );
+  // Conteúdo que gera a minuta: snapshot da versão aprovada quando a cabeça
+  // é rascunho mais novo; null quando não há aprovada utilizável.
+  const modeloEfetivo = useCallback(
+    (modelo: Modelo): Modelo | null =>
+      modeloEfetivoParaGeracao(modelo, versoesAprovadasModelo[modelo.id] ?? null),
+    [versoesAprovadasModelo],
+  );
   const [dialogHistoricoModelo, setDialogHistoricoModelo] = useState(false);
   const [modeloHistorico, setModeloHistorico] = useState<Modelo | null>(null);
   const [versoesModelo, setVersoesModelo] = useState<VersaoModelo[]>([]);
@@ -1380,15 +1451,7 @@ function Documentos() {
             )
           : Promise.resolve([] as ContratoGeracao[]),
         selecionado.enabled_modules["contratos"] === true
-          ? carregarTodasAsPaginas<AditivoGeracao>((inicio, fim) =>
-              db
-                .from("contract_amendments")
-                .select("id,contract_id,number,kind,new_end_date,value_change,signed_at,notes")
-                .eq("tenant_id", selecionado.id)
-                .order("signed_at", { ascending: false })
-                .order("id", { ascending: false })
-                .range(inicio, fim),
-            )
+          ? loadContractAmendments({ tenantId: selecionado.id }).then((resultado) => resultado.data)
           : Promise.resolve([] as AditivoGeracao[]),
         db.rpc("get_document_workflow_capabilities", {
           p_tenant_id: selecionado.id,
@@ -1433,6 +1496,38 @@ function Documentos() {
       setFornecedores(suppliers);
       setDocumentos(supplierDocs);
       setModelos(templates);
+      // Snapshot da versão aprovada quando a cabeça é rascunho mais novo:
+      // é esse conteúdo que gera a minuta oficial (Fase 6).
+      const comAprovadaAnterior = templates.filter(
+        (modelo) => modelo.approved_version != null && modelo.approved_version !== modelo.version,
+      );
+      if (comAprovadaAnterior.length > 0) {
+        try {
+          const { data: versoes, error: versoesError } = await db
+            .from("document_template_versions")
+            .select("*")
+            .eq("tenant_id", tenantId)
+            .in(
+              "template_id",
+              comAprovadaAnterior.map((modelo) => modelo.id),
+            );
+          if (requisicaoAtual !== requisicaoRef.current || tenantIdRef.current !== tenantId) return;
+          if (versoesError) throw versoesError;
+          const mapa: Record<string, VersaoModelo> = {};
+          for (const modelo of comAprovadaAnterior) {
+            const versao = (versoes ?? []).find(
+              (item) => item.template_id === modelo.id && item.version === modelo.approved_version,
+            );
+            if (versao) mapa[modelo.id] = versao;
+          }
+          setVersoesAprovadasModelo(mapa);
+        } catch {
+          // Sem o snapshot, esses modelos não geram a partir do rascunho.
+          setVersoesAprovadasModelo({});
+        }
+      } else {
+        setVersoesAprovadasModelo({});
+      }
       setCatalogo(catalogTemplates);
       setProcessos(processRecords);
       setContratos(contractRecords);
@@ -1906,6 +2001,7 @@ function Documentos() {
     setBaseLegalModelo("");
     setFonteModelo("");
     setResumoModelo("");
+    setDonoModelo(session?.user.id ?? "");
     setDialogModelo(true);
   }
 
@@ -1925,6 +2021,7 @@ function Documentos() {
     setBaseLegalModelo(modelo.legal_basis ?? "");
     setFonteModelo(modelo.source_reference ?? "");
     setResumoModelo(`Duplicado a partir de "${modelo.title}" (v${modelo.version}).`);
+    setDonoModelo(modelo.owner_user_id ?? session?.user.id ?? "");
     setDialogModelo(true);
   }
 
@@ -1947,6 +2044,46 @@ function Documentos() {
       nextActive
         ? `Modelo "${modelo.title}" reativado e disponível nos fluxos configurados.`
         : `Modelo "${modelo.title}" inativado. Documentos já emitidos continuam preservados.`,
+    );
+    await carregar();
+  }
+
+  async function aplicarGovernancaModelo(
+    modelo: Modelo,
+    action: "approve" | "archive" | "unarchive",
+  ) {
+    if (!selecionado || !capacidades.can_manage_templates || processandoGovernancaId) return;
+    if (
+      action === "archive" &&
+      !window.confirm(
+        `Arquivar o modelo "${modelo.title}"? Ele deixa de gerar minutas, mas as versões e os documentos já gerados ficam preservados.`,
+      )
+    ) {
+      return;
+    }
+    const tenantId = selecionado.id;
+    setProcessandoGovernancaId(modelo.id);
+    const { error: governanceError } = await setDocumentTemplateGovernance({
+      p_tenant_id: tenantId,
+      p_template_id: modelo.id,
+      p_action: action,
+    });
+    if (tenantIdRef.current !== tenantId) return;
+    setProcessandoGovernancaId(null);
+    if (governanceError) {
+      toast.error(
+        isMissingSchemaError(governanceError, ["set_document_template_governance"])
+          ? TEMPLATE_GOVERNANCE_UNAVAILABLE_MESSAGE
+          : governanceError.message,
+      );
+      return;
+    }
+    toast.success(
+      action === "approve"
+        ? `Modelo "${modelo.title}" aprovado na versão ${modelo.version}. Já pode gerar minutas oficiais.`
+        : action === "archive"
+          ? `Modelo "${modelo.title}" arquivado. Versões e minutas já geradas continuam preservadas.`
+          : `Modelo "${modelo.title}" desarquivado e reativado.`,
     );
     await carregar();
   }
@@ -2021,11 +2158,18 @@ function Documentos() {
   }
 
   function usarModeloNoGerador(modelo: Modelo) {
+    const efetivo = modeloEfetivo(modelo);
+    if (!efetivo) {
+      toast.error(
+        "Este modelo não tem versão aprovada utilizável. Aprove o modelo antes de gerar a minuta oficial.",
+      );
+      return;
+    }
     setModeloPrevia(null);
     setModeloSelecionado(modelo.id);
     setCamposComplementares({});
-    setTituloGerado(modelo.title);
-    setConteudoGerado(modelo.content);
+    setTituloGerado(efetivo.title);
+    setConteudoGerado(efetivo.content);
     setProcessoGeracao("");
     setContratoGeracao("");
     setFornecedorGeracao("nenhum");
@@ -2050,6 +2194,7 @@ function Documentos() {
     setBaseLegalModelo(modelo.legal_basis ?? "");
     setFonteModelo(modelo.source_reference ?? "");
     setResumoModelo("");
+    setDonoModelo(modelo.owner_user_id ?? "");
     setDialogModelo(true);
     setCarregandoOriginalModelo(true);
 
@@ -2250,9 +2395,11 @@ function Documentos() {
         toast.warning(avisoOrigem);
       } else {
         toast.success(
-          arquivoOriginal
-            ? "Versão restaurada com o Word original preservado."
-            : "Versão restaurada. Uma nova versão foi registrada no histórico.",
+          governancaDisponivel(modeloHistorico)
+            ? "Versão restaurada como nova versão em rascunho. A geração segue na versão aprovada anterior até a nova aprovação."
+            : arquivoOriginal
+              ? "Versão restaurada com o Word original preservado."
+              : "Versão restaurada. Uma nova versão foi registrada no histórico.",
         );
       }
       setDialogHistoricoModelo(false);
@@ -2335,6 +2482,31 @@ function Documentos() {
       toast.error(result.error.message);
       return;
     }
+    // Dono muda só pela RPC de governança (Fase 6). Modelo novo já nasce
+    // com o criador como dono; só chama quando o escolhido é outro/limpo.
+    const salvoGovernanca = result.data as Modelo | null;
+    const donoAnterior = modeloAtual?.owner_user_id ?? session?.user.id ?? "";
+    if (
+      result.data &&
+      salvoGovernanca &&
+      governancaDisponivel(salvoGovernanca) &&
+      donoModelo !== donoAnterior
+    ) {
+      const { error: ownerError } = await setDocumentTemplateGovernance({
+        p_tenant_id: tenantId,
+        p_template_id: result.data.id,
+        p_action: "set_owner",
+        p_owner_user_id: donoModelo || null,
+      });
+      if (tenantIdRef.current !== tenantId) return;
+      if (ownerError) {
+        toast.warning(
+          isMissingSchemaError(ownerError, ["set_document_template_governance"])
+            ? TEMPLATE_GOVERNANCE_UNAVAILABLE_MESSAGE
+            : `Modelo salvo, mas o dono não foi atualizado: ${ownerError.message}`,
+        );
+      }
+    }
     if (arquivoOriginal && result.data) {
       const { data: existingSource, error: sourceError } = await db
         .from("document_template_sources")
@@ -2411,8 +2583,17 @@ function Documentos() {
     setSalvandoModelo(false);
     toast.success(
       modeloAtual
-        ? "Modelo atualizado. Uma nova versão foi registrada."
-        : "Modelo salvo nesta Secretaria.",
+        ? salvoGovernanca && governancaDisponivel(salvoGovernanca)
+          ? statusGovernanca(salvoGovernanca) === "draft" &&
+            salvoGovernanca.approved_version != null
+            ? "Modelo atualizado em rascunho. A geração segue na versão aprovada anterior até a nova aprovação."
+            : statusGovernanca(salvoGovernanca) === "draft"
+              ? "Modelo atualizado em rascunho. Aprove para gerar minutas oficiais."
+              : "Modelo atualizado. Uma nova versão foi registrada."
+          : "Modelo atualizado. Uma nova versão foi registrada."
+        : salvoGovernanca && governancaDisponivel(salvoGovernanca)
+          ? "Modelo salvo em rascunho. Aprove para gerar minutas oficiais."
+          : "Modelo salvo nesta Secretaria.",
     );
     setDialogModelo(false);
     setModeloEditando(null);
@@ -2469,6 +2650,11 @@ function Documentos() {
         limparAditivo();
         return;
       }
+      if (isCancelledAmendment(aditivo)) {
+        toast.error("Aditivo cancelado/descartado não gera minuta nova.");
+        limparAditivo();
+        return;
+      }
       const existente = gerados.find(
         (item) => item.amendment_id === aditivo.id && item.status !== "cancelled",
       );
@@ -2487,23 +2673,24 @@ function Documentos() {
       setContratoGeracao(contrato.id);
       setAditivoGeracao(aditivo.id);
       setFornecedorGeracao(contrato.supplier_id ?? "nenhum");
-      const tipoModelo = amendmentTemplateType(aditivo.kind);
+      const tipoModelo = amendmentTemplateType(aditivo.kind, aditivo.effects);
       const modelo = tipoModelo
-        ? modelos.find((item) => item.is_active && item.template_type === tipoModelo)
+        ? modelos.find((item) => podeGerarComModelo(item) && item.template_type === tipoModelo)
         : modelos.find(
             (item) =>
-              item.is_active &&
+              podeGerarComModelo(item) &&
               item.availability_scopes.includes("contratos") &&
               item.template_type === "custom",
           );
-      if (modelo) {
+      const efetivoAditivo = modelo ? modeloEfetivo(modelo) : null;
+      if (modelo && efetivoAditivo) {
         setModeloSelecionado(modelo.id);
         setTituloGerado(`Minuta do aditivo ${aditivo.number} — Contrato ${contrato.number}`);
-        setConteudoGerado(modelo.content);
+        setConteudoGerado(efetivoAditivo.content);
       } else {
         setTituloGerado(`Minuta do aditivo ${aditivo.number} — Contrato ${contrato.number}`);
         toast.info(
-          "Não há modelo específico instalado para este tipo de aditivo. Selecione o melhor modelo de contratos disponível; nenhum modelo jurídico novo foi inventado.",
+          "Não há modelo aprovado disponível para este tipo de aditivo. Selecione o melhor modelo de contratos aprovado ou aprove o modelo instalado; nenhum modelo jurídico novo foi inventado.",
         );
       }
       limparAditivo();
@@ -2608,10 +2795,15 @@ function Documentos() {
       setContratoGeracao(contrato.id);
       setFornecedorGeracao(contrato.supplier_id ?? "nenhum");
     }
-    if (modelo) {
+    const efetivoAtalho = modelo ? modeloEfetivo(modelo) : null;
+    if (modelo && efetivoAtalho) {
       setModeloSelecionado(modelo.id);
-      setTituloGerado(modelo.title);
-      setConteudoGerado(modelo.content);
+      setTituloGerado(efetivoAtalho.title);
+      setConteudoGerado(efetivoAtalho.content);
+    } else if (modelo) {
+      toast.info(
+        "O modelo correspondente ainda não tem versão aprovada utilizável. Aprove o modelo em Documentos > Modelos para gerar a minuta oficial.",
+      );
     } else {
       toast.info("Instale o modelo correspondente na Biblioteca-base para gerar este documento.");
     }
@@ -2637,20 +2829,28 @@ function Documentos() {
     modeloAtalho,
     modeloIdAtalho,
     navigateShortcut,
+    modeloEfetivo,
   ]);
 
   function selecionarModelo(id: string) {
     setModeloSelecionado(id);
     setCamposComplementares({});
     const modelo = modelos.find((m) => m.id === id);
-    if (modelo) {
-      setTituloGerado(modelo.title);
-      setConteudoGerado(modelo.content);
+    const efetivo = modelo ? modeloEfetivo(modelo) : null;
+    if (efetivo) {
+      setTituloGerado(efetivo.title);
+      setConteudoGerado(efetivo.content);
     }
   }
   async function gerarDocumento(e: FormEvent) {
     e.preventDefault();
     if (!selecionado) return;
+    if (modeloSelecionado && !modeloDoGerador) {
+      toast.error(
+        "Este modelo não tem versão aprovada utilizável. Aprove o modelo antes de gerar a minuta oficial.",
+      );
+      return;
+    }
     if (
       modeloSelecionado &&
       camposDoModelo.some((campo) => campo.required && !camposComplementares[campo.key]?.trim())
@@ -2715,6 +2915,11 @@ function Documentos() {
       if (aditivoSelecionado && vinculoAditivoIndisponivel) {
         setSalvandoGerado(false);
         toast.error(AMENDMENT_LINK_UNAVAILABLE_MESSAGE);
+        return;
+      }
+      if (aditivoSelecionado && isCancelledAmendment(aditivoSelecionado)) {
+        setSalvandoGerado(false);
+        toast.error("Aditivo cancelado/descartado não gera minuta nova.");
         return;
       }
       const fornecedorSelecionado = fornecedores.find(
@@ -2808,7 +3013,7 @@ function Documentos() {
       return;
     }
     toast.success(
-      "Modelo-base instalado. Agora ele pertence a esta Secretaria e pode ser editado.",
+      "Modelo-base instalado em rascunho. Revise, defina dono e base legal e aprove para gerar minutas oficiais.",
     );
     await carregar();
   }
@@ -2857,14 +3062,17 @@ function Documentos() {
         }
       : null,
     amendment: aditivoDoGerador
-      ? {
-          number: aditivoDoGerador.number,
-          kindLabel: ROTULOS_TIPO_ADITIVO[aditivoDoGerador.kind] ?? aditivoDoGerador.kind,
-          signedAt: aditivoDoGerador.signed_at,
-          newEndDate: aditivoDoGerador.new_end_date,
-          valueChange: aditivoDoGerador.value_change,
-          notes: aditivoDoGerador.notes,
-        }
+      ? (() => {
+          const resumo = amendmentSummary(aditivoDoGerador);
+          return {
+            number: aditivoDoGerador.number,
+            kindLabel: resumo.kindLabel,
+            signedAt: aditivoDoGerador.signed_at,
+            newEndDate: resumo.newEndDate,
+            valueChange: resumo.valueChange,
+            notes: aditivoDoGerador.notes,
+          };
+        })()
       : null,
     contract: contratoDoGerador
       ? {
@@ -2881,7 +3089,8 @@ function Documentos() {
       : null,
   };
   const valoresAutomaticosGeracao = buildDocumentVariableValues(contextoVariaveisGeracao);
-  const modeloDoGerador = modelos.find((m) => m.id === modeloSelecionado);
+  const modeloBrutoDoGerador = modelos.find((m) => m.id === modeloSelecionado);
+  const modeloDoGerador = modeloBrutoDoGerador ? modeloEfetivo(modeloBrutoDoGerador) : null;
   const schemaCamposGeracao =
     (modeloDoGerador?.variables_schema as unknown as CampoComplementar[] | undefined) ?? [];
   const camposDoModelo = schemaCamposGeracao.filter(
@@ -2901,9 +3110,7 @@ function Documentos() {
   };
   const previaGeracao = renderDocumentTemplate(conteudoGerado, valoresCompletosGeracao);
   const modelosInstalados = new Set(
-    modelos
-      .filter((m) => m.catalog_template_id && m.is_active)
-      .map((m) => m.catalog_template_id as string),
+    modelos.filter((m) => m.catalog_template_id).map((m) => m.catalog_template_id as string),
   );
   const modelosAtivosCount = useMemo(() => modelos.filter((m) => m.is_active).length, [modelos]);
   const geradosPorModeloCount = useMemo(() => {
@@ -2951,6 +3158,7 @@ function Documentos() {
         processStage: processoDoGerador?.stage ?? null,
         status: "active",
         includeOutOfScope: mostrarTodosModelosGerador,
+        governanceEligibleOnly: true,
       }),
     [modelos, escopoGerador, processoDoGerador?.stage, mostrarTodosModelosGerador],
   );
@@ -2981,7 +3189,7 @@ function Documentos() {
         db
           .from("generated_documents")
           .select(
-            "id,tenant_id,title,document_type,status,content_snapshot,contract_id,process_id,supplier_id,template_id,template_version,created_at,created_by,updated_at,updated_by,signed_at,signed_by,signed_name,signed_email,signature_statement,signed_content_sha256,signed_pdf_storage_path,signed_pdf_sha256,signed_pdf_size,signed_pdf_mime_type,govbr_certificate_serial,govbr_signature_status,govbr_signed_at,govbr_signer_cpf_masked,amendment_id,amendment_snapshot",
+            "id,tenant_id,title,document_type,status,content_snapshot,contract_id,process_id,supplier_id,template_id,template_version,template_title_snapshot,template_legal_basis,template_approved_at,template_approved_by,template_owner_user_id,created_at,created_by,updated_at,updated_by,signed_at,signed_by,signed_name,signed_email,signature_statement,signed_content_sha256,signed_pdf_storage_path,signed_pdf_sha256,signed_pdf_size,signed_pdf_mime_type,govbr_certificate_serial,govbr_signature_status,govbr_signed_at,govbr_signer_cpf_masked,amendment_id,amendment_snapshot" as never,
           )
           .eq("tenant_id", tenant)
           .in("id", ids)
@@ -2991,25 +3199,59 @@ function Documentos() {
           .in("document_id", ids)
           .abortSignal(signal),
       ]);
-      let documentRows = documents.data;
+      let documentRows = documents.data as unknown as DocumentoGerado[] | null;
       if (documents.error) {
-        if (!isMissingSchemaError(documents.error, ["amendment_id", "amendment_snapshot"]))
+        if (
+          !isMissingSchemaError(documents.error, [
+            "amendment_id",
+            "amendment_snapshot",
+            "template_title_snapshot",
+          ])
+        )
           throw documents.error;
-        setVinculoAditivoIndisponivel(true);
-        const retry = await db
+        // Degrada por partes: sem o snapshot da Fase 6, mantém o vínculo
+        // de aditivo; sem o vínculo, mantém o restante da leitura.
+        const semSnapshot = await db
           .from("generated_documents")
           .select(
-            "id,tenant_id,title,document_type,status,content_snapshot,contract_id,process_id,supplier_id,template_id,template_version,created_at,created_by,updated_at,updated_by,signed_at,signed_by,signed_name,signed_email,signature_statement,signed_content_sha256,signed_pdf_storage_path,signed_pdf_sha256,signed_pdf_size,signed_pdf_mime_type,govbr_certificate_serial,govbr_signature_status,govbr_signed_at,govbr_signer_cpf_masked",
+            "id,tenant_id,title,document_type,status,content_snapshot,contract_id,process_id,supplier_id,template_id,template_version,created_at,created_by,updated_at,updated_by,signed_at,signed_by,signed_name,signed_email,signature_statement,signed_content_sha256,signed_pdf_storage_path,signed_pdf_sha256,signed_pdf_size,signed_pdf_mime_type,govbr_certificate_serial,govbr_signature_status,govbr_signed_at,govbr_signer_cpf_masked,amendment_id,amendment_snapshot",
           )
           .eq("tenant_id", tenant)
           .in("id", ids)
           .abortSignal(signal);
-        if (retry.error) throw retry.error;
-        documentRows = retry.data.map((row) => ({
-          ...row,
-          amendment_id: null,
-          amendment_snapshot: {},
-        }));
+        if (!semSnapshot.error) {
+          documentRows = semSnapshot.data.map((row): DocumentoGerado => ({
+            ...row,
+            template_title_snapshot: null,
+            template_legal_basis: null,
+            template_approved_at: null,
+            template_approved_by: null,
+            template_owner_user_id: null,
+          }));
+        } else {
+          if (!isMissingSchemaError(semSnapshot.error, ["amendment_id", "amendment_snapshot"]))
+            throw semSnapshot.error;
+          setVinculoAditivoIndisponivel(true);
+          const retry = await db
+            .from("generated_documents")
+            .select(
+              "id,tenant_id,title,document_type,status,content_snapshot,contract_id,process_id,supplier_id,template_id,template_version,created_at,created_by,updated_at,updated_by,signed_at,signed_by,signed_name,signed_email,signature_statement,signed_content_sha256,signed_pdf_storage_path,signed_pdf_sha256,signed_pdf_size,signed_pdf_mime_type,govbr_certificate_serial,govbr_signature_status,govbr_signed_at,govbr_signer_cpf_masked",
+            )
+            .eq("tenant_id", tenant)
+            .in("id", ids)
+            .abortSignal(signal);
+          if (retry.error) throw retry.error;
+          documentRows = retry.data.map((row): DocumentoGerado => ({
+            ...row,
+            amendment_id: null,
+            amendment_snapshot: {},
+            template_title_snapshot: null,
+            template_legal_basis: null,
+            template_approved_at: null,
+            template_approved_by: null,
+            template_owner_user_id: null,
+          }));
+        }
       }
       if (workflows.error) throw workflows.error;
       const byId = new Map(workflows.data.map((row) => [row.document_id, row]));
@@ -3687,7 +3929,7 @@ function Documentos() {
               <FilePlus2 className="h-4 w-4" /> Registrar documento
             </Button>
           )}
-          {capacidades.can_create && (
+          {podeGerarDocumento && (
             <Button onClick={() => iniciarGeracao()}>
               <FileText className="h-4 w-4" /> Gerar documento
             </Button>
@@ -3827,12 +4069,14 @@ function Documentos() {
                     </SelectContent>
                   </Select>
                 </div>
-                <ReportExportActions
-                  title="Documentos e Controle de Vencimentos"
-                  filename={`documentos-vencimentos-${new Date().toISOString().slice(0, 10)}`}
-                  columns={colunasVencimentos}
-                  rows={visibleDocuments}
-                />
+                {podeExportarRelatorio && (
+                  <ReportExportActions
+                    title="Documentos e Controle de Vencimentos"
+                    filename={`documentos-vencimentos-${new Date().toISOString().slice(0, 10)}`}
+                    columns={colunasVencimentos}
+                    rows={visibleDocuments}
+                  />
+                )}
               </div>
               <div className="overflow-hidden rounded-lg border bg-card">
                 <div className="overflow-x-auto">
@@ -3915,7 +4159,7 @@ function Documentos() {
                                       </a>
                                     </Button>
                                   )}
-                                  {capacidades.can_create &&
+                                  {podeGerarDocumento &&
                                     (status.label === "Vencido" ||
                                       status.variant === "secondary") && (
                                       <Button
@@ -3925,9 +4169,13 @@ function Documentos() {
                                           iniciarGeracao("", d.supplier_id);
                                           const notifModel = modelos.find(
                                             (mod) =>
-                                              mod.is_active && mod.template_type === "notificacao",
+                                              podeGerarComModelo(mod) &&
+                                              mod.template_type === "notificacao",
                                           );
-                                          if (notifModel) {
+                                          const notifEfetivo = notifModel
+                                            ? modeloEfetivo(notifModel)
+                                            : null;
+                                          if (notifModel && notifEfetivo) {
                                             setModeloSelecionado(notifModel.id);
                                             setTituloGerado(
                                               `Notificação de vencimento — ${d.title}`.slice(
@@ -3935,7 +4183,7 @@ function Documentos() {
                                                 180,
                                               ),
                                             );
-                                            setConteudoGerado(notifModel.content);
+                                            setConteudoGerado(notifEfetivo.content);
                                           } else {
                                             setTituloGerado(
                                               `Solicitação de renovação — ${d.title}`.slice(0, 180),
@@ -4099,6 +4347,10 @@ function Documentos() {
                     const docsCount = geradosPorModeloCount.get(m.id) ?? 0;
                     const placeholders = extractTemplatePlaceholders(m.content);
                     const etapasResumo = sanitizeProcessStages(m.process_stages);
+                    const governanca = statusGovernanca(m);
+                    const pendencias = pendenciasGovernanca(m);
+                    const donoNome = nomeMembro(m.owner_user_id);
+                    const aprovadorNome = nomeMembro(m.approved_by);
                     return (
                       <Card key={m.id} className={!m.is_active ? "opacity-75" : undefined}>
                         <CardHeader className="pb-2">
@@ -4111,9 +4363,25 @@ function Documentos() {
                                 </p>
                               )}
                             </div>
-                            <Badge variant={m.is_active ? "secondary" : "outline"}>
-                              {m.is_active ? "Ativo" : "Inativo"}
-                            </Badge>
+                            <div className="flex flex-wrap gap-1.5">
+                              {governanca && (
+                                <Badge
+                                  variant={
+                                    governanca === "approved"
+                                      ? "secondary"
+                                      : governanca === "draft"
+                                        ? "default"
+                                        : "outline"
+                                  }
+                                >
+                                  {ROTULOS_GOVERNANCA_MODELO[governanca]}
+                                  {m.governance_legacy ? " (legado)" : ""}
+                                </Badge>
+                              )}
+                              <Badge variant={m.is_active ? "secondary" : "outline"}>
+                                {m.is_active ? "Ativo" : "Inativo"}
+                              </Badge>
+                            </div>
                           </div>
                         </CardHeader>
                         <CardContent>
@@ -4147,11 +4415,69 @@ function Documentos() {
                               {placeholders.manualOrCustom.length} complementar(es)
                               {docsCount > 0 ? ` · ${docsCount} documento(s) gerado(s)` : ""}
                             </p>
+                            {governanca && (
+                              <p className="text-muted-foreground">
+                                <strong>Dono:</strong>{" "}
+                                {donoNome ??
+                                  (m.owner_user_id ? "membro da Secretaria" : "não definido")}
+                                {m.approved_version != null
+                                  ? ` · Versão aprovada: v${m.approved_version}`
+                                  : " · Sem versão aprovada"}
+                                {m.approved_at
+                                  ? ` · Aprovado em ${new Date(m.approved_at).toLocaleDateString("pt-BR")}${aprovadorNome ? ` por ${aprovadorNome}` : ""}`
+                                  : ""}
+                                {temRascunhoMaisNovoQueAprovada(m)
+                                  ? ` · Rascunho v${m.version} aguardando aprovação; a geração segue na v${m.approved_version}`
+                                  : ""}
+                              </p>
+                            )}
+                            {pendencias.length > 0 && (
+                              <p className="font-medium text-amber-700 dark:text-amber-300">
+                                Governança pendente: {pendencias.join(" · ")}.
+                              </p>
+                            )}
+                            {governanca === "draft" && m.approved_version == null && (
+                              <p className="text-muted-foreground">
+                                Rascunho ainda não gera minuta oficial. Defina dono e base legal e
+                                aprove o modelo.
+                              </p>
+                            )}
                           </div>
                           <div className="mt-4 flex flex-wrap gap-1.5">
-                            {capacidades.can_create && m.is_active && (
+                            {podeGerarDocumento && podeGerarComModelo(m) && (
                               <Button size="sm" onClick={() => usarModeloNoGerador(m)}>
                                 <FilePlus2 className="h-4 w-4" /> Usar modelo
+                              </Button>
+                            )}
+                            {capacidades.can_manage_templates && podeAprovarModelo(m) && (
+                              <Button
+                                size="sm"
+                                disabled={processandoGovernancaId === m.id}
+                                onClick={() => void aplicarGovernancaModelo(m, "approve")}
+                              >
+                                <CheckCircle2 className="h-4 w-4" /> Aprovar v{m.version}
+                              </Button>
+                            )}
+                            {capacidades.can_manage_templates &&
+                              governanca &&
+                              governanca !== "archived" && (
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  disabled={processandoGovernancaId === m.id}
+                                  onClick={() => void aplicarGovernancaModelo(m, "archive")}
+                                >
+                                  <Archive className="h-4 w-4" /> Arquivar
+                                </Button>
+                              )}
+                            {capacidades.can_manage_templates && governanca === "archived" && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={processandoGovernancaId === m.id}
+                                onClick={() => void aplicarGovernancaModelo(m, "unarchive")}
+                              >
+                                <RotateCcw className="h-4 w-4" /> Desarquivar
                               </Button>
                             )}
                             <Button
@@ -4317,7 +4643,7 @@ function Documentos() {
                   <span className="text-sm font-medium">
                     Documentos do instrumento {contratoEmFoco.number}
                   </span>
-                  {capacidades.can_create && contratoEmFoco.status !== "arquivado" && (
+                  {podeGerarDocumento && contratoEmFoco.status !== "arquivado" && (
                     <Button
                       size="sm"
                       onClick={() => {
@@ -4456,6 +4782,23 @@ function Documentos() {
                                 {camposPendentes.length > 0 && (
                                   <p className="mt-1 text-xs text-destructive">
                                     Campos pendentes: {camposPendentes.join(", ")}
+                                  </p>
+                                )}
+                                {d.template_id && (
+                                  <p className="mt-1 text-xs text-muted-foreground">
+                                    Modelo:{" "}
+                                    {d.template_title_snapshot ??
+                                      modelos.find((item) => item.id === d.template_id)?.title ??
+                                      "modelo vinculado"}
+                                    {d.template_version ? ` · versão v${d.template_version}` : ""}
+                                    {d.template_legal_basis
+                                      ? ` · Base legal: ${d.template_legal_basis}`
+                                      : ""}
+                                    {d.template_approved_at
+                                      ? ` · Aprovado em ${new Date(d.template_approved_at).toLocaleDateString("pt-BR")}`
+                                      : d.template_title_snapshot
+                                        ? " · Aprovação legada sem data registrada"
+                                        : ""}
                                   </p>
                                 )}
                               </td>
@@ -5076,6 +5419,42 @@ function Documentos() {
                     />
                   </div>
                 </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <Label>Dono do modelo</Label>
+                    <AssigneeSelect
+                      members={membrosSecretaria}
+                      value={donoModelo || null}
+                      onChange={setDonoModelo}
+                      label="Dono do modelo"
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      Responsável pelo modelo na Secretaria. Aprovar exige dono definido e base
+                      legal preenchida.
+                    </p>
+                  </div>
+                  {modeloEditando && governancaDisponivel(modeloEditando) && (
+                    <div className="space-y-2">
+                      <Label>Governança</Label>
+                      <p className="rounded-md border bg-muted/30 p-2.5 text-xs text-muted-foreground">
+                        Estado:{" "}
+                        <strong>
+                          {ROTULOS_GOVERNANCA_MODELO[statusGovernanca(modeloEditando) ?? "draft"]}
+                        </strong>
+                        {modeloEditando.approved_version != null
+                          ? ` · versão aprovada v${modeloEditando.approved_version}`
+                          : " · sem versão aprovada"}
+                        {modeloEditando.approved_at
+                          ? ` · aprovado em ${new Date(modeloEditando.approved_at).toLocaleDateString("pt-BR")}`
+                          : modeloEditando.approved_version != null
+                            ? " · aprovação legada sem data registrada"
+                            : ""}
+                        . Alterar o conteúdo de modelo aprovado cria nova versão em rascunho; a
+                        geração segue na versão aprovada anterior até a nova aprovação.
+                      </p>
+                    </div>
+                  )}
+                </div>
                 {modeloEditando && (
                   <div className="space-y-2">
                     <Label>Resumo da alteração</Label>
@@ -5257,12 +5636,29 @@ function Documentos() {
                   <CardHeader className="pb-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <CardTitle className="text-base">Versão {versao.version}</CardTitle>
-                      <Badge variant="outline">
-                        {new Date(versao.created_at).toLocaleString("pt-BR")}
-                      </Badge>
+                      <div className="flex flex-wrap gap-1.5">
+                        {(versao.approved_at ||
+                          modeloHistorico?.approved_version === versao.version) && (
+                          <Badge variant="secondary">Versão aprovada</Badge>
+                        )}
+                        <Badge variant="outline">
+                          {new Date(versao.created_at).toLocaleString("pt-BR")}
+                        </Badge>
+                      </div>
                     </div>
                     <p className="text-sm text-muted-foreground">
                       {versao.change_summary || "Versão arquivada automaticamente."}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      <strong>Base legal:</strong> {versao.legal_basis || "não informada"}
+                      {versao.owner_user_id
+                        ? ` · Dono: ${nomeMembro(versao.owner_user_id) ?? "membro da Secretaria"}`
+                        : ""}
+                      {versao.approved_at
+                        ? ` · Aprovada em ${new Date(versao.approved_at).toLocaleString("pt-BR")}${nomeMembro(versao.approved_by) ? ` por ${nomeMembro(versao.approved_by)}` : ""}`
+                        : modeloHistorico?.approved_version === versao.version
+                          ? " · Aprovação legada sem data registrada"
+                          : ""}
                     </p>
                   </CardHeader>
                   <CardContent className="space-y-3">
@@ -5316,12 +5712,16 @@ function Documentos() {
               <Alert>
                 <AlertTitle>
                   Minuta do aditivo {aditivoDoGerador.number} —{" "}
-                  {ROTULOS_TIPO_ADITIVO[aditivoDoGerador.kind] ?? aditivoDoGerador.kind}
+                  {amendmentSummary(aditivoDoGerador).kindLabel}
+                  {isDraftAmendment(aditivoDoGerador) ? " (em elaboração)" : ""}
                 </AlertTitle>
                 <AlertDescription>
                   Contrato, fornecedor, objeto, valor, vigência e justificativa foram
-                  pré-preenchidos a partir do aditivo formalizado. Revise os campos complementares
-                  antes de salvar.
+                  pré-preenchidos a partir do aditivo
+                  {isDraftAmendment(aditivoDoGerador)
+                    ? " em elaboração; se os efeitos mudarem, a minuta será sinalizada como desatualizada, sem sobrescrita"
+                    : " formalizado"}
+                  . Revise os campos complementares antes de salvar.
                 </AlertDescription>
               </Alert>
             )}
@@ -5796,7 +6196,7 @@ function Documentos() {
             <Button variant="outline" onClick={() => setModeloPrevia(null)}>
               Fechar
             </Button>
-            {modeloPrevia && capacidades.can_create && modeloPrevia.is_active && (
+            {modeloPrevia && podeGerarDocumento && podeGerarComModelo(modeloPrevia) && (
               <Button onClick={() => usarModeloNoGerador(modeloPrevia)}>
                 <FilePlus2 className="h-4 w-4" /> Usar este modelo
               </Button>

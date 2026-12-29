@@ -134,6 +134,11 @@ vi.mock("@/lib/db", () => ({
     if (res.error) throw res.error;
     return res.data ?? [];
   },
+  loadContractAmendments: async () => ({
+    data: mockDbState.amendments,
+    supportsDrafts: true,
+  }),
+  registerContractExpiryAlertAck: async () => ({ error: null }),
   db: {
     from: (table: string) => buildTableChain(table),
     rpc: vi.fn(async () => ({

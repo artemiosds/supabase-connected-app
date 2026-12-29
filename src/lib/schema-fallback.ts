@@ -11,6 +11,14 @@ const MISSING_SCHEMA_CODES = new Set([
 
 export const AMENDMENT_LINK_UNAVAILABLE_MESSAGE =
   "Vínculo aditivo↔minuta indisponível aguardando migration. Aplique as migrations de 29/12/2026 para gerar a minuta a partir do aditivo.";
+export const EXPIRY_ACK_UNAVAILABLE_MESSAGE =
+  "Registro de leitura/ação do alerta indisponível aguardando migration da Fase 1. O alerta continua visível no sino.";
+export const IMPORT_BATCH_UNAVAILABLE_MESSAGE =
+  "Registro de lote/mapeamento da importação indisponível aguardando migration da Fase 4. A importação continua; o relatório fica disponível para baixar nesta tela.";
+export const TEMPLATE_GOVERNANCE_UNAVAILABLE_MESSAGE =
+  "Governança de modelos indisponível aguardando migration da Fase 6. Os modelos ativos continuam gerando como antes; aprovar, arquivar e definir dono ficam disponíveis após a migration.";
+export const AMENDMENT_DRAFT_UNAVAILABLE_MESSAGE =
+  "Aditivo em elaboração indisponível aguardando migration da Fase 7. O registro formalizado atual continua funcionando; salvar rascunho, compor efeitos e descartar ficam disponíveis após a migration.";
 export const COMMITMENTS_UNAVAILABLE_MESSAGE =
   "Saldo financeiro indisponível aguardando migration. Aplique as migrations de 29/12/2026 para registrar empenhos.";
 

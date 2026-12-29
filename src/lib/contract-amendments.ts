@@ -13,14 +13,37 @@ export const ROTULOS_TIPO_ADITIVO: Record<string, string> = {
   reajuste: "Reajuste / Repactuação",
   apostilamento: "Apostilamento (art. 136)",
   outro: "Outro",
+  composto: "Aditivo composto",
 };
 
 export interface AditivoHistoricoInput {
   number?: string;
   kind: string;
   value_change: number;
-  signed_at?: string;
+  signed_at?: string | null;
   new_end_date?: string | null;
+  /** Fase 7: ausente = legado formalizado. Rascunho/cancelado não contam. */
+  status?: string | null;
+  /** Fase 7: efeitos do aditivo composto; vazio = efeito único legado. */
+  effects?: unknown;
+}
+
+/** Expande um aditivo formalizado nos efeitos que contam para os limites. */
+export function expandirEfeitosHistorico(
+  aditivo: AditivoHistoricoInput,
+): Array<{ kind: string; value_change: number }> {
+  if (aditivo.status && aditivo.status !== "formalizado") return [];
+  if (Array.isArray(aditivo.effects) && aditivo.effects.length > 0) {
+    return aditivo.effects.flatMap((efeito) => {
+      if (!efeito || typeof efeito !== "object") return [];
+      const registro = efeito as Record<string, unknown>;
+      const kind = typeof registro["kind"] === "string" ? registro["kind"] : "";
+      const valor = Number(registro["value_change"]);
+      if (!kind || !Number.isFinite(valor)) return [];
+      return [{ kind, value_change: valor }];
+    });
+  }
+  return [{ kind: aditivo.kind, value_change: Number(aditivo.value_change) || 0 }];
 }
 
 export interface ResumoLimitesArt125 {
@@ -128,7 +151,7 @@ export function calcularLimitesArt125(params: {
   let totalAcrescimos = 0;
   let totalSupressoesAbs = 0;
 
-  for (const aditivo of params.aditivos) {
+  for (const aditivo of params.aditivos.flatMap(expandirEfeitosHistorico)) {
     const change = Number(aditivo.value_change) || 0;
     variacaoLiquidaTotal += change;
     if (aditivo.kind === "reajuste" || aditivo.kind === "apostilamento") {
@@ -264,6 +287,7 @@ export function validarNovoAditivo(params: {
   if (
     aditivosExistentes.some(
       (item) =>
+        item.status !== "cancelado" &&
         item.number &&
         item.number.trim().toLocaleLowerCase("pt-BR") === numeroTrim.toLocaleLowerCase("pt-BR"),
     )

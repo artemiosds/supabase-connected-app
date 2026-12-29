@@ -9,6 +9,7 @@ import {
   FilePlus2,
   FileText,
   FolderKanban,
+  ListChecks,
   Loader2,
   Plus,
   RefreshCw,
@@ -18,7 +19,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { carregarTodasAsPaginas, db } from "@/lib/db";
+import { carregarTodasAsPaginas, db, loadContractAmendments } from "@/lib/db";
 import { AnimatedList, FlowingMenu, type FlowingMenuItem } from "@/components/ui/primus-motion";
 import {
   criticidadeTarefa,
@@ -46,10 +47,34 @@ import {
   testSupplierIdSet,
 } from "@/lib/test-data-visibility";
 import type { Tables } from "@/integrations/supabase/types";
+import { pendenciaResponsavel, selecionarPendenciasAdmin } from "@/lib/contract-responsibility";
+import {
+  calcularQualidadeDados,
+  filtrarQualidadeParaUsuario,
+  ROTULOS_QUALIDADE_DADOS,
+  type ItemQualidadeDados,
+} from "@/lib/data-quality";
+import { useContractCapabilities } from "@/hooks/use-contract-capabilities";
+import { formatarData } from "@/lib/contratacao";
+
+type ContratoAdminVisao = ContratoMinhaTarefa & {
+  manager_name: string | null;
+  inspector_name: string | null;
+  start_date: string;
+  total_value: number;
+  modality: string;
+  instrument_type: string;
+  pncp_control_number: string | null;
+  pncp_published_at: string | null;
+};
+type PendenciasAdmin = {
+  semResponsavel: ContratoAdminVisao[];
+  escalonados: ContratoAdminVisao[];
+};
 
 type ContractItemRow = Pick<
   Tables<"contract_items">,
-  "id" | "contract_id" | "description" | "quantity_total"
+  "id" | "contract_id" | "description" | "quantity_total" | "unit_value" | "total_value"
 >;
 type ContractMovementRow = Pick<
   Tables<"contract_item_movements">,
@@ -62,6 +87,8 @@ type TaskState = {
   pending: boolean;
   partial: boolean;
   items: MinhaTarefa[];
+  adminPendencias: PendenciasAdmin | null;
+  qualidade: { itens: ItemQualidadeDados[]; fontesIndisponiveis: string[] } | null;
   canCreateDocuments: boolean;
   canViewSuppliers: boolean;
   canCreateSuppliers: boolean;
@@ -73,6 +100,8 @@ const EMPTY: TaskState = {
   pending: true,
   partial: false,
   items: [],
+  adminPendencias: null,
+  qualidade: null,
   canCreateDocuments: false,
   canViewSuppliers: false,
   canCreateSuppliers: false,
@@ -129,6 +158,8 @@ export function MyTasks({
         profileResult,
         documentCap,
         supplierCap,
+        membershipResult,
+        followupsResult,
       ] = await Promise.allSettled([
         carregarTodasAsPaginas<ProcessoMinhaTarefa>((start, end) =>
           db
@@ -149,11 +180,11 @@ export function MyTasks({
             .order("id")
             .range(start, end),
         ),
-        carregarTodasAsPaginas<ContratoMinhaTarefa & { object: string | null }>((start, end) =>
+        carregarTodasAsPaginas<ContratoAdminVisao & { object: string | null }>((start, end) =>
           db
             .from("contracts")
             .select(
-              "id,number,object,supplier_id,end_date,status,manager_user_id,inspector_user_id",
+              "id,number,object,supplier_id,start_date,end_date,total_value,modality,instrument_type,pncp_control_number,pncp_published_at,status,manager_user_id,inspector_user_id,manager_name,inspector_name",
             )
             .eq("tenant_id", tenantId)
             .eq("status", "vigente")
@@ -193,6 +224,23 @@ export function MyTasks({
         db.from("profiles").select("full_name").eq("id", userId).maybeSingle(),
         db.rpc("get_document_capabilities", { p_tenant_id: tenantId }),
         db.rpc("get_supplier_capabilities", { p_tenant_id: tenantId }),
+        // Visão do admin (órfãos/escalonados): papel próprio + última ação.
+        // Falha aqui só oculta a seção; não quebra a mesa pessoal.
+        db
+          .from("tenant_memberships")
+          .select("id,membership_roles(tenant_roles(slug))")
+          .eq("tenant_id", tenantId)
+          .eq("user_id", userId)
+          .eq("status", "active")
+          .maybeSingle(),
+        carregarTodasAsPaginas<{ contract_id: string; started_at: string }>((start, end) =>
+          db
+            .from("contract_renewal_followups")
+            .select("contract_id,started_at")
+            .eq("tenant_id", tenantId)
+            .order("contract_id")
+            .range(start, end),
+        ),
       ]);
 
       const idsFornecedoresTeste = testSupplierIdSet(
@@ -238,6 +286,8 @@ export function MyTasks({
       );
       let itensSaldo: ItemSaldoContratoMinhaTarefa[] = [];
       let saldoFailed = false;
+      let itensBrutosMeus: ContractItemRow[] = [];
+      let movimentacoesBrutasMeus: ContractMovementRow[] = [];
       if (meusContratos.length > 0) {
         try {
           const contractItems: ContractItemRow[] = [];
@@ -248,7 +298,7 @@ export function MyTasks({
               ...(await carregarTodasAsPaginas<ContractItemRow>((start, end) =>
                 db
                   .from("contract_items")
-                  .select("id,contract_id,description,quantity_total")
+                  .select("id,contract_id,description,quantity_total,unit_value,total_value")
                   .eq("tenant_id", tenantId)
                   .in("contract_id", ids)
                   .order("id")
@@ -277,6 +327,15 @@ export function MyTasks({
               movementsByItem.set(movement.contract_item_id, list);
             }
           }
+          itensBrutosMeus = contractItems;
+          movimentacoesBrutasMeus = [...movementsByItem.entries()].flatMap(
+            ([contractItemId, lista]) =>
+              lista.map((movimentacao) => ({
+                contract_item_id: contractItemId,
+                movement_type: movimentacao.movement_type,
+                quantity: movimentacao.quantity,
+              })),
+          );
           itensSaldo = contractItems
             .filter((item) => showTestData || !hasTestMarkerPrefix(item.description))
             .map((item) => ({
@@ -361,6 +420,203 @@ export function MyTasks({
         supplierCap.status === "fulfilled" &&
         !supplierCap.value.error &&
         supplierCap.value.data?.[0]?.can_create === true;
+      const slugs =
+        membershipResult.status === "fulfilled" && !membershipResult.value.error
+          ? (membershipResult.value.data?.membership_roles ?? []).flatMap((link) => {
+              const role = link.tenant_roles as unknown as
+                { slug?: string } | { slug?: string }[] | null;
+              const slug = Array.isArray(role) ? role[0]?.slug : role?.slug;
+              return slug ? [slug] : [];
+            })
+          : [];
+      const ehAdmin = slugs.includes("admin") || slugs.includes("manager");
+      const ultimaAcao = new Map<string, string>(
+        (followupsResult.status === "fulfilled" ? followupsResult.value : []).map((row) => [
+          row.contract_id,
+          row.started_at,
+        ]),
+      );
+      const adminPendencias = ehAdmin ? selecionarPendenciasAdmin(contracts, ultimaAcao) : null;
+
+      // Qualidade de dados (Fase 5) no painel do responsável: calcula só o
+      // escopo de quem vê — contratos sob sua gestão/fiscalização e, para a
+      // Administração, também os sem gestor vinculado (origem dos itens da
+      // Administração). Sem notificar todos; a fila completa fica em
+      // Contratos > Qualidade de dados.
+      const contratosEscopoQualidade = ehAdmin
+        ? contracts.filter(
+            (contrato) =>
+              contrato.manager_user_id === userId ||
+              contrato.inspector_user_id === userId ||
+              !contrato.manager_user_id,
+          )
+        : meusContratos;
+      const idsEscopoQualidade = contratosEscopoQualidade.map((contrato) => contrato.id);
+      const comFallback = async <T,>(buscar: () => Promise<T>): Promise<T | null> => {
+        try {
+          return await buscar();
+        } catch {
+          return null;
+        }
+      };
+      const emLotes = (ids: string[], tamanho = 100): string[][] =>
+        Array.from({ length: Math.ceil(ids.length / tamanho) }, (_, indice) =>
+          ids.slice(indice * tamanho, (indice + 1) * tamanho),
+        );
+      const [aditivosQualidade, empenhosQualidade, itensExtraQualidade, docsExtraQualidade] =
+        await Promise.all([
+          comFallback(async () => {
+            const linhas = [];
+            for (const lote of emLotes(idsEscopoQualidade)) {
+              const resultado = await loadContractAmendments({
+                tenantId,
+                contractIds: lote,
+              });
+              linhas.push(...resultado.data);
+            }
+            return linhas;
+          }),
+          comFallback(async () => {
+            const linhas: Array<{ contract_id: string; amount: number; status: string }> = [];
+            for (const lote of emLotes(idsEscopoQualidade)) {
+              linhas.push(
+                ...(await carregarTodasAsPaginas((start, end) =>
+                  db
+                    .from("contract_commitments")
+                    .select("contract_id,amount,status")
+                    .eq("tenant_id", tenantId)
+                    .in("contract_id", lote)
+                    .order("id")
+                    .range(start, end),
+                )),
+              );
+            }
+            return linhas;
+          }),
+          comFallback(async () => {
+            const idsMeus = new Set(meusContratos.map((contrato) => contrato.id));
+            const idsExtra = idsEscopoQualidade.filter((id) => !idsMeus.has(id));
+            if (idsExtra.length === 0) return { itens: [], movimentacoes: [] };
+            const itens: ContractItemRow[] = [];
+            for (const lote of emLotes(idsExtra)) {
+              itens.push(
+                ...(await carregarTodasAsPaginas<ContractItemRow>((start, end) =>
+                  db
+                    .from("contract_items")
+                    .select("id,contract_id,description,quantity_total,unit_value,total_value")
+                    .eq("tenant_id", tenantId)
+                    .in("contract_id", lote)
+                    .order("id")
+                    .range(start, end),
+                )),
+              );
+            }
+            const movimentacoes: ContractMovementRow[] = [];
+            for (const lote of emLotes(itens.map((item) => item.id))) {
+              movimentacoes.push(
+                ...(await carregarTodasAsPaginas<ContractMovementRow>((start, end) =>
+                  db
+                    .from("contract_item_movements")
+                    .select("contract_item_id,movement_type,quantity")
+                    .eq("tenant_id", tenantId)
+                    .in("contract_item_id", lote)
+                    .order("id")
+                    .range(start, end),
+                )),
+              );
+            }
+            return { itens, movimentacoes };
+          }),
+          comFallback(async () => {
+            const fornecedoresMeus = new Set(suppliers);
+            const fornecedoresExtra = Array.from(
+              new Set(
+                contratosEscopoQualidade
+                  .map((contrato) => contrato.supplier_id)
+                  .filter((id): id is string => !!id && !fornecedoresMeus.has(id)),
+              ),
+            );
+            if (fornecedoresExtra.length === 0) return [] as DocumentoMinhaTarefa[];
+            const linhas: DocumentoMinhaTarefa[] = [];
+            for (const lote of emLotes(fornecedoresExtra)) {
+              linhas.push(
+                ...(await carregarTodasAsPaginas<DocumentoMinhaTarefa>((start, end) =>
+                  db
+                    .from("supplier_documents")
+                    .select("id,supplier_id,title,document_type,expires_at,status")
+                    .eq("tenant_id", tenantId)
+                    .eq("status", "active")
+                    .in("supplier_id", lote)
+                    .not("expires_at", "is", null)
+                    .order("id")
+                    .range(start, end),
+                )),
+              );
+            }
+            return linhas.filter(
+              (documento) =>
+                showTestData || !isTestSupplierDocument(documento, idsFornecedoresTeste),
+            );
+          }),
+        ]);
+      const minutasQualidade =
+        aditivosQualidade === null
+          ? null
+          : await comFallback(async () => {
+              const linhas: Array<{ id: string; amendment_id: string | null; status: string }> = [];
+              for (const lote of emLotes(aditivosQualidade.map((aditivo) => aditivo.id))) {
+                linhas.push(
+                  ...(await carregarTodasAsPaginas((start, end) =>
+                    db
+                      .from("generated_documents")
+                      .select("id,amendment_id,status")
+                      .eq("tenant_id", tenantId)
+                      .in("amendment_id", lote)
+                      .order("id")
+                      .range(start, end),
+                  )),
+                );
+              }
+              return linhas.filter(
+                (linha): linha is { id: string; amendment_id: string; status: string } =>
+                  linha.amendment_id !== null,
+              );
+            });
+      const fornecedoresEscopo = new Set(
+        contratosEscopoQualidade
+          .map((contrato) => contrato.supplier_id)
+          .filter((id): id is string => !!id),
+      );
+      const resultadoQualidade = calcularQualidadeDados({
+        contratos: contratosEscopoQualidade,
+        fornecedores: (suppliersResult.status === "fulfilled" ? suppliersResult.value : []).filter(
+          (fornecedor) => fornecedoresEscopo.has(fornecedor.id),
+        ),
+        aditivos: aditivosQualidade,
+        minutasAditivos: minutasQualidade,
+        empenhos: empenhosQualidade,
+        documentosFornecedor:
+          documentsFailed || docsExtraQualidade === null
+            ? null
+            : [...documents, ...docsExtraQualidade],
+        itensContrato:
+          saldoFailed || itensExtraQualidade === null
+            ? null
+            : [...itensBrutosMeus, ...itensExtraQualidade.itens].filter(
+                (item) => showTestData || !hasTestMarkerPrefix(item.description),
+              ),
+        movimentacoesItens:
+          saldoFailed || itensExtraQualidade === null
+            ? null
+            : [...movimentacoesBrutasMeus, ...itensExtraQualidade.movimentacoes],
+        providenciasRenovacao:
+          followupsResult.status === "fulfilled" ? followupsResult.value : null,
+      });
+      const qualidade = {
+        itens: filtrarQualidadeParaUsuario(resultadoQualidade.itens, userId, ehAdmin),
+        fontesIndisponiveis: resultadoQualidade.fontesIndisponiveis,
+      };
+      if (!active) return;
       setState({
         tenantId,
         userId,
@@ -376,7 +632,8 @@ export function MyTasks({
           profileResult.status === "rejected" ||
           !!(profileResult.status === "fulfilled" && profileResult.value.error) ||
           documentsFailed ||
-          saldoFailed,
+          saldoFailed ||
+          qualidade.fontesIndisponiveis.length > 0,
         items: montarMinhasTarefas(
           userId,
           fullName,
@@ -390,6 +647,8 @@ export function MyTasks({
           workflows,
           fiscalizacoes,
         ),
+        adminPendencias,
+        qualidade,
         canCreateDocuments,
         canViewSuppliers,
         canCreateSuppliers,
@@ -406,6 +665,13 @@ export function MyTasks({
 
   const current = state.tenantId === tenantId && state.userId === userId ? state : EMPTY;
   useOperationalRefresh(atualizar, !!tenantId && !!userId, current.pending);
+  const { capabilities: capacidadesContratos } = useContractCapabilities(tenantId);
+  // Sem contracts:view (Fase 2), a fila de qualidade não é exibida no painel.
+  const podeVerQualidade = capacidadesContratos === null || capacidadesContratos.contractsView;
+  const qualidadePorTipo = new Map<string, number>();
+  for (const item of current.qualidade?.itens ?? []) {
+    qualidadePorTipo.set(item.tipo, (qualidadePorTipo.get(item.tipo) ?? 0) + 1);
+  }
   const urgentes = current.items.filter(
     (task) => criticidadeTarefa(task.dias) === "critical",
   ).length;
@@ -822,7 +1088,7 @@ export function MyTasks({
               <div className="flex items-center justify-between gap-3">
                 <span className="inline-flex items-center gap-2 text-xs font-medium">
                   <span className="size-2.5 rounded-full bg-primary" aria-hidden="true" />
-                  Planejamento · 61 a 120 dias
+                  Planejamento · 61 a 180 dias
                 </span>
                 <span className="text-xs font-bold tabular-nums">
                   {current.pending
@@ -835,6 +1101,145 @@ export function MyTasks({
           </div>
         </aside>
       </div>
+
+      {current.adminPendencias &&
+        (current.adminPendencias.semResponsavel.length > 0 ||
+          current.adminPendencias.escalonados.length > 0) && (
+          <div className="rounded-2xl border border-border/75 bg-card p-5 shadow-sm">
+            <h3 className="text-base font-semibold tracking-tight">
+              Administração: contratos sem responsável e escalonados
+            </h3>
+            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+              Sem gestor ou fiscal vinculado, e vencimentos próximos sem ação registrada
+              (escalonamento ao admin). Ordenados por vencimento.
+            </p>
+            <div className="mt-4 grid gap-4 md:grid-cols-2">
+              {(
+                [
+                  ["Sem responsável", current.adminPendencias.semResponsavel],
+                  ["Escalonados pendentes", current.adminPendencias.escalonados],
+                ] as const
+              ).map(([titulo, lista]) => (
+                <div key={titulo}>
+                  <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                    {titulo} ({lista.length})
+                  </p>
+                  {lista.length === 0 ? (
+                    <p className="mt-2 text-sm text-muted-foreground">Nenhum contrato.</p>
+                  ) : (
+                    <ul className="mt-2 space-y-1.5">
+                      {lista.slice(0, 8).map((contrato) => (
+                        <li key={contrato.id} className="text-sm">
+                          <a
+                            className="font-medium text-primary hover:underline"
+                            href={`/contratos?contrato=${encodeURIComponent(contrato.id)}`}
+                          >
+                            Contrato nº {contrato.number}
+                          </a>{" "}
+                          <span className="text-muted-foreground">
+                            · vence {formatarData(contrato.end_date)}
+                            {pendenciaResponsavel(contrato).rotulos.length > 0
+                              ? ` · ${pendenciaResponsavel(contrato).rotulos.join(", ")}`
+                              : ""}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {lista.length > 8 && (
+                    <a
+                      className="mt-2 inline-block text-xs font-medium text-primary hover:underline"
+                      href="/contratos"
+                    >
+                      Ver todos em Contratos (filtro “Sem responsável”)
+                    </a>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+      {!current.pending && current.qualidade && podeVerQualidade && (
+        <div className="rounded-2xl border border-border/75 bg-card p-5 shadow-sm">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h3 className="flex items-center gap-2 text-base font-semibold tracking-tight">
+                <ListChecks className="size-5 text-primary" aria-hidden="true" />
+                Qualidade de dados sob sua responsabilidade ({current.qualidade.itens.length})
+              </h3>
+              <p className="mt-1 max-w-3xl text-sm leading-relaxed text-muted-foreground">
+                Pendências calculadas dos registros atuais dos contratos sob sua gestão ou
+                fiscalização
+                {current.adminPendencias ? " e dos itens da Administração" : ""}. Corrigir o dado de
+                origem retira o item da fila ao recalcular.
+              </p>
+            </div>
+            <Button variant="outline" size="sm" asChild>
+              <a href="/contratos?aba=qualidade">
+                Ver fila completa
+                <ArrowUpRight className="size-4" aria-hidden="true" />
+              </a>
+            </Button>
+          </div>
+          {current.qualidade.fontesIndisponiveis.length > 0 && (
+            <p className="mt-3 text-xs leading-relaxed text-muted-foreground" role="status">
+              Cálculo parcial: {current.qualidade.fontesIndisponiveis.join("; ")}.
+            </p>
+          )}
+          {current.qualidade.itens.length === 0 ? (
+            <p className="mt-3 flex items-center gap-2 text-sm text-muted-foreground">
+              <CheckCircle2 className="size-4 text-success" aria-hidden="true" />
+              {current.qualidade.fontesIndisponiveis.length > 0
+                ? "Nenhuma pendência confirmada nas fontes avaliadas."
+                : "Nenhuma pendência de qualidade de dados sob sua responsabilidade."}
+            </p>
+          ) : (
+            <>
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {[...qualidadePorTipo.entries()].map(([tipo, total]) => (
+                  <Badge key={tipo} variant="outline" className="text-xs">
+                    {ROTULOS_QUALIDADE_DADOS[tipo as keyof typeof ROTULOS_QUALIDADE_DADOS].titulo} (
+                    {total})
+                  </Badge>
+                ))}
+              </div>
+              <ul className="mt-4 space-y-3">
+                {current.qualidade.itens.slice(0, 8).map((item) => (
+                  <li
+                    key={item.id}
+                    className="flex flex-col gap-2 border-b border-border/60 pb-3 last:border-b-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold">{item.titulo}</p>
+                      <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+                        {item.detalhe}
+                      </p>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        Responsável sugerido: {item.responsavel.nome} · {item.prazoRotulo}
+                      </p>
+                    </div>
+                    <Button variant="outline" size="sm" asChild className="shrink-0">
+                      <a href={item.acao.href ?? item.link.href}>
+                        {item.acao.href ? item.acao.label : item.link.label}
+                        <ArrowUpRight className="size-4" aria-hidden="true" />
+                      </a>
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+              {current.qualidade.itens.length > 8 && (
+                <a
+                  className="mt-3 inline-block text-sm font-medium text-primary hover:underline"
+                  href="/contratos?aba=qualidade"
+                >
+                  Ver as {current.qualidade.itens.length} pendências na fila completa
+                </a>
+              )}
+            </>
+          )}
+        </div>
+      )}
     </section>
   );
 }

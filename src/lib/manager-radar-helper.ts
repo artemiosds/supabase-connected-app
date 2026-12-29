@@ -30,6 +30,7 @@ export interface ResumoRadarGestor {
     dias60: FaixaAlertaContratos;
     dias90: FaixaAlertaContratos;
     dias120: FaixaAlertaContratos;
+    dias180: FaixaAlertaContratos;
     emDia: FaixaAlertaContratos;
     totalEmRiscoImediato: number; // vencidos + dias30
   };
@@ -169,6 +170,7 @@ export function consolidarRadarGestor(params: ConsolidarRadarParams): ResumoRada
     "60": { nivel: "60", total: 0, valorTotal: 0 },
     "90": { nivel: "90", total: 0, valorTotal: 0 },
     "120": { nivel: "120", total: 0, valorTotal: 0 },
+    "180": { nivel: "180", total: 0, valorTotal: 0 },
     ok: { nivel: "ok", total: 0, valorTotal: 0 },
   };
 
@@ -216,6 +218,7 @@ export function consolidarRadarGestor(params: ConsolidarRadarParams): ResumoRada
       dias60: faixas["60"],
       dias90: faixas["90"],
       dias120: faixas["120"],
+      dias180: faixas["180"],
       emDia: faixas.ok,
       totalEmRiscoImediato: faixas.vencido.total + faixas["30"].total,
     },

@@ -8,9 +8,13 @@ import {
   selecionarContratosAVencerEm90Dias,
 } from "./contratacao";
 
-describe("régua de vencimento 120/90/60/30", () => {
+describe("régua de vencimento 180/120/90/60/30", () => {
   it("120 dias ainda é alerta de planejamento", () => expect(nivelAlerta(120)).toBe("120"));
-  it("121 dias está em dia", () => expect(nivelAlerta(121)).toBe("ok"));
+  it("180 dias é o primeiro marco e 181 está em dia", () => {
+    expect(nivelAlerta(180)).toBe("180");
+    expect(nivelAlerta(121)).toBe("180");
+    expect(nivelAlerta(181)).toBe("ok");
+  });
   it("90 dias", () => expect(nivelAlerta(90)).toBe("90"));
   it("60 dias", () => expect(nivelAlerta(60)).toBe("60"));
   it("30 dias e o próprio dia do vencimento são urgentes", () => {

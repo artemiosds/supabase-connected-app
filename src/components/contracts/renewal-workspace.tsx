@@ -31,7 +31,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { carregarTodasAsPaginas, db } from "@/lib/db";
-import { diasAte, formatarData, formatarMoeda } from "@/lib/contratacao";
+import { diasAte, formatarData, formatarMoeda, EXPIRY_ALERT_HORIZON_DAYS } from "@/lib/contratacao";
 import { calcularVariacaoPrecoPercentual, podeUsarMinutaProrrogacao } from "@/lib/contract-renewal";
 import {
   calcularNovaDataVigencia,
@@ -302,7 +302,10 @@ export function RenewalWorkspace(props: {
   }, [current?.checklist]);
 
   const eligible = props.contracts
-    .filter((contract) => contract.status === "vigente" && diasAte(contract.end_date) <= 120)
+    .filter(
+      (contract) =>
+        contract.status === "vigente" && diasAte(contract.end_date) <= EXPIRY_ALERT_HORIZON_DAYS,
+    )
     .sort((a, b) => a.end_date.localeCompare(b.end_date));
   const visible = eligible.filter(
     (contract) =>
@@ -463,7 +466,7 @@ export function RenewalWorkspace(props: {
       <div>
         <h2 className="text-lg font-semibold">Central de renovações</h2>
         <p className="text-sm text-muted-foreground">
-          Planeje providências para instrumentos vigentes com até 120 dias restantes. Acompanhar não
+          Planeje providências para instrumentos vigentes com até 180 dias restantes. Acompanhar não
           autoriza nem prorroga a vigência.
         </p>
       </div>

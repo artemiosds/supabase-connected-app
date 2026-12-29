@@ -17,7 +17,13 @@ import { StockReplenishmentDialog } from "@/components/contracts/stock-replenish
 import { useOperationalRefresh } from "@/hooks/use-operational-refresh";
 import { useAuth } from "@/hooks/use-auth";
 import { Badge } from "@/components/ui/badge";
-import { db, carregarTodasAsPaginas } from "@/lib/db";
+import {
+  db,
+  carregarTodasAsPaginas,
+  loadContractAmendments,
+  registerContractExpiryAlertAck,
+} from "@/lib/db";
+import { isCancelledAmendment } from "@/lib/amendment-draft";
 import { useTenant } from "@/hooks/use-tenant";
 import type { AditivoExistenteParaProrrogacao } from "@/lib/contract-extension-helper";
 import {
@@ -32,6 +38,8 @@ import {
 } from "@/lib/stock-replenishment-helper";
 import { Button } from "@/components/ui/button";
 import { useTestDataVisibility } from "@/hooks/use-test-data-visibility";
+import { EXPIRY_ACK_UNAVAILABLE_MESSAGE, isMissingSchemaError } from "@/lib/schema-fallback";
+import { nivelAlerta } from "@/lib/contratacao";
 import {
   hasExplicitTestMarker,
   isTestContract,
@@ -42,6 +50,10 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 type ContratoAlertaRegistro = {
+  manager_user_id: string | null;
+  inspector_user_id: string | null;
+  manager_name: string | null;
+  inspector_name: string | null;
   id: string;
   number: string;
   object: string | null;
@@ -113,6 +125,8 @@ function SinoAlertasInterno() {
     canCreate: false,
   });
   const [marcandoId, setMarcandoId] = useState<string | null>(null);
+  const [lidos, setLidos] = useState<ReadonlySet<string>>(new Set());
+  const [registrandoLeituraId, setRegistrandoLeituraId] = useState<string | null>(null);
   const [abrindoProrrogacaoId, setAbrindoProrrogacaoId] = useState<string | null>(null);
   const [prorrogacaoAlvo, setProrrogacaoAlvo] = useState<ProrrogacaoAlvo | null>(null);
   const [aditivosProrrogacao, setAditivosProrrogacao] = useState<AditivoExistenteParaProrrogacao[]>(
@@ -237,7 +251,7 @@ function SinoAlertasInterno() {
           db
             .from("contracts")
             .select(
-              "id,number,object,start_date,end_date,total_value,status,instrument_type,suppliers(legal_name,trade_name)",
+              "id,number,object,start_date,end_date,total_value,status,instrument_type,manager_user_id,inspector_user_id,manager_name,inspector_name,suppliers(legal_name,trade_name)",
             )
             .eq("tenant_id", tenantId)
             .eq("status", "vigente")
@@ -409,6 +423,33 @@ function SinoAlertasInterno() {
     };
   }, [selecionado?.id, refresh]);
 
+  async function registrarAckAlerta(contractId: string, kind: "read" | "action") {
+    const tenantId = selecionado?.id;
+    const contrato = contratosPorId[contractId];
+    if (!tenantId || !contrato) return false;
+    const nivel = nivelAlerta(
+      Math.round(
+        (Date.parse(`${contrato.end_date}T00:00:00Z`) -
+          Date.parse(`${new Date().toLocaleDateString("sv-SE")}T00:00:00Z`)) /
+          86_400_000,
+      ),
+    );
+    const { error } = await registerContractExpiryAlertAck({
+      p_tenant_id: tenantId,
+      p_contract_id: contractId,
+      p_kind: kind,
+      p_alert_level: nivel === "vencido" ? "overdue" : nivel === "ok" ? "180" : nivel,
+      p_due_on: contrato.end_date,
+    });
+    if (error) {
+      if (isMissingSchemaError(error, ["register_contract_expiry_alert_ack"])) {
+        toast.warning(EXPIRY_ACK_UNAVAILABLE_MESSAGE);
+      }
+      return false;
+    }
+    return true;
+  }
+
   async function marcarEmAndamento(contractId: string) {
     const tenantId = selecionado?.id;
     const userId = session?.user.id;
@@ -429,6 +470,7 @@ function SinoAlertasInterno() {
         ? { ...current, ids: Array.from(new Set([...current.ids, contractId])) }
         : current,
     );
+    void registrarAckAlerta(contractId, "action");
     toast.success("Acompanhamento de renovação registrado para esta Secretaria.");
   }
 
@@ -439,22 +481,21 @@ function SinoAlertasInterno() {
     if (!tenantId || !userId || !podeMarcar || !contrato || abrindoProrrogacaoId) return;
 
     setAbrindoProrrogacaoId(contractId);
-    const { data, error } = await db
-      .from("contract_amendments")
-      .select("id,number,kind,signed_at,new_end_date")
-      .eq("tenant_id", tenantId)
-      .eq("contract_id", contractId)
-      .order("signed_at", { ascending: true });
-
-    if (tenantRef.current !== tenantId) return;
-    setAbrindoProrrogacaoId(null);
-
-    if (error) {
+    let data;
+    try {
+      const resultado = await loadContractAmendments({ tenantId, contractId });
+      data = resultado.data.filter((item) => !isCancelledAmendment(item));
+    } catch {
+      if (tenantRef.current !== tenantId) return;
+      setAbrindoProrrogacaoId(null);
       toast.error("Não foi possível carregar os aditivos do contrato para prorrogação.");
       return;
     }
 
-    setAditivosProrrogacao((data ?? []) as AditivoExistenteParaProrrogacao[]);
+    if (tenantRef.current !== tenantId) return;
+    setAbrindoProrrogacaoId(null);
+
+    setAditivosProrrogacao(data as AditivoExistenteParaProrrogacao[]);
     setProrrogacaoAlvo({
       contrato: {
         id: contrato.id,
@@ -534,7 +575,7 @@ function SinoAlertasInterno() {
                 Prazos e saldo contratual
               </p>
               <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                Vencimentos em 120 dias e itens com saldo esgotado ou crítico.
+                Vencimentos em 180 dias e itens com saldo esgotado ou crítico.
               </p>
             </div>
             <Button
@@ -613,7 +654,7 @@ function SinoAlertasInterno() {
                     <p className="mt-1 max-w-[255px] text-xs leading-relaxed text-muted-foreground">
                       {falhaParcial
                         ? "Não foi possível confirmar todos os vencimentos e saldos."
-                        : "Nenhum vencimento em 120 dias nem saldo crítico identificado."}
+                        : "Nenhum vencimento em 180 dias nem saldo crítico identificado."}
                     </p>
                   </div>
                 ) : (
@@ -765,6 +806,27 @@ function SinoAlertasInterno() {
                             </Button>
                             {contrato && podeMarcar && (
                               <>
+                                {!lidos.has(aviso.id) && (
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="ghost"
+                                    className="rounded-lg"
+                                    disabled={registrandoLeituraId === aviso.id}
+                                    onClick={() => {
+                                      setRegistrandoLeituraId(aviso.id);
+                                      void registrarAckAlerta(aviso.id, "read").then((ok) => {
+                                        setRegistrandoLeituraId(null);
+                                        if (ok) {
+                                          setLidos((atual) => new Set(atual).add(aviso.id));
+                                          toast.success("Leitura do alerta registrada.");
+                                        }
+                                      });
+                                    }}
+                                  >
+                                    Registrar leitura
+                                  </Button>
+                                )}
                                 <Button
                                   type="button"
                                   size="sm"

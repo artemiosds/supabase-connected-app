@@ -91,8 +91,12 @@ export function ManagerRadarCard({
     radar.contratos.vencidos.valorTotal + radar.contratos.dias30.valorTotal;
   const total60a90 = radar.contratos.dias60.total + radar.contratos.dias90.total;
   const valor60a90 = radar.contratos.dias60.valorTotal + radar.contratos.dias90.valorTotal;
-  const totalEmDia = radar.contratos.dias120.total + radar.contratos.emDia.total;
-  const valorEmDia = radar.contratos.dias120.valorTotal + radar.contratos.emDia.valorTotal;
+  const totalEmDia =
+    radar.contratos.dias120.total + radar.contratos.dias180.total + radar.contratos.emDia.total;
+  const valorEmDia =
+    radar.contratos.dias120.valorTotal +
+    radar.contratos.dias180.valorTotal +
+    radar.contratos.emDia.valorTotal;
 
   return (
     <Card className="border-border/80 shadow-xs">

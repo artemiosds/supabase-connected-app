@@ -1,4 +1,10 @@
 // Regras de negócio puras de Contratos e Processos de Contratação.
+import {
+  alertLevelForDays,
+  EXPIRY_ALERT_HORIZON_DAYS,
+} from "../../supabase/functions/_shared/expiry-notification";
+
+export { EXPIRY_ALERT_HORIZON_DAYS };
 
 /** Normaliza textos de formulários para CAIXA ALTA respeitando acentuação pt-BR. */
 export function paraCaixaAlta(valor: string): string {
@@ -76,8 +82,8 @@ export function etapaAnterior(atual: EtapaId): EtapaId | null {
   return i > 0 ? ETAPAS[i - 1]!.id : null;
 }
 
-/** Régua de alertas de vencimento: 120, 90, 60 e 30 dias. */
-export type NivelAlerta = "vencido" | "30" | "60" | "90" | "120" | "ok";
+/** Régua de alertas de vencimento: 180, 120, 90, 60 e 30 dias (fonte única compartilhada). */
+export type NivelAlerta = "vencido" | "30" | "60" | "90" | "120" | "180" | "ok";
 
 export function diasAte(dataFim: string, hoje: Date = new Date()): number {
   const [a = 0, m = 1, d = 1] = dataFim.split("-").map(Number);
@@ -87,12 +93,11 @@ export function diasAte(dataFim: string, hoje: Date = new Date()): number {
 }
 
 export function nivelAlerta(dias: number): NivelAlerta {
-  if (dias < 0) return "vencido";
-  if (dias <= 30) return "30";
-  if (dias <= 60) return "60";
-  if (dias <= 90) return "90";
-  if (dias <= 120) return "120";
-  return "ok";
+  const nivel = alertLevelForDays(dias);
+  if (nivel === null) return "ok";
+  if (nivel === "overdue") return "vencido";
+  if (nivel === "due") return "30";
+  return nivel;
 }
 
 /** Retorna somente contratos vigentes que vencem entre hoje e os próximos 90 dias. */
@@ -151,6 +156,7 @@ export const ROTULO_ALERTA: Record<NivelAlerta, string> = {
   "60": "Vence em até 60 dias",
   "90": "Vence em até 90 dias",
   "120": "Vence em até 120 dias",
+  "180": "Vence em até 180 dias",
   ok: "Em dia",
 };
 
@@ -160,6 +166,7 @@ export const ORIENTACAO_ALERTA: Record<NivelAlerta, string> = {
   "60": "Prazo crítico: abra o termo aditivo de prorrogação.",
   "90": "Notifique gestor e fiscal para definir as providências.",
   "120": "Planeje a renovação ou o novo processo de contratação.",
+  "180": "Inicie o planejamento da renovação ou do novo processo de contratação.",
   ok: "Nenhuma ação necessária no momento.",
 };
 

@@ -3,7 +3,7 @@
 -- All checks run against a disposable local Supabase database in CI.
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT extensions.plan(101);
+SELECT extensions.plan(104);
 
 SELECT extensions.is(
  (SELECT count(*)::integer
@@ -11,8 +11,8 @@ SELECT extensions.is(
   JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace
   WHERE n.nspname='public' AND p.prosecdef
     AND pg_catalog.has_function_privilege('authenticated',p.oid,'EXECUTE')),
- 86,
- 'the explicitly inventoried authenticated SECURITY DEFINER API surface remains exactly 86 functions'
+ 87,
+ 'the explicitly inventoried authenticated SECURITY DEFINER API surface remains exactly 87 functions'
 );
 
 SELECT extensions.is(
@@ -124,6 +124,9 @@ WITH reviewed(signature, test_name, required_fragments) AS (
  ('public.save_platform_plan(text,text,text,numeric,integer,numeric,bigint,jsonb,boolean)','save_platform_plan retains its documented authorization guard',ARRAY['%app_auth.is_platform_admin()%']::text[]),
  ('public.save_workflow_template_atomic(uuid,uuid,text,text,text,jsonb)','save_workflow_template_atomic retains its documented authorization guard',ARRAY['%auth.uid()%','%has_tenant_data_permission(p_tenant_id, ''documents:manage_templates'')%','%is_tenant_in_good_standing(p_tenant_id)%']::text[]),
  ('public.set_document_template_active(uuid,uuid,boolean)','set_document_template_active retains its documented authorization guard',ARRAY['%auth.uid()%','%has_tenant_data_permission(p_tenant_id, ''documents:manage_templates'')%','%is_tenant_in_good_standing(p_tenant_id)%','%is_tenant_module_enabled(p_tenant_id, ''modelos'')%']::text[]),
+ ('public.cancel_contract_amendment_draft(uuid,uuid,text)','cancel_contract_amendment_draft requires amendments:update, standing and contract module',ARRAY['%auth.uid()%','%fn_amendment_update_permission(p_tenant_id)%','%is_tenant_in_good_standing(p_tenant_id)%','%is_tenant_module_enabled(p_tenant_id, ''contratos'')%']::text[]),
+ ('public.formalize_contract_amendment(uuid,uuid,date,boolean,boolean)','formalize_contract_amendment requires amendments:update, standing and contract module',ARRAY['%auth.uid()%','%fn_amendment_update_permission(p_tenant_id)%','%is_tenant_in_good_standing(p_tenant_id)%','%is_tenant_module_enabled(p_tenant_id, ''contratos'')%']::text[]),
+ ('public.set_document_template_governance(uuid,uuid,text,uuid)','set_document_template_governance retains its documented authorization guard',ARRAY['%auth.uid()%','%has_tenant_data_permission(p_tenant_id, ''documents:manage_templates'')%','%is_tenant_in_good_standing(p_tenant_id)%','%is_tenant_module_enabled(p_tenant_id, ''modelos'')%']::text[]),
  ('public.set_tenant_ai_limits(uuid,numeric,bigint)','set_tenant_ai_limits retains its documented authorization guard',ARRAY['%app_auth.is_platform_admin()%']::text[]),
  ('public.set_workflow_instance_item_checked(uuid,uuid,uuid,boolean)','set_workflow_instance_item_checked retains its documented authorization guard',ARRAY['%auth.uid()%','%has_tenant_data_permission(p_tenant_id, ''documents:update'')%','%is_tenant_in_good_standing(p_tenant_id)%']::text[]),
  ('public.start_supplier_homologation(uuid,uuid,text,text,uuid,uuid)','start_supplier_homologation retains its documented authorization guard',ARRAY['%auth.uid()%','%has_supplier_permission(p_tenant_id, ''suppliers:homologate'')%','%has_supplier_permission(p_tenant_id, ''suppliers:create'')%','%has_supplier_permission(p_tenant_id, ''suppliers:update'')%']::text[]),

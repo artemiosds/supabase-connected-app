@@ -9,8 +9,8 @@ import {
 const hoje = new Date(2026, 10, 10);
 
 describe("alertas de vencimento", () => {
-  it("calcula o limite de 120 dias sem depender do fuso UTC", () => {
-    expect(dataLimiteAvisosISO(hoje)).toBe("2027-03-10");
+  it("calcula o limite de 180 dias sem depender do fuso UTC", () => {
+    expect(dataLimiteAvisosISO(hoje)).toBe("2027-05-09");
   });
 
   it("combina contratos e documentos e ordena do vencimento mais próximo", () => {

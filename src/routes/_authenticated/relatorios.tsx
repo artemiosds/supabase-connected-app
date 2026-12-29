@@ -67,6 +67,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useTenant } from "@/hooks/use-tenant";
+import { useContractCapabilities } from "@/hooks/use-contract-capabilities";
 import { isCommercialModuleEnabled } from "@/lib/commercial-access";
 import { dataHojeLocalISO, formatarData, formatarMoeda } from "@/lib/contratacao";
 import { LIMITES_LEI_14133 } from "@/lib/tenant-settings-helpers";
@@ -157,6 +158,8 @@ function RelatoriosPage() {
 
 function RelatoriosConteudo() {
   const { selecionado, loading: carregandoTenant, bancoPendente, erro: erroTenant } = useTenant();
+  const { capabilities: capacidadesContratos } = useContractCapabilities(selecionado?.id);
+  const podeExportarRelatorio = capacidadesContratos === null || capacidadesContratos.reportsExport;
   const tenantId = selecionado?.id;
 
   const moduloRelatorios = selecionado
@@ -771,16 +774,18 @@ function RelatoriosConteudo() {
             <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${loading ? "animate-spin" : ""}`} />
             Atualizar
           </Button>
-          <ReportExportActions
-            title={`Relatório Executivo de Contratos — ${selecionado.nome}`}
-            filename={`relatorio-executivo-contratos-${dataHojeLocalISO()}`}
-            columns={colunasExportacao}
-            rows={linhasExportacao}
-            disabled={loading || !!erro}
-            onExportPdfOfficial={exportarPdfOficial}
-            gerandoPdfOfficial={gerandoPdfOficial}
-            pdfOfficialLabel="Baixar PDF Oficial"
-          />
+          {podeExportarRelatorio && (
+            <ReportExportActions
+              title={`Relatório Executivo de Contratos — ${selecionado.nome}`}
+              filename={`relatorio-executivo-contratos-${dataHojeLocalISO()}`}
+              columns={colunasExportacao}
+              rows={linhasExportacao}
+              disabled={loading || !!erro}
+              onExportPdfOfficial={exportarPdfOficial}
+              gerandoPdfOfficial={gerandoPdfOficial}
+              pdfOfficialLabel="Baixar PDF Oficial"
+            />
+          )}
         </div>
       </div>
 

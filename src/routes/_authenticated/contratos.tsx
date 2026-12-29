@@ -4,6 +4,7 @@ import { TestDataVisibilityToggle } from "@/components/test-data-visibility";
 import { useTestDataVisibility } from "@/hooks/use-test-data-visibility";
 import {
   hasExplicitTestMarker,
+  hasTestMarkerPrefix,
   isTestContract,
   isTestProcess,
   isTestSupplier,
@@ -29,6 +30,7 @@ import {
   Clock,
   FilePlus2,
   History,
+  ListChecks,
   Pencil,
   Loader2,
   Plus,
@@ -36,6 +38,7 @@ import {
   Search,
   ScrollText,
   Download,
+  Upload,
   ShieldAlert,
   ShieldCheck,
   UserCheck,
@@ -64,11 +67,40 @@ import { PncpComplianceMirrorDialog } from "@/components/procurement/pncp-compli
 import { PncpExportDialog } from "@/components/procurement/pncp-export-dialog";
 import { PncpPortfolioComplianceBanner } from "@/components/procurement/pncp-portfolio-compliance-banner";
 import { diagnosticarConformidadeContratoPncp } from "@/lib/pncp-compliance-helper";
-import { carregarTodasAsPaginas, db, bancoNaoConfigurado } from "@/lib/db";
-import { isMissingSchemaError } from "@/lib/schema-fallback";
+import { DataQualityPanel } from "@/components/contracts/data-quality-panel";
+import { calcularQualidadeDados, type ItemQualidadeDados } from "@/lib/data-quality";
+import {
+  cancelContractAmendmentDraft,
+  carregarTodasAsPaginas,
+  db,
+  bancoNaoConfigurado,
+  formalizeContractAmendment,
+  loadContractAmendments,
+  saveAmendmentDraft,
+  type ContractAmendmentRow,
+} from "@/lib/db";
+import { AMENDMENT_DRAFT_UNAVAILABLE_MESSAGE, isMissingSchemaError } from "@/lib/schema-fallback";
+import {
+  AMENDMENT_EFFECT_KINDS,
+  ROTULOS_STATUS_ADITIVO,
+  amendmentEffects,
+  amendmentKindForEffects,
+  amendmentSummary,
+  describeAmendmentEffects,
+  formalizedAmendments,
+  isCancelledAmendment,
+  isDraftAmendment,
+  normalizeAmendmentStatus,
+  validateAmendmentDraft,
+  validateCompositeAmendment,
+  type AmendmentEffect,
+  type AmendmentEffectKind,
+} from "@/lib/amendment-draft";
+import { pendenciaResponsavel, rotuloResponsaveis } from "@/lib/contract-responsibility";
 import { syncContractQuotes } from "@/lib/contract-quote-sync";
 import { camposContratoSubstituidos, sugerirDadosContrato } from "@/lib/contract-process-prefill";
 import { useTenant } from "@/hooks/use-tenant";
+import { useContractCapabilities } from "@/hooks/use-contract-capabilities";
 import { useAuth } from "@/hooks/use-auth";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { saveDraft } from "@/lib/offline-draft-helper";
@@ -130,6 +162,12 @@ const ContractInspectionsPanel = lazy(async () => {
 const RenewalWorkspace = lazy(async () => ({
   default: (await import("@/components/contracts/renewal-workspace")).RenewalWorkspace,
 }));
+const ContractTimelinePanel = lazy(async () => ({
+  default: (await import("@/components/contracts/contract-timeline-panel")).ContractTimelinePanel,
+}));
+const ContractImportDialog = lazy(async () => ({
+  default: (await import("@/components/contracts/contract-import-dialog")).ContractImportDialog,
+}));
 
 export const Route = createFileRoute("/_authenticated/contratos")({
   head: () => ({
@@ -155,17 +193,21 @@ export const Route = createFileRoute("/_authenticated/contratos")({
     ...(search["renovacao"] === "1" || search["renovacao"] === 1 ? { renovacao: 1 as const } : {}),
     ...(search["saldo"] === "1" || search["saldo"] === 1 ? { saldo: 1 as const } : {}),
     ...(search["historico"] === "1" || search["historico"] === 1 ? { historico: 1 as const } : {}),
+    ...(search["linhaTempo"] === "1" || search["linhaTempo"] === 1
+      ? { linhaTempo: 1 as const }
+      : {}),
   }),
 });
 
-type ContractTab = "contratos" | "aditivos" | "renovacoes" | "fiscalizacao";
+type ContractTab = "contratos" | "aditivos" | "renovacoes" | "fiscalizacao" | "qualidade";
 
 function isContractTab(value: unknown): value is ContractTab {
   return (
     value === "contratos" ||
     value === "aditivos" ||
     value === "renovacoes" ||
-    value === "fiscalizacao"
+    value === "fiscalizacao" ||
+    value === "qualidade"
   );
 }
 
@@ -238,17 +280,7 @@ const CONTRATO_FORM_VAZIO: ContratoForm = {
   notes: "",
 };
 
-type Aditivo = {
-  id: string;
-  contract_id: string;
-  number: string;
-  kind: string;
-  new_end_date: string | null;
-  value_change: number;
-  notes: string | null;
-  signed_at: string;
-  created_at: string;
-};
+type Aditivo = ContractAmendmentRow;
 
 type MinutaAditivo = {
   id: string;
@@ -272,6 +304,7 @@ const corAlerta: Record<NivelAlerta, string> = {
   "60": "bg-accent text-accent-foreground border-accent",
   "90": "bg-secondary text-secondary-foreground",
   "120": "bg-primary/10 text-primary border-primary/30",
+  "180": "bg-muted text-muted-foreground border-border",
   ok: "bg-muted text-muted-foreground",
 };
 
@@ -285,9 +318,15 @@ function Contratos() {
     renovacao: renovacaoParam,
     saldo: saldoParam,
     historico: historicoParam,
+    linhaTempo: linhaTempoParam,
   } = Route.useSearch();
   const navigateTab = Route.useNavigate();
   const { selecionado } = useTenant();
+  const { capabilities: capacidadesContratos } = useContractCapabilities(selecionado?.id);
+  // null = ainda carregando/sem resposta: não esconde por incerteza; o
+  // backend (RLS/RPC) rejeita a ação negada de qualquer forma.
+  const pode = (capacidade: keyof NonNullable<typeof capacidadesContratos>) =>
+    capacidadesContratos === null || capacidadesContratos[capacidade];
   const { session } = useAuth();
   const { loadOptions } = useSupplierOptions(session?.user.id);
   const [lista, setLista] = useState<ResumoContrato[]>([]);
@@ -298,6 +337,29 @@ function Contratos() {
   const [minutasAditivos, setMinutasAditivos] = useState<MinutaAditivo[]>([]);
   const [empenhos, setEmpenhos] = useState<ContractCommitment[]>([]);
   const [erroEmpenhos, setErroEmpenhos] = useState(false);
+  const [erroDocsFornecedores, setErroDocsFornecedores] = useState(false);
+  // Fontes extras da qualidade de dados, carregadas sob demanda ao abrir a
+  // aba: null = fonte indisponível nesta rodada (degradação graciosa).
+  const [qualidadeItens, setQualidadeItens] = useState<Array<{
+    id: string;
+    contract_id: string;
+    description: string;
+    quantity_total: number;
+    unit_value: number;
+    total_value: number | null;
+  }> | null>(null);
+  const [qualidadeMovimentacoes, setQualidadeMovimentacoes] = useState<Array<{
+    contract_item_id: string;
+    movement_type: string;
+    quantity: number;
+  }> | null>(null);
+  const [qualidadeProvidencias, setQualidadeProvidencias] = useState<Array<{
+    contract_id: string;
+    started_at: string;
+  }> | null>(null);
+  const [qualidadeTenantCarregado, setQualidadeTenantCarregado] = useState<string | null>(null);
+  const [qualidadeCarregando, setQualidadeCarregando] = useState(false);
+  const qualidadeRequisicaoRef = useRef(0);
   const [erroMinutas, setErroMinutas] = useState(false);
   const [empenhosIndisponiveis, setEmpenhosIndisponiveis] = useState(false);
   const [minutasIndisponiveis, setMinutasIndisponiveis] = useState(false);
@@ -313,6 +375,7 @@ function Contratos() {
   const [tenantCarregadoId, setTenantCarregadoId] = useState<string | null>(null);
   const requisicaoRef = useRef(0);
   const [historicosAbertos, setHistoricosAbertos] = useState<Record<string, boolean>>({});
+  const [linhasTempoAbertas, setLinhasTempoAbertas] = useState<Record<string, boolean>>({});
   const [empenhosAbertos, setEmpenhosAbertos] = useState<Record<string, boolean>>({});
   const [pncpExportAbertoId, setPncpExportAbertoId] = useState<string | null>(null);
   const [exportarCriticosSinais, setExportarCriticosSinais] = useState<Record<string, number>>({});
@@ -321,12 +384,26 @@ function Contratos() {
   const [erro, setErro] = useState<string | null>(null);
   const [pendente, setPendente] = useState(false);
   const [novoAberto, setNovoAberto] = useState(false);
+  const [importacaoAberta, setImportacaoAberta] = useState(false);
   const [contratoEditando, setContratoEditando] = useState<Contrato | null>(null);
   const [aditivoDe, setAditivoDe] = useState<ResumoContrato | null>(null);
+  // Fase 7: sem a migration, supportsDrafts=false e só o registro
+  // formalizado atual aparece; rascunho/composto ficam indisponíveis.
+  const [aditivosSuportaRascunho, setAditivosSuportaRascunho] = useState(true);
+  const [aditivoEditando, setAditivoEditando] = useState<Aditivo | null>(null);
+  const [statusAditivo, setStatusAditivo] = useState("todos");
+  const [formalizandoAditivo, setFormalizandoAditivo] = useState<Aditivo | null>(null);
+  const [dataFormalizacao, setDataFormalizacao] = useState("");
+  const [reformaFormalizacao, setReformaFormalizacao] = useState(false);
+  const [consensualFormalizacao, setConsensualFormalizacao] = useState(false);
+  const [cancelandoAditivo, setCancelandoAditivo] = useState<Aditivo | null>(null);
+  const [motivoCancelamentoAditivo, setMotivoCancelamentoAditivo] = useState("");
+  const [acaoAditivoEmCurso, setAcaoAditivoEmCurso] = useState(false);
   const [espelhoPncpContrato, setEspelhoPncpContrato] = useState<Contrato | null>(null);
   const [prorrogacaoDe, setProrrogacaoDe] = useState<Contrato | null>(null);
   const [filtro, setFiltro] = useState<"todos" | "alerta" | "irregular" | NivelAlerta>("todos");
   const [somenteMeus, setSomenteMeus] = useState(false);
+  const [semResponsavel, setSemResponsavel] = useState(false);
   const [supplierFilter, setSupplierFilter] = useState("");
   const [contractFocusId, setContractFocusId] = useState("");
   const scopeRef = useRef({ tenantId: selecionado?.id, userId: session?.user.id });
@@ -341,21 +418,27 @@ function Contratos() {
     busca.trim() !== "" ||
     filtro !== "todos" ||
     somenteMeus ||
+    semResponsavel ||
     !!supplierFilter ||
     !!contractFocusId;
   const temFiltroAtivoAditivos =
-    busca.trim() !== "" || tipoAditivo !== "todos" || !!contractFocusId;
+    busca.trim() !== "" ||
+    tipoAditivo !== "todos" ||
+    statusAditivo !== "todos" ||
+    !!contractFocusId;
   const limparFiltrosContratos = () => {
     setContractFocusId("");
     setSupplierFilter("");
     setBusca("");
     setFiltro("todos");
     setSomenteMeus(false);
+    setSemResponsavel(false);
   };
   const limparFiltrosAditivos = () => {
     setContractFocusId("");
     setBusca("");
     setTipoAditivo("todos");
+    setStatusAditivo("todos");
   };
   const [seletorAberto, setSeletorAberto] = useState(false);
   const [buscaContrato, setBuscaContrato] = useState("");
@@ -363,6 +446,7 @@ function Contratos() {
   useEffect(() => {
     setSeletorAberto(false);
     setNovoAberto(false);
+    setImportacaoAberta(false);
     setContratoEditando(null);
     setContractFocusId("");
     setSupplierFilter("");
@@ -372,7 +456,11 @@ function Contratos() {
     setBuscaContrato("");
     setFiltro("todos");
     setSomenteMeus(false);
+    setSemResponsavel(false);
     setTipoAditivo("todos");
+    setStatusAditivo("todos");
+    setLinhasTempoAbertas({});
+    setQualidadeTenantCarregado(null);
   }, [selecionado?.id]);
 
   const carregar = useCallback(async () => {
@@ -388,11 +476,16 @@ function Contratos() {
     setMinutasAditivos([]);
     setEmpenhos([]);
     setErroEmpenhos(false);
+    setErroDocsFornecedores(false);
     setErroMinutas(false);
+    // Recarregar os dados principais invalida as fontes extras da qualidade:
+    // ao voltar à aba (ou após corrigir um dado), a fila é recalculada.
+    setQualidadeTenantCarregado(null);
     setEmpenhosIndisponiveis(false);
     setMinutasIndisponiveis(false);
     setDocsFornecedores([]);
     setHistoricosAbertos({});
+    setLinhasTempoAbertas({});
     setErro(null);
     setPendente(false);
 
@@ -434,17 +527,7 @@ function Contratos() {
             .order("id", { ascending: false })
             .range(inicio, fim),
         ),
-        carregarTodasAsPaginas<Aditivo>((inicio, fim) =>
-          db
-            .from("contract_amendments")
-            .select(
-              "id,contract_id,number,kind,new_end_date,value_change,notes,signed_at,created_at",
-            )
-            .eq("tenant_id", tenantId)
-            .order("signed_at", { ascending: false })
-            .order("id", { ascending: false })
-            .range(inicio, fim),
-        ),
+        loadContractAmendments({ tenantId }),
         carregarTodasAsPaginas<{
           id: string;
           supplier_id: string;
@@ -459,7 +542,10 @@ function Contratos() {
             .eq("status", "active")
             .order("id")
             .range(inicio, fim),
-        ).catch(() => []),
+        ).catch(() => {
+          if (requisicaoAtual === requisicaoRef.current) setErroDocsFornecedores(true);
+          return [];
+        }),
         carregarTodasAsPaginas<MinutaAditivo>((inicio, fim) =>
           db
             .from("generated_documents")
@@ -493,7 +579,8 @@ function Contratos() {
       setLista(contratosRows);
       setFornecedores(fornecedoresRows);
       setProcessos(processosRows);
-      setAditivos(aditivosRows);
+      setAditivos(aditivosRows.data);
+      setAditivosSuportaRascunho(aditivosRows.supportsDrafts);
       setMinutasAditivos(minutasRows);
       setEmpenhos(empenhosRows);
       setDocsFornecedores(docsRows);
@@ -559,7 +646,9 @@ function Contratos() {
         setFiltro("todos");
         setSomenteMeus(false);
         setTipoAditivo("todos");
+        setStatusAditivo("todos");
         if (abaParam === "fiscalizacao") setAba("fiscalizacao");
+        else if (abaParam === "qualidade") setAba("qualidade");
         else if (renovacao) setAba("renovacoes");
         else {
           setAba("contratos");
@@ -573,11 +662,19 @@ function Contratos() {
           if (historicoParam === 1) {
             setHistoricosAbertos((current) => ({ ...current, [contrato.id]: true }));
           }
+          if (linhaTempoParam === 1) {
+            setLinhasTempoAbertas((current) => ({ ...current, [contrato.id]: true }));
+          }
           if (saldoParam === 1) setSaldoContratoId(contrato.id);
         }
       }
     }
-    const abaDestino = abaParam === "fiscalizacao" ? "fiscalizacao" : "contratos";
+    const abaDestino =
+      abaParam === "fiscalizacao"
+        ? "fiscalizacao"
+        : abaParam === "qualidade"
+          ? "qualidade"
+          : "contratos";
     void navigateTab({
       search: ({ aba: currentTab }) => ({
         ...(renovacao
@@ -604,6 +701,7 @@ function Contratos() {
     renovacaoParam,
     saldoParam,
     historicoParam,
+    linhaTempoParam,
     pendente,
     erro,
     navigateTab,
@@ -703,10 +801,248 @@ function Contratos() {
     }
     return map;
   }, [fornecedoresAtuais, docsFornecedoresAtuais]);
-  const aditivosDoContrato = porContrato.get(prorrogacaoDe?.id ?? "") ?? [];
+  // Fase 7: saldo, PNCP, limites e relatórios oficiais só veem formalizados;
+  // Central/histórico mostram também em elaboração e cancelados.
+  const aditivosFormalizadosAtuais = useMemo(
+    () => formalizedAmendments(aditivosAtuais),
+    [aditivosAtuais],
+  );
+  const porContratoFormalizados = useMemo(() => {
+    const grupos = new Map<string, Aditivo[]>();
+    for (const item of aditivosFormalizadosAtuais) {
+      const grupo = grupos.get(item.contract_id);
+      if (grupo) grupo.push(item);
+      else grupos.set(item.contract_id, [item]);
+    }
+    return grupos;
+  }, [aditivosFormalizadosAtuais]);
+  const aditivosDoContrato = (porContrato.get(prorrogacaoDe?.id ?? "") ?? []).filter(
+    (item) => !isCancelledAmendment(item),
+  );
   const loadingAtual = loading || !dadosTenantAtual;
   const erroAtual = dadosTenantAtual ? erro : null;
   const pendenteAtual = dadosTenantAtual && pendente;
+
+  // --- Qualidade de dados (Fase 5): cálculo sob demanda, sem tabela manual.
+  // Itens/movimentações/providências só são buscados ao abrir a aba; fonte que
+  // falha entra como null e o tipo correspondente não é avaliado (parcial).
+  const carregarFontesQualidade = useCallback(async () => {
+    const tenantId = selecionado?.id;
+    if (!tenantId) return;
+    const requisicao = ++qualidadeRequisicaoRef.current;
+    setQualidadeCarregando(true);
+    const [itensResult, movimentacoesResult, providenciasResult] = await Promise.allSettled([
+      carregarTodasAsPaginas<{
+        id: string;
+        contract_id: string;
+        description: string;
+        quantity_total: number;
+        unit_value: number;
+        total_value: number | null;
+      }>((inicio, fim) =>
+        db
+          .from("contract_items")
+          .select("id,contract_id,description,quantity_total,unit_value,total_value")
+          .eq("tenant_id", tenantId)
+          .order("id")
+          .range(inicio, fim),
+      ),
+      carregarTodasAsPaginas<{
+        contract_item_id: string;
+        movement_type: string;
+        quantity: number;
+      }>((inicio, fim) =>
+        db
+          .from("contract_item_movements")
+          .select("contract_item_id,movement_type,quantity")
+          .eq("tenant_id", tenantId)
+          .order("id")
+          .range(inicio, fim),
+      ),
+      carregarTodasAsPaginas<{ contract_id: string; started_at: string }>((inicio, fim) =>
+        db
+          .from("contract_renewal_followups")
+          .select("contract_id,started_at")
+          .eq("tenant_id", tenantId)
+          .order("id")
+          .range(inicio, fim),
+      ),
+    ]);
+    if (requisicao !== qualidadeRequisicaoRef.current) return;
+    setQualidadeItens(itensResult.status === "fulfilled" ? itensResult.value : null);
+    setQualidadeMovimentacoes(
+      movimentacoesResult.status === "fulfilled" ? movimentacoesResult.value : null,
+    );
+    setQualidadeProvidencias(
+      providenciasResult.status === "fulfilled" ? providenciasResult.value : null,
+    );
+    setQualidadeTenantCarregado(tenantId);
+    setQualidadeCarregando(false);
+  }, [selecionado?.id]);
+
+  useEffect(() => {
+    if (
+      aba === "qualidade" &&
+      dadosTenantAtual &&
+      !loadingAtual &&
+      !qualidadeCarregando &&
+      qualidadeTenantCarregado !== selecionado?.id
+    ) {
+      void carregarFontesQualidade();
+    }
+  }, [
+    aba,
+    dadosTenantAtual,
+    loadingAtual,
+    qualidadeCarregando,
+    qualidadeTenantCarregado,
+    selecionado?.id,
+    carregarFontesQualidade,
+  ]);
+
+  const resultadoQualidade = useMemo(() => {
+    if (!dadosTenantAtual || qualidadeTenantCarregado !== selecionado?.id) return null;
+    const idsVisiveis = new Set(listaAtual.map((contrato) => contrato.id));
+    const itensVisiveis =
+      qualidadeItens === null
+        ? null
+        : qualidadeItens.filter(
+            (item) =>
+              idsVisiveis.has(item.contract_id) &&
+              (showTestData || !hasTestMarkerPrefix(item.description)),
+          );
+    const idsItensVisiveis = new Set((itensVisiveis ?? []).map((item) => item.id));
+    return calcularQualidadeDados({
+      contratos: listaAtual,
+      fornecedores: fornecedoresAtuais,
+      aditivos: aditivosAtuais,
+      minutasAditivos: erroMinutas || minutasIndisponiveis ? null : minutasAditivos,
+      empenhos: erroEmpenhos || empenhosIndisponiveis ? null : empenhos,
+      documentosFornecedor: erroDocsFornecedores ? null : docsFornecedoresAtuais,
+      itensContrato: itensVisiveis,
+      movimentacoesItens:
+        qualidadeMovimentacoes === null
+          ? null
+          : qualidadeMovimentacoes.filter((movimentacao) =>
+              idsItensVisiveis.has(movimentacao.contract_item_id),
+            ),
+      providenciasRenovacao: qualidadeProvidencias,
+    });
+  }, [
+    dadosTenantAtual,
+    qualidadeTenantCarregado,
+    selecionado?.id,
+    listaAtual,
+    fornecedoresAtuais,
+    aditivosAtuais,
+    erroMinutas,
+    minutasIndisponiveis,
+    minutasAditivos,
+    erroEmpenhos,
+    empenhosIndisponiveis,
+    empenhos,
+    erroDocsFornecedores,
+    docsFornecedoresAtuais,
+    qualidadeItens,
+    qualidadeMovimentacoes,
+    qualidadeProvidencias,
+    showTestData,
+  ]);
+
+  const recalcularQualidade = useCallback(() => {
+    // Recarrega os dados principais; o efeito da aba busca as fontes extras e
+    // a fila é recalculada — item corrigido sai da fila.
+    setQualidadeTenantCarregado(null);
+    void carregar();
+  }, [carregar]);
+
+  const focarContratoQualidade = (contratoId: string, destino: ContractTab) => {
+    setContractFocusId(contratoId);
+    setSupplierFilter("");
+    setBusca("");
+    setFiltro("todos");
+    setSomenteMeus(false);
+    setSemResponsavel(false);
+    setAba(destino);
+    void navigateTab({ search: { aba: destino }, replace: true });
+  };
+
+  const acaoQualidade = async (item: ItemQualidadeDados) => {
+    const contrato = item.contratoId ? contratoPorId.get(item.contratoId) : undefined;
+    if (!contrato || !selecionado?.id) {
+      toast.error("O contrato desta pendência não está disponível nesta Secretaria.");
+      return;
+    }
+    if (item.acao.kind === "editar_contrato" || item.acao.kind === "espelho_pncp") {
+      // Busca o detalhe antes de abrir: editar a partir do resumo apagaria
+      // observações e dados do PNCP que a lista não carrega.
+      const { data: detalhe, error: erroDetalhe } = await db
+        .from("contracts")
+        .select("id,notes,pncp_url,pncp_environment")
+        .eq("tenant_id", selecionado.id)
+        .eq("id", contrato.id)
+        .maybeSingle();
+      if (erroDetalhe || !detalhe) {
+        toast.error("Não foi possível abrir o contrato agora. Tente novamente.");
+        return;
+      }
+      const completo: Contrato = {
+        ...contrato,
+        notes: detalhe.notes,
+        pncp_url: detalhe.pncp_url,
+        pncp_environment: detalhe.pncp_environment,
+      };
+      if (item.acao.kind === "editar_contrato") {
+        setContratoEditando(completo);
+        setNovoAberto(true);
+      } else {
+        setEspelhoPncpContrato(completo);
+      }
+      return;
+    }
+    if (item.acao.kind === "registrar_empenho") {
+      setEmpenhosAbertos((atual) => ({ ...atual, [contrato.id]: true }));
+      focarContratoQualidade(contrato.id, "contratos");
+      return;
+    }
+    if (item.acao.kind === "conferir_saldo") {
+      setEmpenhosAbertos((atual) => ({ ...atual, [contrato.id]: true }));
+      setSaldoContratoId(contrato.id);
+      focarContratoQualidade(contrato.id, "contratos");
+      return;
+    }
+    if (item.acao.kind === "renovacao") {
+      focarContratoQualidade(contrato.id, "renovacoes");
+      return;
+    }
+    focarContratoQualidade(contrato.id, "contratos");
+  };
+
+  const acaoQualidadeDesabilitada = (item: ItemQualidadeDados): string | null => {
+    switch (item.acao.kind) {
+      case "editar_contrato":
+        return pode("contractsUpdate")
+          ? null
+          : "Sem permissão para editar contratos (contracts:update).";
+      case "espelho_pncp":
+        return pode("contractsUpdate")
+          ? null
+          : "Sem permissão para atualizar o contrato (contracts:update).";
+      case "registrar_empenho":
+        return pode("commitmentsCreate")
+          ? null
+          : "Sem permissão para registrar empenhos (commitments:create).";
+      case "gerar_minuta":
+        if (minutasIndisponiveis)
+          return "Vínculo aditivo↔minuta indisponível aguardando migration.";
+        if (erroMinutas) return "Minutas indisponíveis no momento.";
+        return pode("documentsGenerate")
+          ? null
+          : "Sem permissão para gerar documentos (documents:generate).";
+      default:
+        return null;
+    }
+  };
 
   const comNivel = useMemo(
     () =>
@@ -763,12 +1099,16 @@ function Contratos() {
       table: "contracts",
       level: filtro,
       mine: somenteMeus,
+      semResponsavel,
       supplier: supplierFilter,
       contract: contractFocusId,
       excludeIds: showTestData ? [] : particaoContratos.testRecords.map((item) => item.id),
     },
   );
   const exibidos = paginaContratos.rows;
+  const totalSemResponsavel = comNivel.filter(
+    (c) => c.status === "vigente" && pendenciaResponsavel(c).semResponsavel,
+  ).length;
   const totalIrregularesArt68 = comNivel.filter((c) => {
     const ficha = c.supplier_id ? fichaPorFornecedor.get(c.supplier_id) : undefined;
     return c.status === "vigente" && Boolean(ficha && !ficha.aptoParaEmpenhoPagamento);
@@ -840,6 +1180,26 @@ function Contratos() {
       table: "contract_amendments",
       kind: tipoAditivo,
       contract: contractFocusId,
+      ...(aditivosSuportaRascunho ? { status: statusAditivo } : {}),
+      excludeIds: showTestData ? [] : particaoAditivos.testRecords.map((item) => item.id),
+    },
+  );
+  // Relatório oficial de aditivos: só formalizados, mesmo com a Central
+  // mostrando em elaboração/cancelados.
+  const vinculadosFormalizados = useMemo(
+    () => vinculados.filter(({ item }) => normalizeAmendmentStatus(item.status) === "formalizado"),
+    [vinculados],
+  );
+  const paginaAditivosExportacao = useServerPage(
+    vinculadosFormalizados,
+    dadosTenantAtual ? selecionado?.id : undefined,
+    session?.user.id,
+    busca,
+    {
+      table: "contract_amendments",
+      kind: tipoAditivo,
+      contract: contractFocusId,
+      ...(aditivosSuportaRascunho ? { status: "formalizado" } : {}),
       excludeIds: showTestData ? [] : particaoAditivos.testRecords.map((item) => item.id),
     },
   );
@@ -867,11 +1227,153 @@ function Contratos() {
     { header: "Contrato", value: ({ contrato }) => contrato.number },
     { header: "Fornecedor", value: ({ contrato }) => nomeFornecedor(contrato.supplier_id) },
     { header: "Tipo", value: ({ item }) => rotuloTipoAditivo[item.kind] ?? item.kind },
-    { header: "Assinatura", value: ({ item }) => item.signed_at },
+    { header: "Assinatura", value: ({ item }) => item.signed_at ?? "" },
     { header: "Nova vigência", value: ({ item }) => item.new_end_date ?? "" },
     { header: "Alteração de valor", value: ({ item }) => Number(item.value_change) },
     { header: "Justificativa", value: ({ item }) => item.notes ?? "" },
   ];
+
+  // Fase 7: formalizar/cancelar exigem amendments:update (backend repete a
+  // exigência na RPC); editar rascunho também. Criar rascunho é
+  // amendments:create, no diálogo do aditivo.
+  async function confirmarFormalizacaoAditivo() {
+    if (!formalizandoAditivo || !selecionado || acaoAditivoEmCurso) return;
+    const contrato = contratoPorId.get(formalizandoAditivo.contract_id);
+    if (!contrato) {
+      toast.error("O contrato do aditivo não está disponível nesta Secretaria.");
+      return;
+    }
+    const resumo = amendmentSummary(formalizandoAditivo);
+    if (resumo.effects.length > 0) {
+      const validacao = validateCompositeAmendment({
+        contrato: {
+          status: contrato.status,
+          instrument_type: contrato.instrument_type,
+          start_date: contrato.start_date,
+          end_date: contrato.end_date,
+          total_value: Number(contrato.total_value),
+        },
+        aditivosExistentes: (porContrato.get(contrato.id) ?? []).filter(
+          (item) => item.id !== formalizandoAditivo.id,
+        ),
+        numero: formalizandoAditivo.number,
+        effects: resumo.effects,
+        dataAssinatura: dataFormalizacao,
+        observacoes: formalizandoAditivo.notes ?? "",
+        isReformaEdificioOuEquipamento: reformaFormalizacao,
+        supressaoConsensualConfirmada: consensualFormalizacao,
+      });
+      if (!validacao.valido) {
+        toast.error(validacao.erro ?? "Revise os efeitos antes de formalizar.");
+        return;
+      }
+    }
+    setAcaoAditivoEmCurso(true);
+    try {
+      const { error } = await formalizeContractAmendment({
+        p_tenant_id: selecionado.id,
+        p_amendment_id: formalizandoAditivo.id,
+        p_signed_at: dataFormalizacao,
+        p_is_reforma: reformaFormalizacao,
+        p_supressao_consensual: consensualFormalizacao,
+      });
+      if (error) {
+        toast.error(
+          isMissingSchemaError(error, ["formalize_contract_amendment"])
+            ? AMENDMENT_DRAFT_UNAVAILABLE_MESSAGE
+            : error.message,
+        );
+        return;
+      }
+      toast.success("Aditivo formalizado e efeitos aplicados ao contrato.");
+      setFormalizandoAditivo(null);
+      await carregar();
+    } finally {
+      setAcaoAditivoEmCurso(false);
+    }
+  }
+
+  async function confirmarCancelamentoAditivo() {
+    if (!cancelandoAditivo || !selecionado || acaoAditivoEmCurso) return;
+    if (motivoCancelamentoAditivo.trim().length < 3) {
+      toast.error("Informe o motivo do descarte (mínimo 3 caracteres).");
+      return;
+    }
+    setAcaoAditivoEmCurso(true);
+    try {
+      const { error } = await cancelContractAmendmentDraft({
+        p_tenant_id: selecionado.id,
+        p_amendment_id: cancelandoAditivo.id,
+        p_reason: motivoCancelamentoAditivo.trim(),
+      });
+      if (error) {
+        toast.error(
+          isMissingSchemaError(error, ["cancel_contract_amendment_draft"])
+            ? AMENDMENT_DRAFT_UNAVAILABLE_MESSAGE
+            : error.message,
+        );
+        return;
+      }
+      toast.success("Aditivo em elaboração descartado, com registro do cancelamento.");
+      setCancelandoAditivo(null);
+      setMotivoCancelamentoAditivo("");
+      await carregar();
+    } finally {
+      setAcaoAditivoEmCurso(false);
+    }
+  }
+
+  function seloStatusAditivo(item: Aditivo) {
+    const status = normalizeAmendmentStatus(item.status);
+    return (
+      <Badge
+        variant={
+          status === "rascunho" ? "default" : status === "cancelado" ? "destructive" : "secondary"
+        }
+      >
+        {ROTULOS_STATUS_ADITIVO[status]}
+      </Badge>
+    );
+  }
+
+  function acoesRascunhoAditivo(item: Aditivo, contrato: ResumoContrato) {
+    if (!isDraftAmendment(item) || !pode("amendmentsUpdate")) return null;
+    return (
+      <>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => {
+            setAditivoEditando(item);
+            setAditivoDe(contrato);
+          }}
+        >
+          Editar em elaboração
+        </Button>
+        <Button
+          size="sm"
+          onClick={() => {
+            setFormalizandoAditivo(item);
+            setDataFormalizacao(item.signed_at ?? dataHojeLocalISO());
+            setReformaFormalizacao(false);
+            setConsensualFormalizacao(false);
+          }}
+        >
+          Formalizar
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => {
+            setCancelandoAditivo(item);
+            setMotivoCancelamentoAditivo("");
+          }}
+        >
+          Descartar
+        </Button>
+      </>
+    );
+  }
 
   if (!selecionado) {
     return <p className="text-muted-foreground">Selecione uma organização no topo da tela.</p>;
@@ -887,56 +1389,78 @@ function Contratos() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            onClick={() => {
-              setBuscaContrato("");
-              setSeletorAberto(true);
-            }}
-            disabled={pendenteAtual || loadingAtual || !!erroAtual || listaAtual.length === 0}
-          >
-            <FilePlus2 className="h-4 w-4" /> Novo aditivo
-          </Button>
-          <ReportExportActions
-            label="Contratos e atas"
-            title="Contratos e Atas de Registro de Preços"
-            filename={`contratos-${new Date().toISOString().slice(0, 10)}`}
-            columns={colunasRelatorio}
-            rows={exibidos}
-            loadRows={paginaContratos.exportRows}
-            disabled={loadingAtual || pendenteAtual || !!erroAtual}
-            groups={[
-              {
-                label: "A vencer em 90 dias",
-                title: "Contratos vigentes a vencer nos próximos 90 dias",
-                filename: `contratos-a-vencer-90-dias-${new Date().toLocaleDateString("sv-SE")}`,
-                columns: colunasRelatorio90Dias,
-                rows: contratosAVencer90Dias,
-                disabled: loadingAtual || pendenteAtual || !!erroAtual,
-              } as never,
-              {
-                label: "Aditivos / histórico",
-                title: "Relatório de aditivos contratuais",
-                filename: `aditivos-${new Date().toISOString().slice(0, 10)}`,
-                columns: colunasAditivos,
-                rows: vinculados,
-                loadRows: paginaAditivos.exportRows,
-                disabled: loadingAtual || pendenteAtual || !!erroAtual,
-              } as never,
-            ]}
-          />
-          <Button
-            onClick={() => {
-              setContractFocusId("");
-              setContratoEditando(null);
-              setNovoAberto(true);
-            }}
-            disabled={pendenteAtual || loadingAtual || !!erroAtual}
-          >
-            <Plus className="h-4 w-4" /> Novo contrato
-          </Button>
+          {pode("amendmentsCreate") && (
+            <Button
+              variant="outline"
+              onClick={() => {
+                setBuscaContrato("");
+                setSeletorAberto(true);
+              }}
+              disabled={pendenteAtual || loadingAtual || !!erroAtual || listaAtual.length === 0}
+            >
+              <FilePlus2 className="h-4 w-4" /> Novo aditivo
+            </Button>
+          )}
+          {pode("reportsExport") && (
+            <ReportExportActions
+              label="Contratos e atas"
+              title="Contratos e Atas de Registro de Preços"
+              filename={`contratos-${new Date().toISOString().slice(0, 10)}`}
+              columns={colunasRelatorio}
+              rows={exibidos}
+              loadRows={paginaContratos.exportRows}
+              disabled={loadingAtual || pendenteAtual || !!erroAtual}
+              groups={[
+                {
+                  label: "A vencer em 90 dias",
+                  title: "Contratos vigentes a vencer nos próximos 90 dias",
+                  filename: `contratos-a-vencer-90-dias-${new Date().toLocaleDateString("sv-SE")}`,
+                  columns: colunasRelatorio90Dias,
+                  rows: contratosAVencer90Dias,
+                  disabled: loadingAtual || pendenteAtual || !!erroAtual,
+                } as never,
+                {
+                  label: "Aditivos / histórico",
+                  title: "Relatório de aditivos contratuais",
+                  filename: `aditivos-${new Date().toISOString().slice(0, 10)}`,
+                  columns: colunasAditivos,
+                  rows: vinculadosFormalizados,
+                  loadRows: paginaAditivosExportacao.exportRows,
+                  disabled: loadingAtual || pendenteAtual || !!erroAtual,
+                } as never,
+              ]}
+            />
+          )}
+          {(pode("contractsCreate") || pode("commitmentsCreate")) && (
+            <Button
+              variant="outline"
+              onClick={() => setImportacaoAberta(true)}
+              disabled={pendenteAtual || loadingAtual || !!erroAtual}
+            >
+              <Upload className="h-4 w-4" /> Importar planilha
+            </Button>
+          )}
+          {pode("contractsCreate") && (
+            <Button
+              onClick={() => {
+                setContractFocusId("");
+                setContratoEditando(null);
+                setNovoAberto(true);
+              }}
+              disabled={pendenteAtual || loadingAtual || !!erroAtual}
+            >
+              <Plus className="h-4 w-4" /> Novo contrato
+            </Button>
+          )}
         </div>
       </div>
+
+      {capacidadesContratos !== null && !capacidadesContratos.contractsView && (
+        <p className="rounded-md border bg-muted/20 p-3 text-sm text-muted-foreground">
+          Seu perfil não tem a permissão de visualizar contratos (contracts:view) nesta Secretaria.
+          Peça ao administrador para revisar seu perfil de acesso.
+        </p>
+      )}
 
       <TestDataVisibilityToggle
         showTestData={showTestData}
@@ -1035,6 +1559,20 @@ function Contratos() {
         >
           <ClipboardCheck className="h-4 w-4" /> Livro de Fiscalização (Art. 117)
         </Button>
+        <Button
+          variant={aba === "qualidade" ? "default" : "ghost"}
+          onClick={() => {
+            setAba("qualidade");
+            setBusca("");
+            void navigateTab({
+              search: (previous) => ({ ...previous, aba: "qualidade" }),
+              replace: true,
+            });
+          }}
+        >
+          <ListChecks className="h-4 w-4" /> Qualidade de dados
+          {resultadoQualidade ? ` (${resultadoQualidade.total})` : ""}
+        </Button>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -1044,23 +1582,38 @@ function Contratos() {
             className="pl-9"
             data-page-search=""
             aria-keyshortcuts="Control+/ Meta+/"
-            aria-label={aba === "aditivos" ? "Pesquisar aditivos" : "Pesquisar contratos"}
+            aria-label={
+              aba === "aditivos"
+                ? "Pesquisar aditivos"
+                : aba === "qualidade"
+                  ? "Pesquisar pendências de qualidade de dados"
+                  : "Pesquisar contratos"
+            }
             placeholder={
-              aba !== "aditivos"
-                ? "Número, fornecedor, objeto, processo ou responsável"
-                : "Número do aditivo, contrato, fornecedor ou justificativa"
+              aba === "aditivos"
+                ? "Número do aditivo, contrato, fornecedor ou justificativa"
+                : aba === "qualidade"
+                  ? "Contrato, fornecedor, pendência ou responsável"
+                  : "Número, fornecedor, objeto, processo ou responsável"
             }
             value={busca}
             onChange={(e) => setBusca(e.target.value)}
           />
         </div>
         {((aba === "contratos" && temFiltroAtivoContratos) ||
-          (aba === "aditivos" && temFiltroAtivoAditivos)) && (
+          (aba === "aditivos" && temFiltroAtivoAditivos) ||
+          (aba === "qualidade" && busca.trim() !== "")) && (
           <Button
             type="button"
             variant="ghost"
             size="sm"
-            onClick={aba === "contratos" ? limparFiltrosContratos : limparFiltrosAditivos}
+            onClick={
+              aba === "contratos"
+                ? limparFiltrosContratos
+                : aba === "qualidade"
+                  ? () => setBusca("")
+                  : limparFiltrosAditivos
+            }
           >
             <RefreshCw className="h-4 w-4" aria-hidden="true" />
             Limpar filtros
@@ -1086,7 +1639,32 @@ function Contratos() {
         </Alert>
       )}
 
-      {aba === "fiscalizacao" ? (
+      {aba === "qualidade" ? (
+        capacidadesContratos !== null && !capacidadesContratos.contractsView ? (
+          <p className="rounded-md border bg-muted/20 p-3 text-sm text-muted-foreground">
+            A fila de qualidade de dados exige a permissão de visualizar contratos (contracts:view)
+            nesta Secretaria.
+          </p>
+        ) : (
+          <DataQualityPanel
+            resultado={resultadoQualidade}
+            loading={
+              loadingAtual ||
+              qualidadeCarregando ||
+              (!resultadoQualidade && !erroAtual && !pendenteAtual)
+            }
+            erro={
+              erroAtual ?? (pendenteAtual ? "Dados de contratos indisponíveis no momento." : null)
+            }
+            busca={busca}
+            userId={session?.user.id}
+            ehAdmin={capacidadesContratos?.contractsDelete === true}
+            onRecalcular={recalcularQualidade}
+            onAcao={(item) => void acaoQualidade(item)}
+            acaoDesabilitada={acaoQualidadeDesabilitada}
+          />
+        )
+      ) : aba === "fiscalizacao" ? (
         loadingAtual ? (
           <Loader2 className="h-5 w-5 animate-spin" />
         ) : (
@@ -1146,10 +1724,10 @@ function Contratos() {
               }))}
             />
           )}
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
             {loadingAtual
-              ? [1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-24 rounded-2xl" />)
-              : (["vencido", "30", "60", "90", "120"] as NivelAlerta[]).map((n) => {
+              ? [1, 2, 3, 4, 5, 6].map((i) => <Skeleton key={i} className="h-24 rounded-2xl" />)
+              : (["vencido", "30", "60", "90", "120", "180"] as NivelAlerta[]).map((n) => {
                   const Icone = n === "vencido" ? AlertOctagon : n === "30" ? Clock : CalendarClock;
                   const tomIcone =
                     n === "vencido"
@@ -1249,6 +1827,15 @@ function Contratos() {
                 Sob minha gestão/fiscalização
               </Button>
             )}
+            <Button
+              size="sm"
+              variant={semResponsavel ? "secondary" : "outline"}
+              aria-pressed={semResponsavel}
+              onClick={() => setSemResponsavel((v) => !v)}
+            >
+              <ShieldAlert className="mr-1.5 h-3.5 w-3.5" />
+              Sem responsável ({totalSemResponsavel})
+            </Button>
           </div>
 
           {!loadingAtual && !pendenteAtual && !erroAtual && (
@@ -1294,7 +1881,7 @@ function Contratos() {
                       onClick: limparFiltrosContratos,
                     },
                   }
-                : !pendenteAtual && !erroAtual
+                : !pendenteAtual && !erroAtual && pode("contractsCreate")
                   ? {
                       action: {
                         label: "Novo contrato",
@@ -1345,15 +1932,15 @@ function Contratos() {
                         );
                       })()}
                       {c.status === "vigente" &&
-                        !c.inspector_user_id &&
-                        !c.inspector_name?.trim() && (
+                        pendenciaResponsavel(c).rotulos.map((rotulo) => (
                           <Badge
+                            key={rotulo}
                             variant="outline"
                             className="border-destructive/30 text-destructive"
                           >
-                            Sem fiscal (Art. 117)
+                            {rotulo}
                           </Badge>
-                        )}
+                        ))}
                       <Badge variant="outline" className={corAlerta[c.nivel]}>
                         {c.status !== "vigente"
                           ? c.status
@@ -1421,9 +2008,8 @@ function Contratos() {
                       <span>
                         Vigência: {formatarData(c.start_date)} a {formatarData(c.end_date)}
                       </span>
-                      <span>Gestor: {c.manager_name || "—"}</span>
-                      <span>
-                        Fiscal: {c.inspector_name || "—"}
+                      <span className="sm:col-span-2">
+                        {rotuloResponsaveis(c)}
                         {c.ordinance ? ` (Portaria ${c.ordinance})` : ""}
                       </span>
                     </div>
@@ -1433,26 +2019,43 @@ function Contratos() {
                       </p>
                     )}
                     <div className="flex flex-wrap items-center gap-2">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={c.status === "arquivado"}
-                        onClick={() => {
-                          setContratoEditando(c);
-                          setNovoAberto(true);
-                        }}
-                      >
-                        <Pencil className="h-4 w-4" /> Editar contrato
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={c.status === "arquivado" || c.status === "rescindido"}
-                        aria-label={`Registrar aditivo — ${c.instrument_type === "ata_registro_precos" ? "Ata" : "Contrato"} ${c.number}`}
-                        onClick={() => setAditivoDe(c)}
-                      >
-                        <FilePlus2 className="h-4 w-4" /> Registrar aditivo
-                      </Button>
+                      {pode("contractsUpdate") && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={c.status === "arquivado"}
+                          onClick={() => {
+                            setContratoEditando(c);
+                            setNovoAberto(true);
+                          }}
+                        >
+                          <Pencil className="h-4 w-4" /> Editar contrato
+                        </Button>
+                      )}
+                      {pode("amendmentsCreate") && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={c.status === "arquivado" || c.status === "rescindido"}
+                          aria-label={`Registrar aditivo — ${c.instrument_type === "ata_registro_precos" ? "Ata" : "Contrato"} ${c.number}`}
+                          onClick={() => setAditivoDe(c)}
+                        >
+                          <FilePlus2 className="h-4 w-4" /> Registrar aditivo
+                        </Button>
+                      )}
+                      {pode("contractsView") && (
+                        <Button
+                          size="sm"
+                          variant={linhasTempoAbertas[c.id] ? "secondary" : "outline"}
+                          aria-expanded={Boolean(linhasTempoAbertas[c.id])}
+                          aria-label={`Linha do tempo — Contrato ${c.number}`}
+                          onClick={() =>
+                            setLinhasTempoAbertas((atual) => ({ ...atual, [c.id]: !atual[c.id] }))
+                          }
+                        >
+                          <History className="h-4 w-4" /> Linha do tempo
+                        </Button>
+                      )}
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <Button
@@ -1466,6 +2069,7 @@ function Contratos() {
                         <DropdownMenuContent align="end" className="w-64">
                           <DropdownMenuItem
                             disabled={
+                              !pode("amendmentsCreate") ||
                               c.status !== "vigente" ||
                               c.instrument_type !== "contrato" ||
                               diasAte(c.end_date) <= 0
@@ -1522,6 +2126,7 @@ function Contratos() {
                           <DropdownMenuSeparator />
                           <DropdownMenuLabel>Exportações do contrato</DropdownMenuLabel>
                           <DropdownMenuItem
+                            disabled={!pode("reportsExport")}
                             onSelect={() =>
                               setExportarCriticosSinais((atual) => ({
                                 ...atual,
@@ -1531,7 +2136,10 @@ function Contratos() {
                           >
                             Itens críticos (CSV)
                           </DropdownMenuItem>
-                          <DropdownMenuItem onSelect={() => setPncpExportAbertoId(c.id)}>
+                          <DropdownMenuItem
+                            disabled={!pode("reportsExport")}
+                            onSelect={() => setPncpExportAbertoId(c.id)}
+                          >
                             Exportar / pré-validar PNCP
                           </DropdownMenuItem>
                           <DropdownMenuItem onSelect={() => setEspelhoPncpContrato(c)}>
@@ -1594,11 +2202,11 @@ function Contratos() {
                           supplier_name:
                             fornecedorPorId.get(c.supplier_id ?? "")?.legal_name ?? null,
                           supplier_tax_id: fornecedorPorId.get(c.supplier_id ?? "")?.cnpj ?? null,
-                          amendments: (porContrato.get(c.id) ?? []).map((item) => ({
+                          amendments: (porContratoFormalizados.get(c.id) ?? []).map((item) => ({
                             id: item.id,
                             number: item.number,
                             kind: item.kind,
-                            signed_at: item.signed_at,
+                            signed_at: item.signed_at ?? "",
                             new_end_date: item.new_end_date,
                             value_change: Number(item.value_change),
                             notes: item.notes,
@@ -1606,16 +2214,54 @@ function Contratos() {
                         }}
                       />
                     </div>
+                    {linhasTempoAbertas[c.id] && pode("contractsView") && (
+                      <Suspense
+                        fallback={
+                          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                            Carregando linha do tempo…
+                          </p>
+                        }
+                      >
+                        <ContractTimelinePanel
+                          key={`${selecionado.id}:${c.id}`}
+                          tenantId={selecionado.id}
+                          contractId={c.id}
+                          contractNumber={c.number}
+                          supplierId={c.supplier_id}
+                          supplierName={
+                            fornecedorPorId.get(c.supplier_id ?? "")?.legal_name ?? null
+                          }
+                          showTestData={showTestData}
+                          canOpenDocuments={selecionado.enabled_modules?.["documentos"] === true}
+                          canOpenSupplier={selecionado.enabled_modules?.["fornecedores"] === true}
+                          onOpenOriginal={(kind) => {
+                            if (kind === "aditivo") {
+                              setHistoricosAbertos((atual) => ({ ...atual, [c.id]: true }));
+                            } else if (kind === "empenho") {
+                              setEmpenhosAbertos((atual) => ({ ...atual, [c.id]: true }));
+                            } else if (kind === "ordem") {
+                              setSaldoContratoId(c.id);
+                            } else {
+                              document
+                                .getElementById(`contrato-${c.id}`)
+                                ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                            }
+                          }}
+                        />
+                      </Suspense>
+                    )}
                     <ContractFinancialBalancePanel
                       tenantId={selecionado.id}
                       contract={c}
-                      amendments={porContrato.get(c.id) ?? []}
+                      amendments={porContratoFormalizados.get(c.id) ?? []}
                       commitments={empenhos.filter((item) => item.contract_id === c.id)}
                       loading={loadingAtual}
                       error={erroEmpenhos}
                       unavailable={empenhosIndisponiveis}
                       onChanged={carregar}
                       forceOpen={empenhosAbertos[c.id] === true}
+                      canManageCommitments={pode("commitmentsCreate")}
                     />
                     <ContractItemsBalance
                       autoOpen={saldoContratoId === c.id}
@@ -1638,28 +2284,50 @@ function Contratos() {
                           </p>
                         ) : (
                           <ol className="space-y-3">
-                            {(porContrato.get(c.id) ?? []).map((item) => (
-                              <li key={item.id} className="border-l-2 border-primary/30 pl-3">
-                                <div className="flex flex-wrap items-center justify-between gap-2">
-                                  <p className="text-sm font-medium">{item.number}</p>
-                                  <Badge variant="outline">
-                                    {rotuloTipoAditivo[item.kind] ?? item.kind}
-                                  </Badge>
-                                </div>
-                                <p className="mt-1 text-xs text-muted-foreground">
-                                  {formatarData(item.signed_at)}
-                                  {item.new_end_date
-                                    ? ` · Nova vigência até ${formatarData(item.new_end_date)}`
-                                    : ""}
-                                  {Number(item.value_change) !== 0
-                                    ? ` · Alteração: ${formatarMoeda(Number(item.value_change))}`
-                                    : ""}
-                                </p>
-                                {item.notes && (
-                                  <p className="mt-1 whitespace-pre-wrap text-sm">{item.notes}</p>
-                                )}
-                              </li>
-                            ))}
+                            {(porContrato.get(c.id) ?? []).map((item) => {
+                              const resumo = amendmentSummary(item);
+                              return (
+                                <li key={item.id} className="border-l-2 border-primary/30 pl-3">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <p className="text-sm font-medium">{item.number}</p>
+                                    <span className="flex flex-wrap gap-1.5">
+                                      {seloStatusAditivo(item)}
+                                      <Badge variant="outline">{resumo.kindLabel}</Badge>
+                                    </span>
+                                  </div>
+                                  <p className="mt-1 text-xs text-muted-foreground">
+                                    {item.signed_at
+                                      ? formatarData(item.signed_at)
+                                      : "Sem assinatura registrada"}
+                                    {resumo.newEndDate
+                                      ? ` · Nova vigência até ${formatarData(resumo.newEndDate)}`
+                                      : ""}
+                                    {resumo.valueChange !== 0
+                                      ? ` · Alteração: ${formatarMoeda(resumo.valueChange)}`
+                                      : ""}
+                                  </p>
+                                  {resumo.effects.length > 0 && (
+                                    <p className="mt-1 text-xs text-muted-foreground">
+                                      {describeAmendmentEffects(resumo.effects).join(" · ")}
+                                      {isDraftAmendment(item)
+                                        ? " · efeitos ainda sem aplicação no contrato"
+                                        : ""}
+                                    </p>
+                                  )}
+                                  {isCancelledAmendment(item) && item.cancellation_reason && (
+                                    <p className="mt-1 text-xs text-muted-foreground">
+                                      Descartado: {item.cancellation_reason}
+                                    </p>
+                                  )}
+                                  {item.notes && (
+                                    <p className="mt-1 whitespace-pre-wrap text-sm">{item.notes}</p>
+                                  )}
+                                  <div className="mt-2 flex flex-wrap gap-2">
+                                    {acoesRascunhoAditivo(item, c)}
+                                  </div>
+                                </li>
+                              );
+                            })}
                           </ol>
                         )}
                       </div>
@@ -1677,10 +2345,29 @@ function Contratos() {
             <div>
               <h2 className="text-lg font-semibold">Histórico consolidado de aditivos</h2>
               <p className="text-sm text-muted-foreground">
-                Consulte alterações formalizadas e os contratos vinculados.
+                Formalizados, em elaboração e descartados, com os contratos vinculados. Em
+                elaboração ainda não altera saldo, vigência nem relatórios oficiais.
               </p>
+              {!aditivosSuportaRascunho && (
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {AMENDMENT_DRAFT_UNAVAILABLE_MESSAGE}
+                </p>
+              )}
             </div>
             <div className="flex flex-wrap gap-2">
+              {aditivosSuportaRascunho && (
+                <Select value={statusAditivo} onValueChange={setStatusAditivo}>
+                  <SelectTrigger className="w-[200px]" aria-label="Situação do aditivo">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="todos">Todas as situações</SelectItem>
+                    <SelectItem value="rascunho">Em elaboração</SelectItem>
+                    <SelectItem value="formalizado">Formalizados</SelectItem>
+                    <SelectItem value="cancelado">Cancelados</SelectItem>
+                  </SelectContent>
+                </Select>
+              )}
               <Select value={tipoAditivo} onValueChange={setTipoAditivo}>
                 <SelectTrigger className="w-[200px]" aria-label="Tipo de aditivo">
                   <SelectValue />
@@ -1738,87 +2425,113 @@ function Contratos() {
             />
           ) : (
             <div className="space-y-3">
-              {paginaAditivos.rows.map(({ item, contrato }) => (
-                <Card key={item.id}>
-                  <CardContent className="space-y-3 p-4">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div>
-                        <p className="font-semibold">{item.number}</p>
-                        <p className="text-sm text-muted-foreground">
-                          Contrato {contrato.number} · {nomeFornecedor(contrato.supplier_id)}
-                        </p>
-                      </div>
-                      <Badge variant="outline">{rotuloTipoAditivo[item.kind] ?? item.kind}</Badge>
-                    </div>
-                    <div className="grid gap-2 text-sm sm:grid-cols-3">
-                      <span>Assinatura: {formatarData(item.signed_at)}</span>
-                      <span>
-                        Nova vigência: {item.new_end_date ? formatarData(item.new_end_date) : "—"}
-                      </span>
-                      <span>Alteração: {formatarMoeda(Number(item.value_change))}</span>
-                    </div>
-                    {item.notes && (
-                      <p className="whitespace-pre-wrap text-sm text-muted-foreground">
-                        {item.notes}
-                      </p>
-                    )}
-                    {(() => {
-                      const minuta = minutasAditivos.find(
-                        (doc) => doc.amendment_id === item.id && doc.status !== "cancelled",
-                      );
-                      return (
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Badge variant={minuta ? "secondary" : "outline"}>
-                            {minutasIndisponiveis
-                              ? "Minuta: indisponível aguardando migration"
-                              : erroMinutas
-                                ? "Minuta: indisponível"
-                                : minuta
-                                  ? `Com minuta vinculada · ${minuta.status === "signed" ? "assinada" : "rascunho"}`
-                                  : "Sem minuta vinculada"}
-                          </Badge>
-                          {minuta ? (
-                            <Button size="sm" asChild>
-                              <Link to="/documentos" search={{ documento: minuta.id }}>
-                                Abrir minuta
-                              </Link>
-                            </Button>
-                          ) : (
-                            <Button
-                              size="sm"
-                              asChild
-                              disabled={erroMinutas || minutasIndisponiveis}
-                            >
-                              <Link
-                                to="/documentos"
-                                search={{ aditivo: item.id, contrato: contrato.id }}
-                              >
-                                Gerar minuta deste aditivo
-                              </Link>
-                            </Button>
-                          )}
+              {paginaAditivos.rows.map(({ item, contrato }) => {
+                const resumo = amendmentSummary(item);
+                return (
+                  <Card key={item.id}>
+                    <CardContent className="space-y-3 p-4">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <p className="font-semibold">{item.number}</p>
+                          <p className="text-sm text-muted-foreground">
+                            Contrato {contrato.number} · {nomeFornecedor(contrato.supplier_id)}
+                          </p>
                         </div>
-                      );
-                    })()}
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => {
-                        setAba("contratos");
-                        setFiltro("todos");
-                        setContractFocusId(contrato.id);
-                        setSupplierFilter("");
-                        setSomenteMeus(false);
-                        setBusca("");
-                        void navigateTab({ search: { aba: "contratos" }, replace: true });
-                        setHistoricosAbertos((atual) => ({ ...atual, [contrato.id]: true }));
-                      }}
-                    >
-                      Ver contrato e histórico
-                    </Button>
-                  </CardContent>
-                </Card>
-              ))}
+                        <span className="flex flex-wrap gap-1.5">
+                          {seloStatusAditivo(item)}
+                          <Badge variant="outline">{resumo.kindLabel}</Badge>
+                        </span>
+                      </div>
+                      <div className="grid gap-2 text-sm sm:grid-cols-3">
+                        <span>
+                          Assinatura: {item.signed_at ? formatarData(item.signed_at) : "—"}
+                        </span>
+                        <span>
+                          Nova vigência: {resumo.newEndDate ? formatarData(resumo.newEndDate) : "—"}
+                        </span>
+                        <span>Alteração: {formatarMoeda(resumo.valueChange)}</span>
+                      </div>
+                      {resumo.effects.length > 0 && (
+                        <p className="text-sm text-muted-foreground">
+                          {describeAmendmentEffects(resumo.effects).join(" · ")}
+                          {isDraftAmendment(item)
+                            ? " · em elaboração: efeitos ainda sem aplicação"
+                            : ""}
+                        </p>
+                      )}
+                      {isCancelledAmendment(item) && item.cancellation_reason && (
+                        <p className="text-sm text-muted-foreground">
+                          Descartado: {item.cancellation_reason}
+                        </p>
+                      )}
+                      {item.notes && (
+                        <p className="whitespace-pre-wrap text-sm text-muted-foreground">
+                          {item.notes}
+                        </p>
+                      )}
+                      {(() => {
+                        const minuta = minutasAditivos.find(
+                          (doc) => doc.amendment_id === item.id && doc.status !== "cancelled",
+                        );
+                        return (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Badge variant={minuta ? "secondary" : "outline"}>
+                              {minutasIndisponiveis
+                                ? "Minuta: indisponível aguardando migration"
+                                : erroMinutas
+                                  ? "Minuta: indisponível"
+                                  : minuta
+                                    ? `Com minuta vinculada · ${minuta.status === "signed" ? "assinada" : "rascunho"}`
+                                    : "Sem minuta vinculada"}
+                            </Badge>
+                            {minuta ? (
+                              <Button size="sm" asChild>
+                                <Link to="/documentos" search={{ documento: minuta.id }}>
+                                  Abrir minuta
+                                </Link>
+                              </Button>
+                            ) : isCancelledAmendment(item) ? null : (
+                              <Button
+                                size="sm"
+                                asChild
+                                disabled={
+                                  erroMinutas || minutasIndisponiveis || !pode("documentsGenerate")
+                                }
+                              >
+                                <Link
+                                  to="/documentos"
+                                  search={{ aditivo: item.id, contrato: contrato.id }}
+                                >
+                                  Gerar minuta deste aditivo
+                                </Link>
+                              </Button>
+                            )}
+                          </div>
+                        );
+                      })()}
+                      <div className="flex flex-wrap gap-2">
+                        {acoesRascunhoAditivo(item, contrato)}
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setAba("contratos");
+                          setFiltro("todos");
+                          setContractFocusId(contrato.id);
+                          setSupplierFilter("");
+                          setSomenteMeus(false);
+                          setBusca("");
+                          void navigateTab({ search: { aba: "contratos" }, replace: true });
+                          setHistoricosAbertos((atual) => ({ ...atual, [contrato.id]: true }));
+                        }}
+                      >
+                        Ver contrato e histórico
+                      </Button>
+                    </CardContent>
+                  </Card>
+                );
+              })}
               <ListPagination pagination={paginaAditivos} label="Aditivos" />
             </div>
           )}
@@ -1878,10 +2591,57 @@ function Contratos() {
         </DialogContent>
       </Dialog>
 
+      {importacaoAberta && dadosTenantAtual && session?.user.id && (
+        <Suspense fallback={null}>
+          <ContractImportDialog
+            open={importacaoAberta}
+            onClose={() => setImportacaoAberta(false)}
+            tenantId={selecionado.id}
+            userId={session.user.id}
+            contracts={lista.map((contrato) => ({
+              id: contrato.id,
+              number: contrato.number,
+              object: contrato.object,
+              supplier_id: contrato.supplier_id,
+              total_value: Number(contrato.total_value),
+              start_date: contrato.start_date,
+              end_date: contrato.end_date,
+              status: contrato.status,
+              modality: contrato.modality,
+              instrument_type: contrato.instrument_type,
+              isTest: !showTestData && isTestContract(contrato, idsFornecedoresTeste),
+            }))}
+            suppliers={fornecedores.map((fornecedor) => ({
+              id: fornecedor.id,
+              legal_name: fornecedor.legal_name,
+              trade_name: fornecedor.trade_name,
+              cnpj: fornecedor.cnpj,
+              city: fornecedor.city,
+              isTest: !showTestData && isTestSupplier(fornecedor),
+            }))}
+            commitments={empenhos.map((empenho) => ({
+              id: empenho.id,
+              contract_id: empenho.contract_id,
+              number: empenho.number,
+              amount: Number(empenho.amount),
+              issued_on: empenho.issued_on,
+              status: empenho.status,
+            }))}
+            capabilities={{
+              contractsCreate: pode("contractsCreate"),
+              contractsUpdate: pode("contractsUpdate"),
+              commitmentsCreate: pode("commitmentsCreate"),
+            }}
+            commitmentsUnavailable={empenhosIndisponiveis || erroEmpenhos}
+            showTestData={showTestData}
+            onImported={carregar}
+          />
+        </Suspense>
+      )}
       <NovoContrato
         aberto={novoAberto}
         contrato={contratoEditando}
-        hasAditivos={!!contratoEditando && porContrato.has(contratoEditando.id)}
+        hasAditivos={!!contratoEditando && porContratoFormalizados.has(contratoEditando.id)}
         onFechar={() => {
           setNovoAberto(false);
           setContratoEditando(null);
@@ -1895,9 +2655,13 @@ function Contratos() {
       />
       {aditivoDe && dadosTenantAtual && session?.user.id && (
         <NovoAditivo
-          key={`${selecionado.id}:${session.user.id}:${aditivoDe.id}`}
+          key={`${selecionado.id}:${session.user.id}:${aditivoDe.id}:${aditivoEditando?.id ?? "novo"}`}
           contrato={aditivoDe}
           aditivosContrato={porContrato.get(aditivoDe.id) ?? []}
+          aditivoEditando={aditivoEditando}
+          supportsDrafts={aditivosSuportaRascunho}
+          canCreateAmendment={pode("amendmentsCreate")}
+          canUpdateAmendment={pode("amendmentsUpdate")}
           fichaFornecedor={
             aditivoDe.supplier_id ? (fichaPorFornecedor.get(aditivoDe.supplier_id) ?? null) : null
           }
@@ -1905,8 +2669,10 @@ function Contratos() {
             if (
               scopeRef.current.tenantId === selecionado.id &&
               scopeRef.current.userId === session.user.id
-            )
+            ) {
               setAditivoDe(null);
+              setAditivoEditando(null);
+            }
           }}
           tenantId={selecionado.id}
           userId={session.user.id}
@@ -1927,6 +2693,128 @@ function Contratos() {
           }}
         />
       )}
+      <Dialog
+        open={!!formalizandoAditivo}
+        onOpenChange={(open) => !open && setFormalizandoAditivo(null)}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Formalizar aditivo {formalizandoAditivo?.number}</DialogTitle>
+          </DialogHeader>
+          {formalizandoAditivo && (
+            <div className="grid gap-4">
+              <p className="text-sm text-muted-foreground">
+                {describeAmendmentEffects(amendmentSummary(formalizandoAditivo).effects).join(
+                  " · ",
+                ) || amendmentSummary(formalizandoAditivo).kindLabel}
+                . Ao formalizar, os efeitos são aplicados ao contrato e o termo se torna imutável.
+              </p>
+              <Campo label="Data da assinatura *">
+                <Input
+                  type="date"
+                  required
+                  max={dataHojeLocalISO()}
+                  value={dataFormalizacao}
+                  onChange={(event) => setDataFormalizacao(event.target.value)}
+                />
+              </Campo>
+              {amendmentSummary(formalizandoAditivo).effects.some(
+                (efeito) => efeito.kind === "acrescimo",
+              ) && (
+                <label className="flex items-start gap-2 rounded-md border p-2.5 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={reformaFormalizacao}
+                    onChange={(event) => setReformaFormalizacao(event.target.checked)}
+                    className="mt-0.5"
+                  />
+                  <span>
+                    Reforma de edifício ou equipamento (teto excepcional de 50% do art. 125).
+                  </span>
+                </label>
+              )}
+              {amendmentSummary(formalizandoAditivo).effects.some(
+                (efeito) => efeito.kind === "supressao",
+              ) && (
+                <label className="flex items-start gap-2 rounded-md border p-2.5 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={consensualFormalizacao}
+                    onChange={(event) => setConsensualFormalizacao(event.target.checked)}
+                    className="mt-0.5"
+                  />
+                  <span>
+                    Supressão acima de 25% com acordo consensual formal (art. 124, II), se
+                    aplicável.
+                  </span>
+                </label>
+              )}
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setFormalizandoAditivo(null)}
+                  disabled={acaoAditivoEmCurso}
+                >
+                  Voltar
+                </Button>
+                <Button
+                  type="button"
+                  onClick={() => void confirmarFormalizacaoAditivo()}
+                  disabled={acaoAditivoEmCurso || !dataFormalizacao}
+                >
+                  {acaoAditivoEmCurso && <Loader2 className="h-4 w-4 animate-spin" />}
+                  Formalizar e aplicar efeitos
+                </Button>
+              </DialogFooter>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+      <Dialog
+        open={!!cancelandoAditivo}
+        onOpenChange={(open) => !open && setCancelandoAditivo(null)}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Descartar aditivo {cancelandoAditivo?.number} em elaboração</DialogTitle>
+          </DialogHeader>
+          <div className="grid gap-4">
+            <p className="text-sm text-muted-foreground">
+              O rascunho sai do controle ativo, mas o registro do cancelamento permanece no
+              histórico. Nenhum efeito foi aplicado ao contrato.
+            </p>
+            <Campo label="Motivo do descarte *">
+              <Textarea
+                rows={3}
+                maxLength={500}
+                value={motivoCancelamentoAditivo}
+                onChange={(event) => setMotivoCancelamentoAditivo(event.target.value)}
+                placeholder="Ex.: objeto revisto, termo substituído por outro número"
+              />
+            </Campo>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setCancelandoAditivo(null)}
+                disabled={acaoAditivoEmCurso}
+              >
+                Voltar
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                onClick={() => void confirmarCancelamentoAditivo()}
+                disabled={acaoAditivoEmCurso}
+              >
+                {acaoAditivoEmCurso && <Loader2 className="h-4 w-4 animate-spin" />}
+                Descartar com registro
+              </Button>
+            </DialogFooter>
+          </div>
+        </DialogContent>
+      </Dialog>
       <ContractExtensionDialog
         open={!!prorrogacaoDe}
         onOpenChange={(open) => !open && setProrrogacaoDe(null)}
@@ -2182,11 +3070,22 @@ function NovoContrato(props: {
         total_value: totalValue,
         start_date: f.start_date,
         end_date: f.end_date,
-        manager_name: f.manager_name.trim() || null,
+        // Usuário vinculado é a fonte principal; texto livre só sem vínculo.
+        manager_name:
+          (f.manager_user_id
+            ? members?.find((m) => m.user_id === f.manager_user_id)?.profiles?.full_name?.trim()
+            : undefined) ||
+          f.manager_name.trim() ||
+          null,
         ...((f.manager_user_id || props.contrato?.manager_user_id) && {
           manager_user_id: f.manager_user_id || null,
         }),
-        inspector_name: f.inspector_name.trim() || null,
+        inspector_name:
+          (f.inspector_user_id
+            ? members?.find((m) => m.user_id === f.inspector_user_id)?.profiles?.full_name?.trim()
+            : undefined) ||
+          f.inspector_name.trim() ||
+          null,
         ...((f.inspector_user_id || props.contrato?.inspector_user_id) && {
           inspector_user_id: f.inspector_user_id || null,
         }),
@@ -2213,6 +3112,11 @@ function NovoContrato(props: {
           return;
         }
         toast.success("Contrato atualizado. As alterações foram registradas no histórico.");
+        if (!f.manager_user_id || !f.inspector_user_id) {
+          toast.warning(
+            "Contrato salvo com pendência: vincule gestor e fiscal para receberem os alertas de vencimento.",
+          );
+        }
         if (dadosContrato.process_id && dadosContrato.supplier_id) {
           await sincronizarContrato(
             updated.id,
@@ -2243,6 +3147,11 @@ function NovoContrato(props: {
 
       clearDraft();
       toast.success("Contrato cadastrado.");
+      if (!f.manager_user_id || !f.inspector_user_id) {
+        toast.warning(
+          "Contrato salvo com pendência: vincule gestor e fiscal para receberem os alertas de vencimento.",
+        );
+      }
       if (createdContract?.id && dadosContrato.process_id && dadosContrato.supplier_id) {
         await sincronizarContrato(
           createdContract.id,
@@ -2438,6 +3347,11 @@ function NovoContrato(props: {
               onChange={(e) => set("end_date")(e.target.value)}
             />
           </Campo>
+          <p className="text-xs text-muted-foreground sm:col-span-2">
+            Gestor e fiscal são usuários vinculados e recebem os alertas de vencimento
+            (180/120/90/60/30 dias). O mesmo usuário pode acumular os dois papéis. É possível salvar
+            sem vincular, mas o contrato fica com pendência “sem responsável”.
+          </p>
           <Campo label="Usuário vinculado — Gestor">
             <AssigneeSelect
               label="Gestor"
@@ -2541,29 +3455,67 @@ function NovoContrato(props: {
 
 function NovoAditivo(props: {
   contrato: ResumoContrato | null;
-  aditivosContrato: Array<AditivoHistoricoInput & { number: string }>;
+  aditivosContrato: Aditivo[];
+  aditivoEditando: Aditivo | null;
+  supportsDrafts: boolean;
+  canCreateAmendment: boolean;
+  canUpdateAmendment: boolean;
   fichaFornecedor?: FichaConformidadeFornecedor | null | undefined;
   onFechar: () => void;
   tenantId: string;
   userId: string;
   onSalvo: () => void;
 }) {
-  const [numero, setNumero] = useState(() => sugerirProximoNumeroAditivo(props.aditivosContrato));
-  const [tipo, setTipo] = useState("prorrogacao");
-  const [novaData, setNovaData] = useState("");
-  const [dataAssinatura, setDataAssinatura] = useState(() => dataHojeLocalISO());
-  const [valor, setValor] = useState("");
-  const [observacoes, setObservacoes] = useState("");
+  const editando = props.aditivoEditando;
+  const efeitosIniciais = editando ? amendmentEffects(editando) : [];
+  const [numero, setNumero] = useState(
+    () =>
+      editando?.number ??
+      sugerirProximoNumeroAditivo(
+        props.aditivosContrato.filter((item) => !isCancelledAmendment(item)),
+      ),
+  );
+  const [tipo, setTipo] = useState(() =>
+    editando ? (efeitosIniciais.length > 1 ? "composto" : editando.kind) : "prorrogacao",
+  );
+  const [efeitosSelecionados, setEfeitosSelecionados] = useState<
+    Record<AmendmentEffectKind, boolean>
+  >(() => ({
+    prorrogacao: efeitosIniciais.some((efeito) => efeito.kind === "prorrogacao"),
+    reajuste: efeitosIniciais.some((efeito) => efeito.kind === "reajuste"),
+    acrescimo: efeitosIniciais.some((efeito) => efeito.kind === "acrescimo"),
+    supressao: efeitosIniciais.some((efeito) => efeito.kind === "supressao"),
+  }));
+  const [novaData, setNovaData] = useState(
+    () => efeitosIniciais.find((efeito) => efeito.kind === "prorrogacao")?.new_end_date ?? "",
+  );
+  const [dataAssinatura, setDataAssinatura] = useState(
+    () => editando?.signed_at ?? dataHojeLocalISO(),
+  );
+  const valorInicial = (kind: AmendmentEffectKind) => {
+    const efeito = efeitosIniciais.find((item) => item.kind === kind);
+    return efeito?.value_change ? String(Math.abs(efeito.value_change)).replace(".", ",") : "";
+  };
+  const [valores, setValores] = useState<Record<"reajuste" | "acrescimo" | "supressao", string>>(
+    () => ({
+      reajuste: valorInicial("reajuste"),
+      acrescimo: valorInicial("acrescimo"),
+      supressao: valorInicial("supressao"),
+    }),
+  );
+  const [observacoes, setObservacoes] = useState(() => editando?.notes ?? "");
   const [isReforma, setIsReforma] = useState(false);
   const [supressaoConsensual, setSupressaoConsensual] = useState(false);
   const [salvando, setSalvando] = useState(false);
 
   const hoje = dataHojeLocalISO();
   const isArp = props.contrato?.instrument_type === "ata_registro_precos";
+  const composto = tipo === "composto";
 
   // A parent refresh must not reset a term while the user is entering it.
-  // The dialog is keyed by tenant, user and contract, so each opening has its own state.
-  const inicial = useRef({ numero, dataAssinatura });
+  // The dialog is keyed by tenant, user, contract and draft, so each opening
+  // has its own state. O rascunho local do navegador só guarda a digitação;
+  // "Salvar em elaboração" grava o aditivo rascunho no banco (Fase 7).
   const operacaoRef = useRef(false);
   const registradoRef = useRef(false);
   const contratoId = props.contrato?.id ?? "";
@@ -2571,24 +3523,28 @@ function NovoAditivo(props: {
     () => ({
       numero,
       tipo,
+      efeitosSelecionados,
       novaData,
       dataAssinatura,
-      valor,
+      valores,
       observacoes,
       isReforma,
       supressaoConsensual,
     }),
-    [numero, tipo, novaData, dataAssinatura, valor, observacoes, isReforma, supressaoConsensual],
+    [
+      numero,
+      tipo,
+      efeitosSelecionados,
+      novaData,
+      dataAssinatura,
+      valores,
+      observacoes,
+      isReforma,
+      supressaoConsensual,
+    ],
   );
-  const alterado =
-    numero !== inicial.current.numero ||
-    tipo !== "prorrogacao" ||
-    !!novaData ||
-    dataAssinatura !== inicial.current.dataAssinatura ||
-    !!valor ||
-    !!observacoes ||
-    isReforma ||
-    supressaoConsensual;
+  const inicial = useRef(JSON.stringify(rascunho));
+  const alterado = JSON.stringify(rascunho) !== inicial.current;
   const draftData = useMemo(
     () =>
       alterado
@@ -2596,9 +3552,15 @@ function NovoAditivo(props: {
         : {
             numero: "",
             tipo: "",
+            efeitosSelecionados: {
+              prorrogacao: false,
+              reajuste: false,
+              acrescimo: false,
+              supressao: false,
+            },
             novaData: "",
             dataAssinatura: "",
-            valor: "",
+            valores: { reajuste: "", acrescimo: "", supressao: "" },
             observacoes: "",
             isReforma: false,
             supressaoConsensual: false,
@@ -2609,16 +3571,17 @@ function NovoAditivo(props: {
     useFormDraft({
       tenantId: props.tenantId,
       userId: props.userId,
-      formId: "novo_aditivo",
+      formId: editando ? `aditivo_elaboracao_${editando.id}` : "novo_aditivo",
       entityId: contratoId,
       currentData: draftData,
       debounceMs: 250,
       onRestore: (data) => {
         setNumero(data.numero);
         setTipo(data.tipo);
+        setEfeitosSelecionados(data.efeitosSelecionados);
         setNovaData(data.novaData);
         setDataAssinatura(data.dataAssinatura);
-        setValor(data.valor);
+        setValores(data.valores);
         setObservacoes(data.observacoes);
         setIsReforma(data.isReforma);
         setSupressaoConsensual(data.supressaoConsensual);
@@ -2632,7 +3595,13 @@ function NovoAditivo(props: {
     const persist = () => {
       const atual = draftSnapshot.current;
       if (atual.alterado && !registradoRef.current) {
-        saveDraft(props.tenantId, props.userId, "novo_aditivo", atual.rascunho, contratoId);
+        saveDraft(
+          props.tenantId,
+          props.userId,
+          editando ? `aditivo_elaboracao_${editando.id}` : "novo_aditivo",
+          atual.rascunho,
+          contratoId,
+        );
       }
     };
     window.addEventListener("pagehide", persist);
@@ -2640,11 +3609,21 @@ function NovoAditivo(props: {
       window.removeEventListener("pagehide", persist);
       persist();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.tenantId, props.userId, contratoId]);
 
   function preservarRascunho() {
     if (!alterado) return true;
-    if (saveDraft(props.tenantId, props.userId, "novo_aditivo", rascunho, contratoId)) return true;
+    if (
+      saveDraft(
+        props.tenantId,
+        props.userId,
+        editando ? `aditivo_elaboracao_${editando.id}` : "novo_aditivo",
+        rascunho,
+        contratoId,
+      )
+    )
+      return true;
     return window.confirm("Não foi possível guardar o rascunho neste navegador. Deseja sair?");
   }
 
@@ -2652,7 +3631,37 @@ function NovoAditivo(props: {
     if (!operacaoRef.current && preservarRascunho()) props.onFechar();
   }
 
-  const valorNumerico = valor.trim() ? numeroDecimal(valor) : Number.NaN;
+  function montarEfeitos(): AmendmentEffect[] {
+    const kinds: AmendmentEffectKind[] = composto
+      ? AMENDMENT_EFFECT_KINDS.filter((kind) => efeitosSelecionados[kind])
+      : (AMENDMENT_EFFECT_KINDS as readonly string[]).includes(tipo)
+        ? [tipo as AmendmentEffectKind]
+        : [];
+    return kinds.map((kind) => {
+      if (kind === "prorrogacao") {
+        return { kind, value_change: null, new_end_date: novaData || null };
+      }
+      const texto = valores[kind].trim();
+      const magnitude = texto ? numeroDecimal(texto) : Number.NaN;
+      return {
+        kind,
+        value_change: Number.isFinite(magnitude)
+          ? kind === "supressao"
+            ? -Math.abs(magnitude)
+            : Math.abs(magnitude)
+          : null,
+        new_end_date: null,
+      };
+    });
+  }
+
+  const efeitos = montarEfeitos();
+  const valorNumerico =
+    tipo === "reajuste" || tipo === "acrescimo" || tipo === "supressao"
+      ? valores[tipo].trim()
+        ? numeroDecimal(valores[tipo])
+        : Number.NaN
+      : Number.NaN;
   const limites = props.contrato
     ? calcularLimitesArt125({
         valorVigenteAtual: Number(props.contrato.total_value),
@@ -2664,14 +3673,94 @@ function NovoAditivo(props: {
     ? calcularLimiteVigenciaInstrumento(props.contrato.start_date, props.contrato.instrument_type)
     : null;
 
+  const valorSupressao = valores.supressao.trim() ? numeroDecimal(valores.supressao) : Number.NaN;
+  const temSupressao = composto ? efeitosSelecionados.supressao : tipo === "supressao";
+  const temAcrescimo = composto ? efeitosSelecionados.acrescimo : tipo === "acrescimo";
+  const temReajuste = composto ? efeitosSelecionados.reajuste : tipo === "reajuste";
   const supressaoUltrapassa25 =
-    tipo === "supressao" &&
+    temSupressao &&
     !!limites?.baseValida &&
-    Number.isFinite(valorNumerico) &&
-    valorNumerico > 0 &&
-    limites.totalSupressoesAbs + valorNumerico > limites.valorMaximoSupressaoUnilateral + 0.01;
+    Number.isFinite(valorSupressao) &&
+    valorSupressao > 0 &&
+    limites.totalSupressoesAbs + valorSupressao > limites.valorMaximoSupressaoUnilateral + 0.01;
 
   const precisaValor = tipo === "acrescimo" || tipo === "supressao" || tipo === "reajuste";
+  const previaValor = efeitos.reduce((soma, efeito) => soma + (efeito.value_change ?? 0), 0);
+  const podeSalvarRascunho =
+    props.supportsDrafts && (editando ? props.canUpdateAmendment : props.canCreateAmendment);
+  const podeFormalizar = editando
+    ? props.canUpdateAmendment
+    : composto
+      ? props.canCreateAmendment && props.canUpdateAmendment
+      : props.canCreateAmendment;
+
+  function numeroDuplicado(): boolean {
+    return props.aditivosContrato.some(
+      (item) =>
+        item.id !== editando?.id &&
+        !isCancelledAmendment(item) &&
+        item.number.trim().toLocaleLowerCase("pt-BR") === numero.trim().toLocaleLowerCase("pt-BR"),
+    );
+  }
+
+  async function gravarRascunho(): Promise<string | null> {
+    if (!props.contrato) return null;
+    const { data, error } = await saveAmendmentDraft({
+      payload: {
+        tenant_id: props.tenantId,
+        contract_id: props.contrato.id,
+        number: numero.trim(),
+        kind: amendmentKindForEffects(efeitos, tipo),
+        effects: efeitos,
+        signed_at: dataAssinatura || null,
+        notes: observacoes.trim() || null,
+      },
+      userId: props.userId,
+      ...(editando ? { amendmentId: editando.id } : {}),
+    });
+    if (error) {
+      toast.error(
+        isMissingSchemaError(error, ["status", "effects"])
+          ? AMENDMENT_DRAFT_UNAVAILABLE_MESSAGE
+          : error.message,
+      );
+      return null;
+    }
+    return data?.id ?? editando?.id ?? null;
+  }
+
+  async function salvarEmElaboracao() {
+    if (!props.contrato || salvando || operacaoRef.current || !isOnline) return;
+    const erro = validateAmendmentDraft({
+      numero,
+      effects: efeitos,
+      signedAt: dataAssinatura || null,
+    });
+    if (erro) {
+      toast.error(erro);
+      return;
+    }
+    if (numeroDuplicado()) {
+      toast.error("Já existe um termo aditivo com este número neste instrumento.");
+      return;
+    }
+    operacaoRef.current = true;
+    setSalvando(true);
+    try {
+      const id = await gravarRascunho();
+      if (!id) return;
+      registradoRef.current = true;
+      clearDraft();
+      toast.success(
+        "Aditivo salvo em elaboração. Nenhum efeito foi aplicado ao contrato; formalize quando estiver pronto.",
+      );
+      props.onFechar();
+      props.onSalvo();
+    } finally {
+      operacaoRef.current = false;
+      setSalvando(false);
+    }
+  }
 
   async function salvar(e: React.FormEvent) {
     e.preventDefault();
@@ -2681,6 +3770,76 @@ function NovoAditivo(props: {
       return;
     }
 
+    // Composto ou rascunho existente: formaliza pela RPC (amendments:update),
+    // que valida os efeitos e aplica tudo numa transação.
+    if (composto || editando) {
+      if (!props.supportsDrafts) {
+        toast.error(AMENDMENT_DRAFT_UNAVAILABLE_MESSAGE);
+        return;
+      }
+      if (efeitos.length > 0) {
+        const validacao = validateCompositeAmendment({
+          contrato: {
+            status: props.contrato.status,
+            instrument_type: props.contrato.instrument_type,
+            start_date: props.contrato.start_date,
+            end_date: props.contrato.end_date,
+            total_value: Number(props.contrato.total_value),
+          },
+          aditivosExistentes: props.aditivosContrato.filter((item) => item.id !== editando?.id),
+          numero,
+          effects: efeitos,
+          dataAssinatura,
+          observacoes,
+          isReformaEdificioOuEquipamento: isReforma,
+          supressaoConsensualConfirmada: supressaoConsensual,
+          hoje,
+        });
+        if (!validacao.valido) {
+          toast.error(validacao.erro ?? "Revise os efeitos do aditivo antes de formalizar.");
+          return;
+        }
+      } else if (
+        !dataAssinatura ||
+        dataAssinatura > hoje ||
+        observacoes.trim().length < 10 ||
+        numeroDuplicado()
+      ) {
+        toast.error(
+          "Informe número único, data de assinatura não futura e justificativa com pelo menos 10 caracteres.",
+        );
+        return;
+      }
+      operacaoRef.current = true;
+      setSalvando(true);
+      try {
+        const id = await gravarRascunho();
+        if (!id) return;
+        const { error } = await formalizeContractAmendment({
+          p_tenant_id: props.tenantId,
+          p_amendment_id: id,
+          p_signed_at: dataAssinatura,
+          p_is_reforma: isReforma,
+          p_supressao_consensual: supressaoConsensual,
+        });
+        registradoRef.current = true;
+        clearDraft();
+        if (error) {
+          toast.error(`${error.message} O aditivo ficou salvo em elaboração para correção.`);
+        } else {
+          toast.success("Aditivo formalizado e efeitos aplicados ao contrato.");
+        }
+        props.onFechar();
+        props.onSalvo();
+      } finally {
+        operacaoRef.current = false;
+        setSalvando(false);
+      }
+      return;
+    }
+
+    // Registro formalizado direto (fluxo atual, inclusive sem a migration
+    // da Fase 7): efeito único aplicado na inserção.
     const validacao = validarNovoAditivo({
       contrato: {
         status: props.contrato.status,
@@ -2730,13 +3889,6 @@ function NovoAditivo(props: {
       registradoRef.current = true;
       clearDraft();
       toast.success("Termo registrado e instrumento atualizado no ledger.");
-      setNumero("");
-      setNovaData("");
-      setDataAssinatura(dataHojeLocalISO());
-      setValor("");
-      setObservacoes("");
-      setIsReforma(false);
-      setSupressaoConsensual(false);
       props.onFechar();
       props.onSalvo();
     } catch (err) {
@@ -2748,7 +3900,19 @@ function NovoAditivo(props: {
   }
 
   const tiposDisponiveis = Object.entries(ROTULOS_TIPO_ADITIVO).filter(
-    ([value]) => !(isArp && value === "acrescimo"),
+    ([value]) =>
+      !(isArp && value === "acrescimo") && (props.supportsDrafts || value !== "composto"),
+  );
+
+  const campoValorEfeito = (kind: "reajuste" | "acrescimo" | "supressao", rotulo: string) => (
+    <Campo label={rotulo}>
+      <Input
+        inputMode="decimal"
+        value={valores[kind]}
+        onChange={(e) => setValores((atual) => ({ ...atual, [kind]: e.target.value }))}
+        aria-label={rotulo}
+      />
+    </Campo>
   );
 
   return (
@@ -2756,7 +3920,8 @@ function NovoAditivo(props: {
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>
-            Termo aditivo / Apostilamento — {isArp ? "Ata" : "Contrato"} {props.contrato?.number}
+            {editando ? "Aditivo em elaboração" : "Termo aditivo / Apostilamento"} —{" "}
+            {isArp ? "Ata" : "Contrato"} {props.contrato?.number}
           </DialogTitle>
         </DialogHeader>
         <form onSubmit={salvar} className="grid gap-4">
@@ -2767,6 +3932,14 @@ function NovoAditivo(props: {
             onRestore={restoreDraft}
             onDiscard={discardDraft}
           />
+          {!props.supportsDrafts && (
+            <Alert>
+              <AlertTitle>Em elaboração indisponível</AlertTitle>
+              <AlertDescription className="text-xs">
+                {AMENDMENT_DRAFT_UNAVAILABLE_MESSAGE}
+              </AlertDescription>
+            </Alert>
+          )}
           {props.fichaFornecedor && !props.fichaFornecedor.aptoParaEmpenhoPagamento && (
             <Alert className="border-amber-500/40 bg-amber-500/10">
               <ShieldAlert className="h-4 w-4 text-amber-600" />
@@ -2840,15 +4013,10 @@ function NovoAditivo(props: {
                   23).
                 </p>
               )}
-              {precisaValor && Number.isFinite(valorNumerico) && valorNumerico > 0 && (
+              {efeitos.length > 0 && previaValor !== 0 && (
                 <p className="border-t pt-1.5">
-                  Valor após a alteração (prévia):{" "}
-                  <strong>
-                    {formatarMoeda(
-                      Number(props.contrato.total_value) +
-                        (tipo === "supressao" ? -1 : 1) * valorNumerico,
-                    )}
-                  </strong>
+                  Valor após a formalização (prévia):{" "}
+                  <strong>{formatarMoeda(Number(props.contrato.total_value) + previaValor)}</strong>
                 </p>
               )}
             </div>
@@ -2883,13 +4051,57 @@ function NovoAditivo(props: {
               </SelectContent>
             </Select>
           </Campo>
+          {composto && (
+            <fieldset className="grid gap-3 rounded-md border p-3">
+              <legend className="px-1 text-sm font-medium">Efeitos do mesmo documento</legend>
+              <p className="text-xs text-muted-foreground">
+                Combine prorrogação, reajuste, acréscimo e supressão. Em elaboração, o efeito pode
+                ficar parcial; os efeitos só são aplicados na formalização.
+              </p>
+              {AMENDMENT_EFFECT_KINDS.filter((kind) => !(isArp && kind === "acrescimo")).map(
+                (kind) => (
+                  <div key={kind} className="grid gap-2">
+                    <label className="flex items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={efeitosSelecionados[kind]}
+                        onChange={(event) =>
+                          setEfeitosSelecionados((atual) => ({
+                            ...atual,
+                            [kind]: event.target.checked,
+                          }))
+                        }
+                      />
+                      {ROTULOS_TIPO_ADITIVO[kind]}
+                    </label>
+                    {efeitosSelecionados[kind] &&
+                      (kind === "prorrogacao" ? (
+                        <Campo
+                          label={`Nova data final${limiteVigencia?.limiteData ? ` (teto legal: ${formatarData(limiteVigencia.limiteData)})` : ""}`}
+                        >
+                          <Input
+                            type="date"
+                            min={props.contrato?.end_date}
+                            max={limiteVigencia?.limiteData ?? undefined}
+                            value={novaData}
+                            onChange={(e) => setNovaData(e.target.value)}
+                            aria-label="Nova data final da prorrogação"
+                          />
+                        </Campo>
+                      ) : (
+                        campoValorEfeito(kind, `Valor — ${ROTULOS_TIPO_ADITIVO[kind]} (R$)`)
+                      ))}
+                  </div>
+                ),
+              )}
+            </fieldset>
+          )}
           {tipo === "prorrogacao" && (
             <Campo
-              label={`Nova data final *${limiteVigencia?.limiteData ? ` (teto legal: ${formatarData(limiteVigencia.limiteData)})` : ""}`}
+              label={`Nova data final${limiteVigencia?.limiteData ? ` (teto legal: ${formatarData(limiteVigencia.limiteData)})` : ""}`}
             >
               <Input
                 type="date"
-                required
                 min={props.contrato?.end_date}
                 max={limiteVigencia?.limiteData ?? undefined}
                 value={novaData}
@@ -2897,34 +4109,28 @@ function NovoAditivo(props: {
               />
             </Campo>
           )}
-          {tipo === "reajuste" && props.contrato && (
+          {temReajuste && props.contrato && (
             <ContractReadjustmentCalculator
               valorBase={Number(props.contrato.total_value)}
               onApply={(valorReajuste, memorialCalculo) => {
-                setValor(valorReajuste.toFixed(2).replace(".", ","));
+                setValores((atual) => ({
+                  ...atual,
+                  reajuste: valorReajuste.toFixed(2).replace(".", ","),
+                }));
                 setObservacoes((atual) =>
                   atual.trim() ? `${atual.trim()}\n\n${memorialCalculo}` : memorialCalculo,
                 );
               }}
             />
           )}
-          {precisaValor && (
-            <Campo
-              label={
-                tipo === "reajuste"
-                  ? "Valor do reajuste / repactuação (R$) *"
-                  : "Valor da alteração (R$) *"
-              }
-            >
-              <Input
-                required
-                inputMode="decimal"
-                value={valor}
-                onChange={(e) => setValor(e.target.value)}
-              />
-            </Campo>
-          )}
-          {tipo === "acrescimo" && (
+          {precisaValor &&
+            campoValorEfeito(
+              tipo as "reajuste" | "acrescimo" | "supressao",
+              tipo === "reajuste"
+                ? "Valor do reajuste / repactuação (R$)"
+                : "Valor da alteração (R$)",
+            )}
+          {temAcrescimo && (
             <label className="flex items-start gap-2 rounded-md border p-2.5 text-xs">
               <input
                 type="checkbox"
@@ -2954,35 +4160,57 @@ function NovoAditivo(props: {
               </span>
             </label>
           )}
-          <Campo label="Data da assinatura *">
+          <Campo
+            label={
+              props.supportsDrafts
+                ? "Data da assinatura (planejada enquanto em elaboração)"
+                : "Data da assinatura *"
+            }
+          >
             <Input
               type="date"
-              required
-              max={hoje}
               value={dataAssinatura}
               onChange={(event) => setDataAssinatura(event.target.value)}
             />
           </Campo>
-          <Campo label="Justificativa técnica, fundamento legal e processo (mín. 10 caracteres) *">
+          <Campo label="Justificativa técnica, fundamento legal e processo (mín. 10 caracteres ao formalizar)">
             <Textarea
               rows={3}
-              required
-              minLength={10}
               maxLength={2000}
               value={observacoes}
               onChange={(event) => setObservacoes(event.target.value)}
               placeholder="Informe a justificativa motivada (art. 124), referência do processo e cláusula ou índice aplicado."
             />
           </Campo>
-          <DialogFooter>
+          <DialogFooter className="flex-wrap">
             <Button type="button" variant="outline" onClick={fechar} disabled={salvando}>
-              Cancelar
+              Fechar
             </Button>
-            <Button type="submit" disabled={salvando || !isOnline}>
+            {podeSalvarRascunho && (
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => void salvarEmElaboracao()}
+                disabled={salvando || !isOnline}
+              >
+                {salvando && <Loader2 className="h-4 w-4 animate-spin" />}
+                Salvar em elaboração
+              </Button>
+            )}
+            <Button type="submit" disabled={salvando || !isOnline || !podeFormalizar}>
               {salvando && <Loader2 className="h-4 w-4 animate-spin" />}
-              Registrar
+              {editando || composto ? "Formalizar" : "Registrar formalizado"}
             </Button>
           </DialogFooter>
+          {!podeFormalizar && (
+            <p className="text-xs text-muted-foreground">
+              Seu perfil não tem a permissão para{" "}
+              {editando || composto
+                ? "formalizar (amendments:update)"
+                : "registrar (amendments:create)"}{" "}
+              aditivos nesta Secretaria.
+            </p>
+          )}
         </form>
       </DialogContent>
     </Dialog>

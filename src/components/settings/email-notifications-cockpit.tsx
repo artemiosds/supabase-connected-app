@@ -103,6 +103,11 @@ const LEVEL_BADGE_CONFIG: Array<{
     label: "120 dias",
     className: "border-zinc-400/30 bg-zinc-500/10 text-zinc-700 dark:text-zinc-300",
   },
+  {
+    level: "180",
+    label: "180 dias",
+    className: "border-zinc-400/30 bg-zinc-500/10 text-zinc-700 dark:text-zinc-300",
+  },
 ];
 
 function formatDaysRemaining(dias: number): string {
@@ -326,7 +331,7 @@ export function EmailNotificationsCockpit({
               </div>
             ) : (
               <p className="text-xs text-muted-foreground">
-                Nenhum item elegível para disparo imediato na janela de 120 dias.
+                Nenhum item elegível para disparo imediato na janela de 180 dias.
               </p>
             )}
           </div>

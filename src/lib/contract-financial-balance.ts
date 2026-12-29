@@ -1,5 +1,10 @@
 export type FinancialCommitment = { amount: number; status: string };
-export type FinancialAmendment = { value_change: number };
+export type FinancialAmendment = {
+  value_change: number;
+  /** Fase 7: rascunho/cancelado fora do saldo; ausente = legado formalizado. */
+  status?: string | null;
+  effects?: unknown;
+};
 export type FinancialItem = { total_value: number | null };
 
 const cents = (value: number) => Math.round((Number(value) || 0) * 100);
@@ -29,10 +34,24 @@ export function calculateContractFinancialBalance(input: {
   items?: FinancialItem[];
 }): ContractFinancialBalance {
   const contracted = cents(input.currentContractValue);
-  const amendmentsNet = (input.amendments ?? []).reduce(
-    (sum, item) => sum + cents(item.value_change),
-    0,
-  );
+  const amendmentsNet = (input.amendments ?? [])
+    .filter((item) => !item.status || item.status === "formalizado")
+    .reduce((sum, item) => {
+      // Composto formalizado: a soma dos efeitos é a variação aplicada.
+      if (Array.isArray(item.effects) && item.effects.length > 0) {
+        return (
+          sum +
+          item.effects.reduce((efeitos, efeito) => {
+            const valor =
+              efeito && typeof efeito === "object"
+                ? Number((efeito as Record<string, unknown>)["value_change"])
+                : Number.NaN;
+            return efeitos + (Number.isFinite(valor) ? cents(valor) : 0);
+          }, 0)
+        );
+      }
+      return sum + cents(item.value_change);
+    }, 0);
   const commitments = input.commitments ?? [];
   const committed = commitments
     .filter((item) => item.status === "active")

@@ -14,8 +14,16 @@ import { CERTIDOES_ESSENCIAIS_ART68 } from "@/lib/document-expiry-cockpit-helper
  * coluna no banco em vez de alongar esta lista.
  */
 type Filter = (
-  | { table: "contracts"; level: string; mine: boolean; supplier?: string; contract?: string }
-  | { table: "contract_amendments"; kind: string; contract?: string }
+  | {
+      table: "contracts";
+      level: string;
+      mine: boolean;
+      /** Sem gestor OU sem fiscal vinculado (pendência do admin). */
+      semResponsavel?: boolean;
+      supplier?: string;
+      contract?: string;
+    }
+  | { table: "contract_amendments"; kind: string; contract?: string; status?: string }
   | { table: "suppliers"; status: string; category: string; contracted: boolean }
   | {
       table: "generated_documents";
@@ -121,6 +129,10 @@ async function readPage(request: Request, start: number, size: number, signal: A
       if (filter.contract) rules.push(["id", "eq", filter.contract]);
       if (filter.mine)
         groups.push(["manager_user_id.eq." + user + ",inspector_user_id.eq." + user]);
+      if (filter.semResponsavel) {
+        rules.push(["status", "eq", "vigente"]);
+        groups.push(["manager_user_id.is.null,inspector_user_id.is.null"]);
+      }
       const level = filter.level;
       if (level === "irregular") {
         const aliases = CERTIDOES_ESSENCIAIS_ART68.map((doc, i) => {
@@ -134,12 +146,12 @@ async function readPage(request: Request, start: number, size: number, signal: A
         fields.push("vendor:suppliers!inner(" + embeds.join(",") + ")");
         groups.push([aliases.map((key) => key + ".is.null").join(","), "vendor"]);
       } else if (level === "ok") {
-        groups.push(["status.neq.vigente,end_date.gt." + datePlus(today, 120)]);
+        groups.push(["status.neq.vigente,end_date.gt." + datePlus(today, 180)]);
       } else if (level !== "todos") {
         rules.push(["status", "eq", "vigente"]);
         if (level === "vencido") rules.push(["end_date", "lt", today]);
         else {
-          const end = level === "alerta" ? 120 : Number(level);
+          const end = level === "alerta" ? 180 : Number(level);
           rules.push(["end_date", "lte", datePlus(today, end)]);
           if (level !== "alerta") {
             rules.push(["end_date", "gte", datePlus(today, end === 30 ? 0 : end - 29)]);
@@ -151,6 +163,8 @@ async function readPage(request: Request, start: number, size: number, signal: A
       fields.push("parent:contracts!inner()");
       if (filter.contract) rules.push(["contract_id", "eq", filter.contract]);
       if (filter.kind !== "todos") rules.push(["kind", "eq", filter.kind]);
+      // Fase 7: só enviado quando a migration existe (coluna status).
+      if (filter.status && filter.status !== "todos") rules.push(["status", "eq", filter.status]);
     }
 
     const terms = [...new Set(fold(search).split(/\s+/).filter(Boolean))];

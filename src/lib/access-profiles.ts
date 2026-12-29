@@ -1,5 +1,9 @@
 export const MODULE_LABELS_PT: Record<string, string> = {
+  amendments: "Aditivos",
   audit: "Auditoria",
+  commitments: "Empenhos",
+  contracts: "Contratos e Atas",
+  reports: "Relatórios e Exportações",
   documents: "Documentos",
   organizations: "Organização",
   processes: "Processos e Preços",

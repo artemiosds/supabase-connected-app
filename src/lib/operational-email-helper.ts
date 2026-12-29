@@ -239,6 +239,7 @@ export function simularLoteAlertasVencimento(
     "60": 0,
     "90": 0,
     "120": 0,
+    "180": 0,
   };
 
   let totalElegiveis = 0;

@@ -96,7 +96,7 @@ describe("minhas tarefas municipais", () => {
     expect(tasks.map((task) => task.entityId)).toEqual(["p1"]);
   });
 
-  it("filtra contratos de até 120 dias e certidões apenas de fornecedores fiscalizados", () => {
+  it("filtra contratos de até 180 dias e certidões apenas de fornecedores fiscalizados", () => {
     const tasks = montarMinhasTarefas(
       "user-1",
       null,
@@ -104,7 +104,7 @@ describe("minhas tarefas municipais", () => {
       [],
       [
         contrato(),
-        contrato({ id: "c2", end_date: "2027-04-01" }),
+        contrato({ id: "c2", end_date: "2027-08-01" }),
         contrato({ id: "c3", supplier_id: "s2", manager_user_id: "user-2" }),
       ],
       [
@@ -140,7 +140,8 @@ describe("minhas tarefas municipais", () => {
     expect(criticidadeTarefa(30)).toBe("attention");
     expect(criticidadeTarefa(60)).toBe("attention");
     expect(criticidadeTarefa(61)).toBe("info");
-    expect(criticidadeTarefa(120)).toBe("info");
+    expect(criticidadeTarefa(180)).toBe("info");
+    expect(criticidadeTarefa(181)).toBe("normal");
     expect(criticidadeTarefa(null)).toBe("normal");
   });
 

@@ -185,6 +185,23 @@ vi.mock("@/lib/db", () => ({
   carregarTodasAsPaginas: async (
     consultar: (inicio: number, fim: number) => Promise<{ data: unknown[] }>,
   ) => (await consultar(0, 499)).data,
+  loadContractAmendments: async () => ({
+    data: aditivos.map((row) => ({
+      created_by: "user-1",
+      status: "formalizado",
+      effects: [],
+      formalized_at: null,
+      formalized_by: null,
+      cancelled_at: null,
+      cancelled_by: null,
+      cancellation_reason: null,
+      ...row,
+    })),
+    supportsDrafts: true,
+  }),
+  saveAmendmentDraft: async () => ({ data: { id: "a-novo" }, error: null }),
+  formalizeContractAmendment: async () => ({ error: null }),
+  cancelContractAmendmentDraft: async () => ({ error: null }),
 }));
 
 function montar() {

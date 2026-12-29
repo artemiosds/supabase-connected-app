@@ -33,6 +33,7 @@ export function ContractFinancialBalancePanel({
   unavailable = false,
   onChanged,
   forceOpen = false,
+  canManageCommitments = true,
 }: {
   tenantId: string;
   contract: { id: string; number: string; total_value: number };
@@ -43,6 +44,8 @@ export function ContractFinancialBalancePanel({
   unavailable?: boolean;
   onChanged: () => Promise<void>;
   forceOpen?: boolean;
+  /** commitments:create — sem ela, só consulta do saldo/empenhos. */
+  canManageCommitments?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -140,42 +143,51 @@ export function ContractFinancialBalancePanel({
       </div>
       {open && !loading && !error && !unavailable && (
         <div className="mt-3 space-y-3">
-          <p className="text-muted-foreground">
-            Registre os empenhos já emitidos para formar a base do saldo. Empenho cancelado
-            permanece no histórico e não reduz o saldo.
-          </p>
-          <div className="grid gap-2 sm:grid-cols-[1fr_160px_160px_auto]">
-            <div>
-              <Label htmlFor={`empenho-numero-${contract.id}`}>Número do empenho</Label>
-              <Input
-                id={`empenho-numero-${contract.id}`}
-                value={number}
-                onChange={(event) => setNumber(event.target.value)}
-              />
+          {canManageCommitments ? (
+            <p className="text-muted-foreground">
+              Registre os empenhos já emitidos para formar a base do saldo. Empenho cancelado
+              permanece no histórico e não reduz o saldo.
+            </p>
+          ) : (
+            <p className="text-muted-foreground">
+              Seu perfil não tem permissão para registrar ou cancelar empenhos (commitments:create);
+              a consulta do saldo permanece disponível.
+            </p>
+          )}
+          {canManageCommitments && (
+            <div className="grid gap-2 sm:grid-cols-[1fr_160px_160px_auto]">
+              <div>
+                <Label htmlFor={`empenho-numero-${contract.id}`}>Número do empenho</Label>
+                <Input
+                  id={`empenho-numero-${contract.id}`}
+                  value={number}
+                  onChange={(event) => setNumber(event.target.value)}
+                />
+              </div>
+              <div>
+                <Label htmlFor={`empenho-valor-${contract.id}`}>Valor</Label>
+                <Input
+                  id={`empenho-valor-${contract.id}`}
+                  inputMode="decimal"
+                  value={amount}
+                  onChange={(event) => setAmount(event.target.value)}
+                  placeholder="0,00"
+                />
+              </div>
+              <div>
+                <Label htmlFor={`empenho-data-${contract.id}`}>Data</Label>
+                <Input
+                  id={`empenho-data-${contract.id}`}
+                  type="date"
+                  value={issuedOn}
+                  onChange={(event) => setIssuedOn(event.target.value)}
+                />
+              </div>
+              <Button className="self-end" disabled={saving} onClick={() => void register()}>
+                Registrar empenho
+              </Button>
             </div>
-            <div>
-              <Label htmlFor={`empenho-valor-${contract.id}`}>Valor</Label>
-              <Input
-                id={`empenho-valor-${contract.id}`}
-                inputMode="decimal"
-                value={amount}
-                onChange={(event) => setAmount(event.target.value)}
-                placeholder="0,00"
-              />
-            </div>
-            <div>
-              <Label htmlFor={`empenho-data-${contract.id}`}>Data</Label>
-              <Input
-                id={`empenho-data-${contract.id}`}
-                type="date"
-                value={issuedOn}
-                onChange={(event) => setIssuedOn(event.target.value)}
-              />
-            </div>
-            <Button className="self-end" disabled={saving} onClick={() => void register()}>
-              Registrar empenho
-            </Button>
-          </div>
+          )}
           {commitments.length === 0 ? (
             <p className="text-muted-foreground">Nenhum empenho registrado.</p>
           ) : (
@@ -196,7 +208,7 @@ export function ContractFinancialBalancePanel({
                     <Badge variant={commitment.status === "active" ? "secondary" : "outline"}>
                       {commitment.status === "active" ? "Ativo" : "Cancelado"}
                     </Badge>
-                    {commitment.status === "active" && (
+                    {commitment.status === "active" && canManageCommitments && (
                       <Button
                         size="sm"
                         variant="outline"

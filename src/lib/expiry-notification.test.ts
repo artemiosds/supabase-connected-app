@@ -9,6 +9,8 @@ import {
   sanitizeEmailSubject,
   notificationDryRun,
   missingNotificationConfiguration,
+  expiryAlertRecipients,
+  EXPIRY_ALERT_MILESTONES,
 } from "../../supabase/functions/_shared/expiry-notification";
 
 describe("scheduled expiry notification helpers", () => {
@@ -30,7 +32,10 @@ describe("scheduled expiry notification helpers", () => {
     expect(alertLevelForDays(90)).toBe("90");
     expect(alertLevelForDays(91)).toBe("120");
     expect(alertLevelForDays(120)).toBe("120");
-    expect(alertLevelForDays(121)).toBeNull();
+    expect(alertLevelForDays(121)).toBe("180");
+    expect(alertLevelForDays(180)).toBe("180");
+    expect(alertLevelForDays(181)).toBeNull();
+    expect(EXPIRY_ALERT_MILESTONES).toEqual([180, 120, 90, 60, 30]);
   });
 
   it("builds a stable idempotency key for a recipient and event", () => {
@@ -136,5 +141,77 @@ describe("notification runtime configuration", () => {
         dryRun: true,
       }),
     ).toEqual(["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"]);
+  });
+});
+
+describe("destinatário do alerta de contrato (Fase 1)", () => {
+  const base = { adminUserIds: ["admin-1", "admin-2"], today: "2026-12-29" };
+
+  it("principal é gestor+fiscal vinculados, sem copiar admin no marco 180/120", () => {
+    const result = expiryAlertRecipients({
+      ...base,
+      managerUserId: "gestor",
+      inspectorUserId: "fiscal",
+      daysUntil: 120,
+    });
+    expect(result.principalUserIds).toEqual(["gestor", "fiscal"]);
+    expect(result.escalatedAdminUserIds).toEqual([]);
+    expect(result.escalated).toBe(false);
+  });
+
+  it("mesmo usuário gestor e fiscal recebe uma única vez", () => {
+    const result = expiryAlertRecipients({
+      ...base,
+      managerUserId: "u1",
+      inspectorUserId: "u1",
+      daysUntil: 60,
+    });
+    expect(result.principalUserIds).toEqual(["u1"]);
+  });
+
+  it("órfão vai para o admin, nunca para toda a organização", () => {
+    const result = expiryAlertRecipients({ ...base, daysUntil: 180 });
+    expect(result.orphan).toBe(true);
+    expect(result.escalationReason).toBe("sem_responsavel");
+    expect(result.escalatedAdminUserIds).toEqual(["admin-1", "admin-2"]);
+  });
+
+  it("escalona ao admin após o marco 90 com 30 dias sem ação", () => {
+    const result = expiryAlertRecipients({
+      ...base,
+      managerUserId: "gestor",
+      inspectorUserId: "fiscal",
+      daysUntil: 90,
+      lastActionAt: "2026-11-20T00:00:00.000Z",
+    });
+    expect(result.escalated).toBe(true);
+    expect(result.escalationReason).toBe("sem_acao_30_dias");
+    expect(result.escalatedAdminUserIds).toEqual(["admin-1", "admin-2"]);
+  });
+
+  it("ação recente evita escalonamento; sem ação até o marco 30 escalona", () => {
+    expect(
+      expiryAlertRecipients({
+        ...base,
+        managerUserId: "gestor",
+        daysUntil: 60,
+        lastActionAt: "2026-12-20T00:00:00.000Z",
+      }).escalated,
+    ).toBe(false);
+    expect(
+      expiryAlertRecipients({ ...base, managerUserId: "gestor", daysUntil: 30 }).escalated,
+    ).toBe(true);
+    expect(
+      expiryAlertRecipients({ ...base, managerUserId: "gestor", daysUntil: 91 }).escalated,
+    ).toBe(false);
+  });
+
+  it("admin que já é responsável não recebe cópia duplicada", () => {
+    const result = expiryAlertRecipients({
+      ...base,
+      managerUserId: "admin-1",
+      daysUntil: 30,
+    });
+    expect(result.escalatedAdminUserIds).toEqual(["admin-2"]);
   });
 });

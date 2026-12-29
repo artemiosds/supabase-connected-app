@@ -126,14 +126,14 @@ describe("avaliarCanalEmail", () => {
 });
 
 describe("simularLoteAlertasVencimento", () => {
-  it("classifica níveis, ignora itens acima de 120 dias e ordena elegíveis por urgência", () => {
+  it("classifica níveis, ignora itens acima de 180 dias e ordena elegíveis por urgência", () => {
     const hoje = "2026-12-01";
     const itens: AlertaItemParaSimulacao[] = [
       {
-        id: "futuro-150",
+        id: "futuro-200",
         entityType: "contract",
-        titulo: "Contrato 150 dias",
-        dueOn: "2027-04-30",
+        titulo: "Contrato 200 dias",
+        dueOn: "2027-06-19",
         destinatario: "gestor@oriximina.pa.gov.br",
       },
       {
@@ -186,6 +186,7 @@ describe("simularLoteAlertasVencimento", () => {
       "60": 1,
       "90": 1,
       "120": 1,
+      "180": 0,
     });
 
     expect(resumo.itens.map((item) => item.id)).toEqual([
@@ -195,10 +196,10 @@ describe("simularLoteAlertasVencimento", () => {
       "alerta-60",
       "alerta-90",
       "alerta-120",
-      "futuro-150",
+      "futuro-200",
     ]);
 
-    const ignorado = resumo.itens.find((item) => item.id === "futuro-150");
+    const ignorado = resumo.itens.find((item) => item.id === "futuro-200");
     expect(ignorado?.elegivelParaEnvio).toBe(false);
     expect(ignorado?.nivel).toBeNull();
   });

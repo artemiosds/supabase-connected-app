@@ -4,6 +4,10 @@ import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.5
 import { sendResendEmail, type ResendEmailInput } from "../_shared/expiry-notification-provider.ts";
 import {
   alertLevelForDays,
+  expiryAlertRecipients,
+  EXPIRY_ALERT_HORIZON_DAYS,
+  type ExpiryEscalationReason,
+  type ExpiryRecipientRole,
   daysUntilDate,
   escapeHtml,
   expiryAlertIdempotencyKey,
@@ -34,6 +38,8 @@ type ContractRow = {
   number: string;
   end_date: string;
   supplier_id: string | null;
+  manager_user_id: string | null;
+  inspector_user_id: string | null;
   suppliers: SupplierRow;
 };
 type DocumentRow = {
@@ -54,6 +60,8 @@ type ExpiryTask = {
   recipientEmail: string;
   recipientName: string;
   alertLevel: ExpiryAlertLevel;
+  recipientRole: ExpiryRecipientRole;
+  escalationReason: ExpiryEscalationReason;
   dueOn: string;
   title: string;
   supplierName: string | null;
@@ -126,6 +134,17 @@ function makeEmail(task: ExpiryTask, appUrl: string) {
       ...(task.supplierName ? [{ label: "Fornecedor", value: task.supplierName }] : []),
       { label: "Data de vencimento", value: dateLabel(task.dueOn) },
       { label: "Situação", value: status },
+      {
+        label: "Destinatário",
+        value:
+          task.recipientRole === "responsavel"
+            ? "Gestor/fiscal responsável pelo contrato"
+            : task.recipientRole === "admin_sem_responsavel"
+              ? "Administração — contrato sem gestor/fiscal vinculado"
+              : task.recipientRole === "admin_escalonamento"
+                ? "Administração (cópia de escalonamento) — sem ação registrada há 30 dias ou mais após o marco de 90 dias"
+                : "Administração",
+      },
     ],
     action: { label: "Consultar registro no Primus Gestão", url: destination },
     guidance:
@@ -144,7 +163,9 @@ async function fetchContracts(
   for (let offset = 0; ; offset += PAGE_SIZE) {
     const { data, error } = await admin
       .from("contracts")
-      .select("id,tenant_id,number,end_date,supplier_id,suppliers(legal_name,trade_name)")
+      .select(
+        "id,tenant_id,number,end_date,supplier_id,manager_user_id,inspector_user_id,suppliers(legal_name,trade_name)",
+      )
       .eq("tenant_id", tenantId)
       .eq("status", "vigente")
       .lte("end_date", limitDate)
@@ -182,7 +203,9 @@ async function fetchDocuments(
   return rows;
 }
 
-async function fetchRecipients(admin: AdminClient, tenantId: string): Promise<Recipient[]> {
+type TenantMembers = { byUserId: Map<string, Recipient>; adminUserIds: string[] };
+
+async function fetchMembers(admin: AdminClient, tenantId: string): Promise<TenantMembers> {
   const memberships: Array<{ id: string; user_id: string }> = [];
   for (let offset = 0; ; offset += PAGE_SIZE) {
     const { data, error } = await admin
@@ -197,7 +220,7 @@ async function fetchRecipients(admin: AdminClient, tenantId: string): Promise<Re
     if (!data || data.length < PAGE_SIZE) break;
   }
 
-  if (memberships.length === 0) return [];
+  if (memberships.length === 0) return { byUserId: new Map(), adminUserIds: [] };
   const membershipIds = memberships.map((membership) => membership.id);
   const userByMembership = new Map(
     memberships.map((membership) => [membership.id, membership.user_id]),
@@ -224,8 +247,10 @@ async function fetchRecipients(admin: AdminClient, tenantId: string): Promise<Re
     }
   }
 
-  const recipientIds = [...authorizedUserIds];
-  if (recipientIds.length === 0) return [];
+  // Todos os membros ativos podem ser gestor/fiscal vinculado; o papel
+  // admin/manager só define quem recebe cópia de escalonamento/legado.
+  const recipientIds = [...new Set(memberships.map((membership) => membership.user_id))];
+  if (recipientIds.length === 0) return { byUserId: new Map(), adminUserIds: [] };
 
   const profilesById = new Map<string, string>();
   for (let offset = 0; offset < recipientIds.length; offset += PAGE_SIZE) {
@@ -251,13 +276,16 @@ async function fetchRecipients(admin: AdminClient, tenantId: string): Promise<Re
         email,
     });
   }
-  return recipients;
+  return {
+    byUserId: new Map(recipients.map((recipient) => [recipient.userId, recipient])),
+    adminUserIds: [...authorizedUserIds],
+  };
 }
 
-function addCandidateTasks(
+function pushTask(
   tasks: ExpiryTask[],
   tenant: TenantRow,
-  recipients: Recipient[],
+  recipient: Recipient,
   entity: {
     id: string;
     entityType: "contract" | "supplier_document";
@@ -265,28 +293,175 @@ function addCandidateTasks(
     title: string;
     supplierName: string | null;
   },
+  alertLevel: ExpiryAlertLevel,
+  daysUntil: number,
+  recipientRole: ExpiryRecipientRole,
+  escalationReason: ExpiryEscalationReason,
+) {
+  tasks.push({
+    tenantId: tenant.id,
+    tenantName: tenant.name,
+    entityType: entity.entityType,
+    entityId: entity.id,
+    recipientUserId: recipient.userId,
+    recipientEmail: recipient.email,
+    recipientName: recipient.name,
+    alertLevel,
+    recipientRole,
+    escalationReason,
+    dueOn: entity.dueOn,
+    title: entity.title,
+    supplierName: entity.supplierName,
+    daysUntil,
+  });
+}
+
+/**
+ * Contrato: principal é gestor/fiscal vinculado; admin só recebe órfão ou
+ * cópia de escalonamento por falta de ação. Responsável vinculado sem
+ * e-mail verificado/membro ativo conta como órfão (não fica sem alerta).
+ * Documento de fornecedor mantém o destinatário legado (admin/manager).
+ */
+function addCandidateTasks(
+  tasks: ExpiryTask[],
+  tenant: TenantRow,
+  members: TenantMembers,
+  entity: {
+    id: string;
+    entityType: "contract" | "supplier_document";
+    dueOn: string;
+    title: string;
+    supplierName: string | null;
+    managerUserId?: string | null;
+    inspectorUserId?: string | null;
+    lastActionAt?: string | null;
+    firstAlertSentAt?: string | null;
+  },
   today: string,
 ) {
   const daysUntil = daysUntilDate(entity.dueOn, today);
   const alertLevel = alertLevelForDays(daysUntil);
   if (!alertLevel) return;
 
-  for (const recipient of recipients) {
-    tasks.push({
-      tenantId: tenant.id,
-      tenantName: tenant.name,
-      entityType: entity.entityType,
-      entityId: entity.id,
-      recipientUserId: recipient.userId,
-      recipientEmail: recipient.email,
-      recipientName: recipient.name,
-      alertLevel,
-      dueOn: entity.dueOn,
-      title: entity.title,
-      supplierName: entity.supplierName,
-      daysUntil,
-    });
+  if (entity.entityType === "supplier_document") {
+    for (const userId of members.adminUserIds) {
+      const recipient = members.byUserId.get(userId);
+      if (recipient) {
+        pushTask(tasks, tenant, recipient, entity, alertLevel, daysUntil, "admin_legado", null);
+      }
+    }
+    return;
   }
+
+  const decision = expiryAlertRecipients({
+    managerUserId: entity.managerUserId,
+    inspectorUserId: entity.inspectorUserId,
+    adminUserIds: members.adminUserIds,
+    daysUntil,
+    today,
+    lastActionAt: entity.lastActionAt ?? null,
+    firstAlertSentAt: entity.firstAlertSentAt ?? null,
+  });
+  const principals = decision.principalUserIds
+    .map((userId) => members.byUserId.get(userId))
+    .filter((recipient): recipient is Recipient => !!recipient);
+  if (principals.length === 0) {
+    for (const userId of members.adminUserIds) {
+      const recipient = members.byUserId.get(userId);
+      if (recipient) {
+        pushTask(
+          tasks,
+          tenant,
+          recipient,
+          entity,
+          alertLevel,
+          daysUntil,
+          "admin_sem_responsavel",
+          "sem_responsavel",
+        );
+      }
+    }
+    return;
+  }
+  for (const recipient of principals) {
+    pushTask(tasks, tenant, recipient, entity, alertLevel, daysUntil, "responsavel", null);
+  }
+  for (const userId of decision.escalatedAdminUserIds) {
+    const recipient = members.byUserId.get(userId);
+    if (recipient) {
+      pushTask(
+        tasks,
+        tenant,
+        recipient,
+        entity,
+        alertLevel,
+        daysUntil,
+        "admin_escalonamento",
+        decision.escalationReason,
+      );
+    }
+  }
+}
+
+/**
+ * Última ação registrada e primeiro alerta enviado por contrato.
+ * Fontes ausentes (migration da Fase 1 não aplicada) degradam para
+ * "sem registro", sem derrubar o lote.
+ */
+async function fetchContractActionSignals(
+  admin: AdminClient,
+  tenantId: string,
+): Promise<Map<string, { lastActionAt: string | null; firstAlertSentAt: string | null }>> {
+  const signals = new Map<
+    string,
+    { lastActionAt: string | null; firstAlertSentAt: string | null }
+  >();
+  const ensure = (contractId: string) => {
+    let entry = signals.get(contractId);
+    if (!entry) {
+      entry = { lastActionAt: null, firstAlertSentAt: null };
+      signals.set(contractId, entry);
+    }
+    return entry;
+  };
+  const noteAction = (contractId: string, at: string | null) => {
+    if (!at) return;
+    const entry = ensure(contractId);
+    if (!entry.lastActionAt || at > entry.lastActionAt) entry.lastActionAt = at;
+  };
+  const [followups, assessments, acks, deliveries] = await Promise.all([
+    admin
+      .from("contract_renewal_followups")
+      .select("contract_id,started_at")
+      .eq("tenant_id", tenantId),
+    admin
+      .from("contract_renewal_assessments")
+      .select("contract_id,updated_at")
+      .eq("tenant_id", tenantId),
+    admin
+      .from("contract_expiry_alert_acknowledgements")
+      .select("contract_id,created_at")
+      .eq("tenant_id", tenantId)
+      .eq("kind", "action"),
+    admin
+      .from("expiry_notification_deliveries")
+      .select("entity_id,sent_at")
+      .eq("tenant_id", tenantId)
+      .eq("entity_type", "contract")
+      .eq("status", "sent")
+      .not("sent_at", "is", null),
+  ]);
+  for (const row of followups.data ?? []) noteAction(row.contract_id, row.started_at);
+  for (const row of assessments.data ?? []) noteAction(row.contract_id, row.updated_at);
+  for (const row of acks.data ?? []) noteAction(row.contract_id, row.created_at);
+  for (const row of deliveries.data ?? []) {
+    if (!row.sent_at) continue;
+    const entry = ensure(row.entity_id);
+    if (!entry.firstAlertSentAt || row.sent_at < entry.firstAlertSentAt) {
+      entry.firstAlertSentAt = row.sent_at;
+    }
+  }
+  return signals;
 }
 
 function asArrayBuffer(bytes: Uint8Array): ArrayBuffer {
@@ -413,11 +588,21 @@ async function deliverTask(
   };
 
   let deliveryId: string | null = null;
-  const { data: inserted, error: insertError } = await admin
+  // recipient_role exige a migration da Fase 1; sem ela, grava no formato
+  // legado e o marco 180 é pulado (check antigo) sem derrubar o lote.
+  let { data: inserted, error: insertError } = await admin
     .from("expiry_notification_deliveries")
-    .insert(uniqueFilter)
+    .insert({ ...uniqueFilter, recipient_role: task.recipientRole })
     .select("id")
     .maybeSingle();
+  if (insertError && ["42703", "PGRST204"].includes(insertError.code ?? "")) {
+    ({ data: inserted, error: insertError } = await admin
+      .from("expiry_notification_deliveries")
+      .insert(uniqueFilter)
+      .select("id")
+      .maybeSingle());
+  }
+  if (insertError?.code === "23514" && task.alertLevel === "180") return "skipped";
 
   if (insertError?.code === "23505") {
     const { data: existing, error: existingError } = await admin
@@ -593,7 +778,7 @@ Deno.serve(async (request: Request) => {
 
   const today = utcDateOnly(new Date());
   const horizon = new Date(`${today}T00:00:00.000Z`);
-  horizon.setUTCDate(horizon.getUTCDate() + 120);
+  horizon.setUTCDate(horizon.getUTCDate() + EXPIRY_ALERT_HORIZON_DAYS);
   const limitDate = horizon.toISOString().slice(0, 10);
   const tasks: ExpiryTask[] = [];
 
@@ -613,29 +798,35 @@ Deno.serve(async (request: Request) => {
     }
 
     for (const tenant of tenants) {
-      const [contracts, documents, recipients] = await Promise.all([
+      const [contracts, documents, members, actionSignals] = await Promise.all([
         tenant.enabled_modules?.contratos === true
           ? fetchContracts(admin, tenant.id, limitDate)
           : Promise.resolve([] as ContractRow[]),
         tenant.enabled_modules?.documentos === true
           ? fetchDocuments(admin, tenant.id, limitDate)
           : Promise.resolve([] as DocumentRow[]),
-        fetchRecipients(admin, tenant.id),
+        fetchMembers(admin, tenant.id),
+        fetchContractActionSignals(admin, tenant.id),
       ]);
-      if (recipients.length === 0) continue;
+      if (members.byUserId.size === 0) continue;
 
       for (const contract of contracts) {
         const supplier = contract.suppliers?.trade_name || contract.suppliers?.legal_name || null;
+        const signals = actionSignals.get(contract.id);
         addCandidateTasks(
           tasks,
           tenant,
-          recipients,
+          members,
           {
             id: contract.id,
             entityType: "contract",
             dueOn: contract.end_date,
             title: `Contrato nº ${contract.number}`,
             supplierName: supplier,
+            managerUserId: contract.manager_user_id,
+            inspectorUserId: contract.inspector_user_id,
+            lastActionAt: signals?.lastActionAt ?? null,
+            firstAlertSentAt: signals?.firstAlertSentAt ?? null,
           },
           today,
         );
@@ -647,7 +838,7 @@ Deno.serve(async (request: Request) => {
         addCandidateTasks(
           tasks,
           tenant,
-          recipients,
+          members,
           {
             id: document.id,
             entityType: "supplier_document",

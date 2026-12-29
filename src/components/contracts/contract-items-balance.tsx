@@ -31,7 +31,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
-import { carregarTodasAsPaginas, db } from "@/lib/db";
+import { carregarTodasAsPaginas, db, loadContractAmendments } from "@/lib/db";
+import { formalizedAmendments } from "@/lib/amendment-draft";
 import { dataHojeLocalISO, numeroDecimal } from "@/lib/contratacao";
 import {
   calcularPercentualDisponivel,
@@ -527,7 +528,7 @@ export function ContractItemsBalance(props: {
   }
 
   async function montarTextoDossieTce() {
-    const [tenantResult, contractResult, amendmentsResult] = await Promise.all([
+    const [tenantResult, contractResult, amendmentsCarregados] = await Promise.all([
       db.from("tenants").select("name").eq("id", props.tenantId).maybeSingle(),
       db
         .from("contracts")
@@ -535,12 +536,7 @@ export function ContractItemsBalance(props: {
         .eq("id", props.contract.id)
         .eq("tenant_id", props.tenantId)
         .maybeSingle(),
-      db
-        .from("contract_amendments")
-        .select("*")
-        .eq("contract_id", props.contract.id)
-        .eq("tenant_id", props.tenantId)
-        .order("signed_at", { ascending: true }),
+      loadContractAmendments({ tenantId: props.tenantId, contractId: props.contract.id }),
     ]);
 
     if (tenantResult.error || !tenantResult.data?.name) {
@@ -548,9 +544,6 @@ export function ContractItemsBalance(props: {
     }
     if (contractResult.error || !contractResult.data) {
       throw new Error("Não foi possível confirmar o contrato ou a ata.");
-    }
-    if (amendmentsResult.error) {
-      throw new Error("Não foi possível carregar o histórico de aditivos e apostilamentos.");
     }
     if (!inScope()) {
       throw new Error("A Secretaria ou a sessão mudou durante a geração.");
@@ -587,14 +580,17 @@ export function ContractItemsBalance(props: {
       throw new Error("A Secretaria ou a sessão mudou durante a geração.");
     }
 
-    const amendments = (amendmentsResult.data ?? []).map((amendment) => ({
-      number: amendment.number,
-      kind: amendment.kind,
-      signedAt: amendment.signed_at,
-      newEndDate: amendment.new_end_date,
-      valueChange: Number(amendment.value_change),
-      notes: amendment.notes,
-    }));
+    // Dossiê oficial: rascunho/cancelado fora do histórico formalizado.
+    const amendments = formalizedAmendments(amendmentsCarregados.data)
+      .sort((a, b) => (a.signed_at ?? "").localeCompare(b.signed_at ?? ""))
+      .map((amendment) => ({
+        number: amendment.number,
+        kind: amendment.kind,
+        signedAt: amendment.signed_at ?? "",
+        newEndDate: amendment.new_end_date,
+        valueChange: Number(amendment.value_change),
+        notes: amendment.notes,
+      }));
     const currentContractValue = Number(contractResult.data.total_value);
     const originalContractValue = reconstruirValorOriginalContrato(
       currentContractValue,

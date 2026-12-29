@@ -27,7 +27,8 @@ SELECT extensions.ok(
       AND event_object_table = 'contract_amendments'
       AND trigger_name = 'trg_apply_contract_amendment'
       AND action_timing = 'AFTER'
-      AND event_manipulation = 'INSERT'
+      AND event_manipulation IN ('INSERT', 'UPDATE')
+    GROUP BY trigger_name HAVING count(*) = 2
   )
   AND NOT EXISTS (
     SELECT 1
@@ -36,22 +37,22 @@ SELECT extensions.ok(
       AND event_object_table = 'contract_amendments'
       AND trigger_name = 'trg_amend_apply'
   ),
-  'the legacy duplicate amendment trigger is absent'
+  'the canonical trigger covers formalized insert and draft formalization, legacy duplicate absent'
 );
 
 SELECT extensions.ok(
   pg_catalog.pg_get_functiondef(
     'public.fn_apply_contract_amendment()'::regprocedure
-  ) LIKE '%NEW.kind = ''prorrogacao''%'
+  ) LIKE '%v_kind = ''prorrogacao''%'
   AND pg_catalog.pg_get_functiondef(
     'public.fn_apply_contract_amendment()'::regprocedure
-  ) LIKE '%NEW.kind = ''acrescimo''%'
+  ) LIKE '%v_kind = ''acrescimo''%'
   AND pg_catalog.pg_get_functiondef(
     'public.fn_apply_contract_amendment()'::regprocedure
-  ) LIKE '%NEW.kind = ''supressao''%'
+  ) LIKE '%v_kind = ''supressao''%'
   AND pg_catalog.pg_get_functiondef(
     'public.fn_apply_contract_amendment()'::regprocedure
-  ) LIKE '%NEW.kind = ''outro''%',
+  ) LIKE '%v_kind = ''outro''%',
   'all four amendment types have explicit database validation'
 );
 
@@ -63,9 +64,9 @@ SELECT extensions.ok(
       AND table_name = 'contract_amendments'
       AND column_name = 'signed_at'
       AND data_type = 'date'
-      AND is_nullable = 'NO'
+      AND is_nullable = 'YES'
   ),
-  'the signed date is required and stored as a calendar date'
+  'the signed date is a calendar date, optional only while the amendment is a draft'
 );
 
 SELECT extensions.ok(
