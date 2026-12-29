@@ -9,7 +9,6 @@ import {
   ChevronUp,
   AlertTriangle,
   ClipboardCheck,
-  Download,
   Eye,
   FileText,
   LayoutList,
@@ -144,6 +143,8 @@ export function ContractItemsBalance(props: {
   tenantId: string;
   userId: string;
   autoOpen?: boolean;
+  /** Incrementado pelo menu contextual do contrato para exportar itens críticos. */
+  exportCriticalItemsSignal?: number;
 }) {
   const { selecionado } = useTenant();
   const { session } = useAuth();
@@ -331,15 +332,49 @@ export function ContractItemsBalance(props: {
     !erro &&
     itensCriticos.length > 0;
 
-  function exportarItensCriticos() {
-    if (!podeExportarCriticos || !inScope()) return;
+  const [exportarCriticosPendente, setExportarCriticosPendente] = useState(false);
+  const sinalExportacaoRef = useRef(props.exportCriticalItemsSignal ?? 0);
+
+  useEffect(() => {
+    const sinal = props.exportCriticalItemsSignal ?? 0;
+    if (sinal === sinalExportacaoRef.current) return;
+    sinalExportacaoRef.current = sinal;
+    setAberto(true);
+    setExportarCriticosPendente(true);
+  }, [props.exportCriticalItemsSignal]);
+
+  useEffect(() => {
+    if (!exportarCriticosPendente || loading || salvando) return;
+    if (erro) {
+      setExportarCriticosPendente(false);
+      toast.error("Não foi possível exportar os itens críticos. Tente novamente.");
+      return;
+    }
+    if (escopoCarregado !== escopoAtual) return;
+    setExportarCriticosPendente(false);
+    if (!podeExportarCriticos || !inScope()) {
+      toast.info("Nenhum item crítico para exportar neste contrato.");
+      return;
+    }
     try {
       baixarCsvItensCriticos({ numeroContrato: props.contract.number, itensCriticos });
       toast.success("Relatório de itens críticos exportado com sucesso!");
     } catch {
       toast.error("Não foi possível exportar os itens críticos. Tente novamente.");
     }
-  }
+    // inScope lê refs atuais; podeExportarCriticos já resume as guardas.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    erro,
+    escopoAtual,
+    escopoCarregado,
+    exportarCriticosPendente,
+    itensCriticos,
+    loading,
+    podeExportarCriticos,
+    props.contract.number,
+    salvando,
+  ]);
 
   const podeIniciarReposicao =
     props.contract.status === "vigente" &&
@@ -1505,17 +1540,7 @@ export function ContractItemsBalance(props: {
               <TabsTrigger value="orders">Ordens Emitidas (OFs)</TabsTrigger>
             </TabsList>
             <TabsContent value="items" className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={!podeExportarCriticos}
-                  onClick={exportarItensCriticos}
-                >
-                  <Download className="h-4 w-4" aria-hidden />
-                  Exportar itens críticos (CSV)
-                </Button>
+              <div className="flex flex-wrap items-center justify-end gap-2">
                 <div className="ml-auto flex flex-wrap items-center gap-2">
                   <span className="text-xs text-muted-foreground">Visualização</span>
                   <div role="group" aria-label="Densidade de visualização" className="flex gap-1">

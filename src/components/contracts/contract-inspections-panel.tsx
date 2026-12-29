@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   AlertTriangle,
-  BookOpen,
   CheckCircle2,
   ClipboardCheck,
   FileDown,
@@ -541,21 +540,14 @@ export function ContractInspectionsPanel(props: Props) {
             title="Livro Digital de Fiscalização Contratual (Lei nº 14.133/2021, art. 117)"
             rows={filtrados}
             columns={colunasCsv}
+            extraActions={[
+              {
+                label: baixandoLivro ? "Gerando Livro em PDF…" : "Livro em PDF (Art. 117)",
+                disabled: baixandoLivro || props.contratos.length === 0,
+                onSelect: () => void handleBaixarLivroConsolidado(),
+              },
+            ]}
           />
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={baixandoLivro || props.contratos.length === 0}
-            onClick={() => void handleBaixarLivroConsolidado()}
-          >
-            {baixandoLivro ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <BookOpen className="h-4 w-4" />
-            )}
-            Livro em PDF (Art. 117)
-          </Button>
           <Button
             onClick={() => abrirNovo(filtroContrato !== "todos" ? filtroContrato : undefined)}
             disabled={props.contratos.length === 0}

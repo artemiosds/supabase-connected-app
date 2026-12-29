@@ -152,16 +152,20 @@ describe("ContractInspectionsPanel — Emissão de PDF Timbrado (Art. 117)", () 
     mockBaixarPdfLivro.mockResolvedValue(undefined);
   });
 
-  it("exibe o botão de Livro em PDF (Art. 117) e o botão Termo PDF em cada card", async () => {
+  it("oferece o Livro em PDF (Art. 117) no menu Exportar e o botão Termo PDF em cada card", async () => {
     render(<ContractInspectionsPanel {...baseProps} />);
 
     await waitFor(() => {
       expect(screen.getByText("Atraso parcial na entrega do lote 04")).toBeInTheDocument();
     });
 
-    expect(screen.getByRole("button", { name: /Livro em PDF \(Art\. 117\)/i })).toBeInTheDocument();
-    const botoesTermo = screen.getAllByRole("button", { name: /Termo PDF/i });
-    expect(botoesTermo).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: /Termo PDF/i })).toHaveLength(2);
+    fireEvent.keyDown(screen.getByRole("button", { name: /Exportar relatório/i }), {
+      key: "ArrowDown",
+    });
+    expect(
+      await screen.findByRole("menuitem", { name: /Livro em PDF \(Art\. 117\)/i }),
+    ).toBeInTheDocument();
   });
 
   it("emite PDF individual timbrado ao clicar em Termo PDF de um registro", async () => {
@@ -202,7 +206,10 @@ describe("ContractInspectionsPanel — Emissão de PDF Timbrado (Art. 117)", () 
       expect(screen.getByText("Atraso parcial na entrega do lote 04")).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByRole("button", { name: /Livro em PDF \(Art\. 117\)/i }));
+    fireEvent.keyDown(screen.getByRole("button", { name: /Exportar relatório/i }), {
+      key: "ArrowDown",
+    });
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Livro em PDF \(Art\. 117\)/i }));
 
     expect(mockBaixarPdfLivro).not.toHaveBeenCalled();
     expect(mockToastError).toHaveBeenCalledWith(
@@ -225,7 +232,10 @@ describe("ContractInspectionsPanel — Emissão de PDF Timbrado (Art. 117)", () 
     });
     fireEvent.click(opcaoContrato);
 
-    fireEvent.click(screen.getByRole("button", { name: /Livro em PDF \(Art\. 117\)/i }));
+    fireEvent.keyDown(screen.getByRole("button", { name: /Exportar relatório/i }), {
+      key: "ArrowDown",
+    });
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Livro em PDF \(Art\. 117\)/i }));
 
     await waitFor(() => {
       expect(mockBaixarPdfLivro).toHaveBeenCalledTimes(1);

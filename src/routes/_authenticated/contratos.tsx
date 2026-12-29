@@ -35,6 +35,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -301,6 +302,7 @@ function Contratos() {
   const [historicosAbertos, setHistoricosAbertos] = useState<Record<string, boolean>>({});
   const [empenhosAbertos, setEmpenhosAbertos] = useState<Record<string, boolean>>({});
   const [pncpExportAbertoId, setPncpExportAbertoId] = useState<string | null>(null);
+  const [exportarCriticosSinais, setExportarCriticosSinais] = useState<Record<string, number>>({});
   const [saldoContratoId, setSaldoContratoId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
@@ -770,7 +772,7 @@ function Contratos() {
   );
   const paginaAditivos = useServerPage(
     vinculados,
-    dadosTenantAtual && aba === "aditivos" ? selecionado?.id : undefined,
+    dadosTenantAtual ? selecionado?.id : undefined,
     session?.user.id,
     busca,
     { table: "contract_amendments", kind: tipoAditivo, contract: contractFocusId },
@@ -844,6 +846,15 @@ function Contratos() {
                 filename: `contratos-a-vencer-90-dias-${new Date().toLocaleDateString("sv-SE")}`,
                 columns: colunasRelatorio90Dias,
                 rows: contratosAVencer90Dias,
+                disabled: loadingAtual || pendenteAtual || !!erroAtual,
+              } as never,
+              {
+                label: "Aditivos / histórico",
+                title: "Relatório de aditivos contratuais",
+                filename: `aditivos-${new Date().toISOString().slice(0, 10)}`,
+                columns: colunasAditivos,
+                rows: vinculados,
+                loadRows: paginaAditivos.exportRows,
                 disabled: loadingAtual || pendenteAtual || !!erroAtual,
               } as never,
             ]}
@@ -1438,11 +1449,22 @@ function Contratos() {
                             </DropdownMenuItem>
                           )}
                           <DropdownMenuSeparator />
-                          <DropdownMenuItem onSelect={() => setEspelhoPncpContrato(c)}>
-                            Espelho PNCP (Art. 94)
+                          <DropdownMenuLabel>Exportações do contrato</DropdownMenuLabel>
+                          <DropdownMenuItem
+                            onSelect={() =>
+                              setExportarCriticosSinais((atual) => ({
+                                ...atual,
+                                [c.id]: (atual[c.id] ?? 0) + 1,
+                              }))
+                            }
+                          >
+                            Itens críticos (CSV)
                           </DropdownMenuItem>
                           <DropdownMenuItem onSelect={() => setPncpExportAbertoId(c.id)}>
                             Exportar / pré-validar PNCP
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => setEspelhoPncpContrato(c)}>
+                            Espelho PNCP (Art. 94)
                           </DropdownMenuItem>
                           <DropdownMenuSeparator />
                           <DropdownMenuItem
@@ -1526,6 +1548,7 @@ function Contratos() {
                     />
                     <ContractItemsBalance
                       autoOpen={saldoContratoId === c.id}
+                      exportCriticalItemsSignal={exportarCriticosSinais[c.id] ?? 0}
                       contract={c}
                       tenantId={selecionado.id}
                       userId={session?.user.id ?? ""}
@@ -1600,14 +1623,6 @@ function Contratos() {
                   ))}
                 </SelectContent>
               </Select>
-              <ReportExportActions
-                title="Relatório de aditivos contratuais"
-                filename={`aditivos-${new Date().toISOString().slice(0, 10)}`}
-                columns={colunasAditivos}
-                rows={aditivosFiltrados}
-                loadRows={paginaAditivos.exportRows}
-                disabled={loadingAtual || pendenteAtual || !!erroAtual}
-              />
             </div>
           </div>
           {paginaAditivos.isError ? (

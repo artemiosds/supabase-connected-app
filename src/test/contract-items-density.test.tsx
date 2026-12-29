@@ -4,6 +4,8 @@ import { ContractItemsBalance } from "@/components/contracts/contract-items-bala
 
 vi.setConfig({ testTimeout: 20000 });
 
+const baixarCsvItensCriticos = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/critical-items-csv-export", () => ({ baixarCsvItensCriticos }));
 vi.mock("@/hooks/use-tenant", () => ({
   useTenant: () => ({ selecionado: { id: "tenant-1", nome: "Secretaria" } }),
 }));
@@ -102,6 +104,7 @@ afterEach(() => {
   cleanup();
   localStorage.removeItem(storageKey);
   vi.restoreAllMocks();
+  baixarCsvItensCriticos.mockClear();
 });
 
 describe("Densidade de itens contratuais", () => {
@@ -172,5 +175,29 @@ describe("Densidade de itens contratuais", () => {
       "aria-pressed",
       "true",
     );
+  });
+  it("exporta itens críticos pelo sinal do menu contextual, sem botão solto", async () => {
+    const props = {
+      contract: {
+        id: "contract-1",
+        number: "CT-001",
+        total_value: 200,
+        status: "vigente",
+        end_date: "2099-12-31",
+        process_id: null,
+      },
+      tenantId: "tenant-1",
+      userId: "user-1",
+      autoOpen: true,
+    };
+    const { rerender } = render(<ContractItemsBalance {...props} exportCriticalItemsSignal={0} />);
+    await screen.findByText("Luva de procedimento");
+    expect(
+      screen.queryByRole("button", { name: /Exportar itens críticos/ }),
+    ).not.toBeInTheDocument();
+    rerender(<ContractItemsBalance {...props} exportCriticalItemsSignal={1} />);
+    await vi.waitFor(() => expect(baixarCsvItensCriticos).toHaveBeenCalledTimes(1));
+    expect(baixarCsvItensCriticos.mock.calls[0]![0].numeroContrato).toBe("CT-001");
+    expect(baixarCsvItensCriticos.mock.calls[0]![0].itensCriticos).toHaveLength(1);
   });
 });

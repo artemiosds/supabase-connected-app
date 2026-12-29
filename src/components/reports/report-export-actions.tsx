@@ -28,6 +28,8 @@ export function ReportExportActions<Row>(
   props: ExportGroup<Row> & {
     groups?: readonly ExportGroup<never>[];
     onExportPdfOfficial?: () => Promise<void> | void;
+    /** Exportações distintas do mesmo escopo, no mesmo menu (ex.: PDF consolidado). */
+    extraActions?: readonly { label: string; disabled?: boolean; onSelect: () => void }[];
     pdfOfficialLabel?: string;
     gerandoPdfOfficial?: boolean;
   },
@@ -36,7 +38,9 @@ export function ReportExportActions<Row>(
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
   const groups = [props, ...(props.groups ?? [])] as ExportGroup<never>[];
-  const allDisabled = groups.every((group) => group.disabled || group.rows.length === 0);
+  const allDisabled =
+    groups.every((group) => group.disabled || group.rows.length === 0) &&
+    !(props.extraActions ?? []).some((action) => !action.disabled);
 
   async function exportar(group: ExportGroup<never>, tipo: "csv" | "xlsx" | "print") {
     if (pending.current) return;
@@ -113,6 +117,21 @@ export function ReportExportActions<Row>(
             </DropdownMenuItem>
           </div>
         ))}
+        {(props.extraActions ?? []).length > 0 && (
+          <>
+            <DropdownMenuSeparator />
+            {(props.extraActions ?? []).map((action) => (
+              <DropdownMenuItem
+                key={action.label}
+                disabled={action.disabled ?? false}
+                onSelect={action.onSelect}
+              >
+                <FileText className="h-4 w-4" aria-hidden />
+                {action.label}
+              </DropdownMenuItem>
+            ))}
+          </>
+        )}
         {props.onExportPdfOfficial && (
           <>
             <DropdownMenuSeparator />
