@@ -43,6 +43,8 @@ import { PrimusAiAssistant } from "@/components/ai/primus-ai-assistant";
 import { ModuleHelp } from "@/components/module-help";
 import { useAuth } from "@/hooks/use-auth";
 import { TenantProvider, useTenant } from "@/hooks/use-tenant";
+import { BasicModeProvider, useBasicMode } from "@/hooks/use-basic-mode";
+import { basicAllowedRoutes, basicMenuItems } from "@/lib/basic-mode";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -228,119 +230,121 @@ function LayoutAutenticado() {
   return (
     <TenantProvider>
       <TestDataVisibilityProvider>
-        <SidebarNavigationProvider>
-          <div className="flex min-h-screen bg-background">
-            <a
-              href="#conteudo-principal"
-              className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:rounded-md focus:bg-card focus:px-4 focus:py-3 focus:text-foreground focus:ring-2 focus:ring-ring"
-            >
-              Pular para o conteúdo
-            </a>
-            <DesktopSidebar />
-            <div className="flex min-w-0 flex-1 flex-col">
-              <Sheet open={menuMobileAberto} onOpenChange={setMenuMobileAberto}>
-                <header className="flex h-14 items-center justify-between gap-2 border-b bg-card px-3 md:gap-4 md:px-6">
-                  <div className="flex min-w-0 items-center gap-2">
-                    <SheetTrigger asChild>
+        <BasicModeProvider>
+          <SidebarNavigationProvider>
+            <div className="flex min-h-screen bg-background">
+              <a
+                href="#conteudo-principal"
+                className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:rounded-md focus:bg-card focus:px-4 focus:py-3 focus:text-foreground focus:ring-2 focus:ring-ring"
+              >
+                Pular para o conteúdo
+              </a>
+              <DesktopSidebar />
+              <div className="flex min-w-0 flex-1 flex-col">
+                <Sheet open={menuMobileAberto} onOpenChange={setMenuMobileAberto}>
+                  <header className="flex h-14 items-center justify-between gap-2 border-b bg-card px-3 md:gap-4 md:px-6">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <SheetTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="shrink-0 md:hidden"
+                          aria-label="Abrir menu de navegação"
+                        >
+                          <Menu className="h-5 w-5" aria-hidden />
+                        </Button>
+                      </SheetTrigger>
+                      <SeletorOrganizacao />
+                    </div>
+                    <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        aria-label="Buscar telas ou ações"
+                        aria-keyshortcuts="Control+K Meta+K"
+                        aria-haspopup="dialog"
+                        aria-expanded={paletaAberta}
+                        onClick={() => setPaletaAberta(true)}
+                        className="size-10 gap-2 rounded-lg border-border/60 bg-muted/30 p-0 text-xs text-muted-foreground hover:text-foreground xl:w-auto xl:px-3"
+                      >
+                        <Search className="h-4 w-4" aria-hidden />
+                        <span className="hidden xl:inline">Buscar telas ou ações...</span>
+                        <kbd className="pointer-events-none hidden h-5 select-none items-center rounded border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground xl:inline-flex">
+                          Ctrl/⌘ K
+                        </kbd>
+                      </Button>
+                      <PrimusAiAssistant />
+                      <SinoAlertas />
+                      <ThemeToggle />
+                      <AtalhoCentralSuporte />
+                      <div className="hidden items-center gap-2 rounded-lg border border-border/60 bg-muted/20 px-2 py-1 sm:flex">
+                        <span
+                          aria-hidden
+                          className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[11px] font-semibold text-primary ring-1 ring-primary/15"
+                        >
+                          {(session.user.email ?? "U").slice(0, 2).toUpperCase()}
+                        </span>
+                        <div className="min-w-0">
+                          <p
+                            className="max-w-[150px] truncate text-xs font-medium text-foreground"
+                            title={session.user.email ?? undefined}
+                          >
+                            {session.user.email}
+                          </p>
+                          <p className="text-[10px] leading-none text-muted-foreground">
+                            Sessão ativa
+                          </p>
+                        </div>
+                      </div>
                       <Button
                         type="button"
                         variant="ghost"
                         size="icon"
-                        className="shrink-0 md:hidden"
-                        aria-label="Abrir menu de navegação"
+                        className="size-9 shrink-0 text-muted-foreground hover:text-foreground"
+                        onClick={() => void signOut()}
+                        aria-label="Sair"
+                        title="Sair"
                       >
-                        <Menu className="h-5 w-5" aria-hidden />
+                        <LogOut className="h-4 w-4" aria-hidden />
                       </Button>
-                    </SheetTrigger>
-                    <SeletorOrganizacao />
-                  </div>
-                  <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      aria-label="Buscar telas ou ações"
-                      aria-keyshortcuts="Control+K Meta+K"
-                      aria-haspopup="dialog"
-                      aria-expanded={paletaAberta}
-                      onClick={() => setPaletaAberta(true)}
-                      className="size-10 gap-2 rounded-lg border-border/60 bg-muted/30 p-0 text-xs text-muted-foreground hover:text-foreground xl:w-auto xl:px-3"
-                    >
-                      <Search className="h-4 w-4" aria-hidden />
-                      <span className="hidden xl:inline">Buscar telas ou ações...</span>
-                      <kbd className="pointer-events-none hidden h-5 select-none items-center rounded border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground xl:inline-flex">
-                        Ctrl/⌘ K
-                      </kbd>
-                    </Button>
-                    <PrimusAiAssistant />
-                    <SinoAlertas />
-                    <ThemeToggle />
-                    <AtalhoCentralSuporte />
-                    <div className="hidden items-center gap-2 rounded-lg border border-border/60 bg-muted/20 px-2 py-1 sm:flex">
-                      <span
-                        aria-hidden
-                        className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[11px] font-semibold text-primary ring-1 ring-primary/15"
-                      >
-                        {(session.user.email ?? "U").slice(0, 2).toUpperCase()}
-                      </span>
-                      <div className="min-w-0">
-                        <p
-                          className="max-w-[150px] truncate text-xs font-medium text-foreground"
-                          title={session.user.email ?? undefined}
-                        >
-                          {session.user.email}
-                        </p>
-                        <p className="text-[10px] leading-none text-muted-foreground">
-                          Sessão ativa
-                        </p>
-                      </div>
                     </div>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="size-9 shrink-0 text-muted-foreground hover:text-foreground"
-                      onClick={() => void signOut()}
-                      aria-label="Sair"
-                      title="Sair"
-                    >
-                      <LogOut className="h-4 w-4" aria-hidden />
-                    </Button>
-                  </div>
-                </header>
-                <SheetContent
-                  side="left"
-                  className="flex w-[min(84vw,18rem)] flex-col gap-0 border-r border-sidebar-border bg-sidebar p-0 text-sidebar-foreground [&>button]:text-sidebar-foreground [&>button]:ring-offset-sidebar [&>button]:focus:ring-sidebar-ring [&>button[data-state=open]]:bg-sidebar-accent"
-                >
-                  <SheetHeader className="border-b border-sidebar-border py-4 pr-12 pl-5 text-left">
-                    <SheetTitle className="flex items-center gap-3 text-sidebar-foreground">
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
-                        <HeartPulse className="h-5 w-5" aria-hidden />
-                      </span>
-                      <span className="min-w-0">
-                        <span className="block text-sm font-semibold text-sidebar-foreground">
-                          Primus Gestão
+                  </header>
+                  <SheetContent
+                    side="left"
+                    className="flex w-[min(84vw,18rem)] flex-col gap-0 border-r border-sidebar-border bg-sidebar p-0 text-sidebar-foreground [&>button]:text-sidebar-foreground [&>button]:ring-offset-sidebar [&>button]:focus:ring-sidebar-ring [&>button[data-state=open]]:bg-sidebar-accent"
+                  >
+                    <SheetHeader className="border-b border-sidebar-border py-4 pr-12 pl-5 text-left">
+                      <SheetTitle className="flex items-center gap-3 text-sidebar-foreground">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
+                          <HeartPulse className="h-5 w-5" aria-hidden />
                         </span>
-                        <span className="block text-xs font-normal text-sidebar-foreground/70">
-                          Gestão de Fornecedores da Saúde
+                        <span className="min-w-0">
+                          <span className="block text-sm font-semibold text-sidebar-foreground">
+                            Primus Gestão
+                          </span>
+                          <span className="block text-xs font-normal text-sidebar-foreground/70">
+                            Gestão de Fornecedores da Saúde
+                          </span>
                         </span>
-                      </span>
-                    </SheetTitle>
-                  </SheetHeader>
-                  <MenuLateral onNavigate={() => setMenuMobileAberto(false)} />
-                </SheetContent>
-              </Sheet>
-              <main id="conteudo-principal" tabIndex={-1} className="min-w-0 flex-1 p-4 md:p-8">
-                <ConteudoPortal />
-              </main>
+                      </SheetTitle>
+                    </SheetHeader>
+                    <MenuLateral onNavigate={() => setMenuMobileAberto(false)} />
+                  </SheetContent>
+                </Sheet>
+                <main id="conteudo-principal" tabIndex={-1} className="min-w-0 flex-1 p-4 md:p-8">
+                  <ConteudoPortal />
+                </main>
+              </div>
+              <PaletaPortal
+                key={session.user.id}
+                aberto={paletaAberta}
+                onOpenChange={setPaletaAberta}
+              />
             </div>
-            <PaletaPortal
-              key={session.user.id}
-              aberto={paletaAberta}
-              onOpenChange={setPaletaAberta}
-            />
-          </div>
-        </SidebarNavigationProvider>
+          </SidebarNavigationProvider>
+        </BasicModeProvider>
       </TestDataVisibilityProvider>
     </TenantProvider>
   );
@@ -408,11 +412,18 @@ function PaletaPortal({
   onOpenChange: (aberto: boolean) => void;
 }) {
   const { selecionado, loading, supportAccess } = useTenant();
+  const { profile } = useBasicMode();
   const acessoPermitido =
     !loading && (!selecionado || getTenantAccessState(selecionado) === "allowed");
-  const rotasPermitidas = acessoPermitido
+  const rotasModulo = acessoPermitido
     ? filtrarItensMenu(selecionado, supportAccess).map((item) => item.para)
     : [];
+  // Busca orientada à ação: no modo básico ela só oferece as telas do menu
+  // curto (registros de contrato/documento continuam encontráveis).
+  const rotasBasicas = profile ? basicAllowedRoutes(profile) : null;
+  const rotasPermitidas = rotasBasicas
+    ? rotasModulo.filter((rota) => rotasBasicas.includes(rota))
+    : rotasModulo;
 
   return (
     <GlobalCommandPalette
@@ -467,6 +478,7 @@ function MenuLateral({
   }, [trackHistory, isPlatformStaff, pathname, navigate]);
 
   const allowedItems = filtrarItensMenu(selecionado, supportAccess);
+  const { profile: basicProfile, canToggle, toggle } = useBasicMode();
   const { preferences, update, ready, counts } = useSidebarNavigation();
   const { loading: tenantLoading } = useTenant();
   const personalNavigation =
@@ -493,6 +505,13 @@ function MenuLateral({
     });
   }, [trackHistory, ready, personalNavigation, activeItem, update]);
 
+  const modoBasico =
+    !!basicProfile && basicProfile !== "completo" && personalNavigation && !isPlatformStaff;
+  const itensBasicos = modoBasico
+    ? basicMenuItems(basicProfile).filter(
+        (item) => item.hash || allowedItems.some((permitido) => permitido.para === item.para),
+      )
+    : [];
   const favoriteItems = personalNavigation
     ? preferences.favorites.flatMap((path) => allowedItems.filter((item) => item.para === path))
     : [];
@@ -603,7 +622,8 @@ function MenuLateral({
           compact && "px-2",
         )}
       >
-        {personalNavigation &&
+        {!modoBasico &&
+          personalNavigation &&
           !isPlatformStaff &&
           allowedItems.some((item) => item.para === "/painel") &&
           compactTooltip(
@@ -664,7 +684,35 @@ function MenuLateral({
             {!compact && "Central de Suporte"}
           </Link>
         )}
-        {!compact && favoriteItems.length > 0 && (
+        {modoBasico &&
+          itensBasicos.map((item) => {
+            const Icone = itensMenu.find((menu) => menu.para === item.para)?.icone ?? ClipboardList;
+            const ativo = item.hash
+              ? pathname === "/painel" && window.location.hash === `#${item.hash}`
+              : pathname === item.para;
+            const link = (
+              <Link
+                key={`${item.para}-${item.rotulo}`}
+                to={item.para as never}
+                {...(item.hash ? { hash: item.hash } : {})}
+                onClick={onNavigate}
+                aria-label={item.rotulo}
+                aria-current={ativo ? "page" : undefined}
+                className={cn(
+                  "flex min-h-11 items-center gap-3 rounded-md px-2.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-sidebar-ring",
+                  compact && "justify-center px-0",
+                  ativo
+                    ? "bg-sidebar-accent font-semibold text-sidebar-accent-foreground ring-1 ring-sidebar-border"
+                    : "text-sidebar-foreground/85 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground",
+                )}
+              >
+                <Icone className="size-4 shrink-0" aria-hidden />
+                {!compact && <span className="min-w-0 flex-1 leading-snug">{item.rotulo}</span>}
+              </Link>
+            );
+            return compactTooltip(item.rotulo, link);
+          })}
+        {!modoBasico && !compact && favoriteItems.length > 0 && (
           <section className="space-y-1" aria-label="Favoritos">
             <p className="px-2 pt-2 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/70">
               Favoritos
@@ -672,50 +720,66 @@ function MenuLateral({
             {favoriteItems.map((item) => renderItem(item, "Favorito"))}
           </section>
         )}
-        {gruposMenu.map((grupo) => {
-          const itensDoGrupo = allowedItems.filter((item) => item.grupo === grupo.id);
-          if (itensDoGrupo.length === 0) return null;
-          const aberto =
-            compact || !preferences.closedGroups.includes(grupo.id) || activeGroup === grupo.id;
-          return (
-            <section key={grupo.id} className="space-y-1">
-              {compact ? (
-                <div className="mx-2 my-2 border-t border-sidebar-border" aria-hidden />
-              ) : (
-                <button
-                  type="button"
-                  aria-expanded={aberto}
-                  aria-disabled={activeGroup === grupo.id}
-                  onClick={() => {
-                    if (activeGroup === grupo.id) return;
-                    update((current) => ({
-                      ...current,
-                      closedGroups: current.closedGroups.includes(grupo.id)
-                        ? current.closedGroups.filter((id) => id !== grupo.id)
-                        : [...current.closedGroups, grupo.id],
-                    }));
-                  }}
-                  className="flex w-full items-center justify-between rounded px-2 pt-3 pb-1 text-left text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/70 hover:text-sidebar-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring"
-                >
-                  {grupo.rotulo}
-                  {aberto ? (
-                    <ChevronDown className="size-3.5" aria-hidden />
-                  ) : (
-                    <ChevronRight className="size-3.5" aria-hidden />
-                  )}
-                </button>
-              )}
-              {aberto && itensDoGrupo.map((item) => renderItem(item))}
-            </section>
-          );
-        })}
-        {!compact && recentItems.length > 0 && (
+        {!modoBasico &&
+          gruposMenu.map((grupo) => {
+            const itensDoGrupo = allowedItems.filter((item) => item.grupo === grupo.id);
+            if (itensDoGrupo.length === 0) return null;
+            const aberto =
+              compact || !preferences.closedGroups.includes(grupo.id) || activeGroup === grupo.id;
+            return (
+              <section key={grupo.id} className="space-y-1">
+                {compact ? (
+                  <div className="mx-2 my-2 border-t border-sidebar-border" aria-hidden />
+                ) : (
+                  <button
+                    type="button"
+                    aria-expanded={aberto}
+                    aria-disabled={activeGroup === grupo.id}
+                    onClick={() => {
+                      if (activeGroup === grupo.id) return;
+                      update((current) => ({
+                        ...current,
+                        closedGroups: current.closedGroups.includes(grupo.id)
+                          ? current.closedGroups.filter((id) => id !== grupo.id)
+                          : [...current.closedGroups, grupo.id],
+                      }));
+                    }}
+                    className="flex w-full items-center justify-between rounded px-2 pt-3 pb-1 text-left text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/70 hover:text-sidebar-foreground focus-visible:outline-2 focus-visible:outline-sidebar-ring"
+                  >
+                    {grupo.rotulo}
+                    {aberto ? (
+                      <ChevronDown className="size-3.5" aria-hidden />
+                    ) : (
+                      <ChevronRight className="size-3.5" aria-hidden />
+                    )}
+                  </button>
+                )}
+                {aberto && itensDoGrupo.map((item) => renderItem(item))}
+              </section>
+            );
+          })}
+        {!modoBasico && !compact && recentItems.length > 0 && (
           <details className="border-t border-sidebar-border pt-2">
             <summary className="cursor-pointer rounded px-2 py-2 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/70 focus-visible:outline-2 focus-visible:outline-sidebar-ring">
               Recentes
             </summary>
             {recentItems.map((item) => renderItem(item, "Recente"))}
           </details>
+        )}
+        {canToggle && personalNavigation && !isPlatformStaff && (
+          <button
+            type="button"
+            onClick={toggle}
+            aria-label={modoBasico ? "Ver sistema completo" : "Usar modo básico"}
+            title={modoBasico ? "Ver sistema completo" : "Usar modo básico"}
+            className={cn(
+              "mt-3 flex min-h-10 w-full items-center gap-3 rounded-md border border-sidebar-border px-2.5 text-sm font-medium text-sidebar-foreground/85 transition-colors hover:bg-sidebar-accent/60 focus-visible:outline-2 focus-visible:outline-sidebar-ring",
+              compact && "justify-center px-0",
+            )}
+          >
+            <LayoutDashboard className="size-4 shrink-0" aria-hidden />
+            {!compact && (modoBasico ? "Ver sistema completo" : "Usar modo básico")}
+          </button>
         )}
       </nav>
     </TooltipProvider>

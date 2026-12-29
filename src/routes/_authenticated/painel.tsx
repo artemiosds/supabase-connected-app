@@ -11,6 +11,10 @@ import {
   ClipboardList,
   FileText,
   Loader2,
+  MailPlus,
+  ReceiptText,
+  ScrollText,
+  Search,
   ShieldCheck,
   Truck,
   Users,
@@ -40,6 +44,8 @@ import {
 } from "@/lib/executive-dashboard-helper";
 import { useAuth } from "@/hooks/use-auth";
 import { useTenant } from "@/hooks/use-tenant";
+import { useBasicMode } from "@/hooks/use-basic-mode";
+import { basicHomeActions, type BasicActionId } from "@/lib/basic-mode";
 import { isCommercialModuleEnabled } from "@/lib/commercial-access";
 import { dataHojeLocalISO, formatarMoeda } from "@/lib/contratacao";
 import { carregarTodasAsPaginas, db } from "@/lib/db";
@@ -89,6 +95,8 @@ type ContratoPainel = {
   end_date: string;
   status: string;
   total_value: number;
+  manager_name: string | null;
+  inspector_name: string | null;
 };
 type GeradoPainel = {
   id: string;
@@ -135,6 +143,7 @@ function Painel() {
   const { session } = useAuth();
   const { selecionado, loading: carregandoTenant, bancoPendente, erro: erroTenant } = useTenant();
   const { showTestData, setShowTestData } = useTestDataVisibility();
+  const basicMode = useBasicMode();
   const [dados, setDados] = useState<DadosPainel | null>(null);
   const [loading, setLoading] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -174,6 +183,9 @@ function Painel() {
     : false;
   const moduloDocumentos = selecionado
     ? isCommercialModuleEnabled(selecionado.enabled_modules, "documentos")
+    : false;
+  const moduloContratos = selecionado
+    ? isCommercialModuleEnabled(selecionado.enabled_modules, "contratos")
     : false;
   const moduloProcessos = selecionado
     ? isCommercialModuleEnabled(selecionado.enabled_modules, "processos")
@@ -244,7 +256,9 @@ function Painel() {
           carregarTodasAsPaginas<ContratoPainel>((from, to) =>
             db
               .from("contracts")
-              .select("id, number, object, supplier_id, end_date, status, total_value")
+              .select(
+                "id, number, object, supplier_id, end_date, status, total_value, manager_name, inspector_name",
+              )
               .eq("tenant_id", tenantId)
               .order("id")
               .range(from, to),
@@ -410,6 +424,13 @@ function Painel() {
           empenhosAtivos: number;
           valorEmpenhado: number;
         } | null,
+        vencendo: [] as {
+          id: string;
+          number: string;
+          fornecedor: string;
+          dias: number;
+          responsavel: string | null;
+        }[],
       };
     }
 
@@ -525,6 +546,23 @@ function Painel() {
         prontidao: dados.prontidao,
       } satisfies Indicadores,
       radarGestor,
+      vencendo: contratosVigentes
+        .map((contrato) => ({
+          id: contrato.id,
+          number: contrato.number,
+          fornecedor:
+            fornecedoresVisiveis.find((f) => f.id === contrato.supplier_id)?.trade_name ||
+            fornecedoresVisiveis.find((f) => f.id === contrato.supplier_id)?.legal_name ||
+            "Fornecedor não informado",
+          dias: Math.round(
+            (Date.parse(`${contrato.end_date}T12:00:00`) - Date.parse(`${dados.hoje}T12:00:00`)) /
+              86_400_000,
+          ),
+          responsavel: contrato.manager_name || contrato.inspector_name,
+        }))
+        .filter((contrato) => contrato.dias <= 90)
+        .sort((a, b) => a.dias - b.dias)
+        .slice(0, 5),
       registrosTesteOcultos:
         (moduloFornecedores ? particaoFornecedores.hiddenCount : 0) +
         particaoDocumentos.hiddenCount +
@@ -543,6 +581,130 @@ function Painel() {
         <Loader2 className="h-6 w-6 animate-spin" />
       </div>
     );
+
+  // Modo Básico (Fase 1): entrada por tarefa, sem painel gerencial.
+  // Gestor/admin alternam para o sistema completo no menu lateral.
+  if (basicMode.profile && basicMode.profile !== "completo" && selecionado) {
+    const icones: Record<BasicActionId, typeof MailPlus> = {
+      "emitir-oficio": MailPlus,
+      "fazer-aditivo": ScrollText,
+      "gerar-documento": FileText,
+      "consultar-contrato": Search,
+      "ver-vencimentos": CalendarClock,
+      "resolver-pendencias": ClipboardList,
+      "cadastrar-fornecedor": Truck,
+      "registrar-empenho": ReceiptText,
+    };
+    const acoes = basicHomeActions({
+      canCreateDocuments: basicMode.canCreateDocuments,
+      canCreateSuppliers: basicMode.canCreateSuppliers,
+      contracts: basicMode.contractCapabilities,
+      modules: {
+        documentos: moduloDocumentos,
+        contratos: moduloContratos,
+        fornecedores: moduloFornecedores,
+      },
+    });
+    return (
+      <div className="mx-auto w-full max-w-5xl space-y-8 pb-10">
+        <header className="space-y-2">
+          <h1 className="text-3xl font-bold tracking-tight">O que você precisa fazer?</h1>
+          <p className="text-base text-muted-foreground">
+            {selecionado.nome} — escolha uma tarefa para começar.
+          </p>
+        </header>
+        {erro && (
+          <Alert>
+            <AlertTitle>Algumas informações não carregaram</AlertTitle>
+            <AlertDescription>{erro}</AlertDescription>
+          </Alert>
+        )}
+        <section aria-label="Tarefas" className="grid gap-3 sm:grid-cols-2">
+          {acoes.map((acao) => {
+            const Icone = icones[acao.id];
+            return (
+              <Link
+                key={acao.id}
+                to={acao.para as never}
+                {...(acao.search ? { search: acao.search as never } : {})}
+                {...(acao.hash ? { hash: acao.hash } : {})}
+                className="group flex min-h-20 items-center gap-4 rounded-2xl border bg-card px-5 py-4 shadow-sm transition-colors hover:border-primary/40 hover:bg-primary/[0.03] focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                  <Icone className="size-5" aria-hidden />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-base font-semibold">{acao.rotulo}</span>
+                  <span className="mt-0.5 block text-sm text-muted-foreground">
+                    {acao.descricao}
+                  </span>
+                </span>
+                <ArrowRight
+                  className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5"
+                  aria-hidden
+                />
+              </Link>
+            );
+          })}
+        </section>
+        {session?.user.id && (
+          <MyTasks
+            key={`${selecionado.id}:${session.user.id}`}
+            tenantId={selecionado.id}
+            userId={session.user.id}
+            showTestData={showTestData}
+          />
+        )}
+        <section aria-labelledby="vencendo-titulo" className="space-y-3">
+          <h2 id="vencendo-titulo" className="text-xl font-semibold tracking-tight">
+            Vencendo em breve
+          </h2>
+          {loading ? (
+            <Skeleton className="h-16 w-full rounded-2xl" />
+          ) : derivado.vencendo.length === 0 ? (
+            <p className="rounded-2xl border bg-card px-5 py-4 text-sm text-muted-foreground">
+              Nenhum contrato vencendo nos próximos 90 dias.
+            </p>
+          ) : (
+            <ul className="divide-y rounded-2xl border bg-card">
+              {derivado.vencendo.map((contrato) => (
+                <li key={contrato.id}>
+                  <Link
+                    to="/contratos"
+                    search={{ contrato: contrato.id } as never}
+                    className="flex flex-wrap items-center justify-between gap-2 px-5 py-4 hover:bg-primary/[0.03] focus-visible:outline-2 focus-visible:outline-ring"
+                  >
+                    <span className="min-w-0">
+                      <span className="block font-semibold">Contrato {contrato.number}</span>
+                      <span className="block truncate text-sm text-muted-foreground">
+                        {contrato.fornecedor}
+                        {contrato.responsavel ? ` · Responsável: ${contrato.responsavel}` : ""}
+                      </span>
+                    </span>
+                    <span
+                      className={
+                        contrato.dias < 0
+                          ? "font-semibold text-destructive"
+                          : contrato.dias <= 30
+                            ? "font-semibold text-amber-700 dark:text-amber-400"
+                            : "text-sm text-muted-foreground"
+                      }
+                    >
+                      {contrato.dias < 0
+                        ? `Vencido há ${Math.abs(contrato.dias)} dia(s)`
+                        : contrato.dias === 0
+                          ? "Vence hoje"
+                          : `Vence em ${contrato.dias} dia(s)`}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+    );
+  }
 
   const metricas = [
     {

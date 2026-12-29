@@ -1,0 +1,147 @@
+import { describe, expect, it } from "vitest";
+import {
+  basicAllowedRoutes,
+  basicHomeActions,
+  basicMenuItems,
+  classifyBasicProfile,
+  type BasicActionCapabilities,
+} from "@/lib/basic-mode";
+import { NO_CONTRACT_CAPABILITIES } from "@/lib/contract-permissions";
+
+const MODULOS = { documentos: true, contratos: true, fornecedores: true };
+
+function caps(parcial: Partial<BasicActionCapabilities> = {}): BasicActionCapabilities {
+  return {
+    canCreateDocuments: true,
+    canCreateSuppliers: true,
+    contracts: {
+      ...NO_CONTRACT_CAPABILITIES,
+      contractsView: true,
+      amendmentsCreate: true,
+      commitmentsCreate: true,
+      documentsGenerate: true,
+    },
+    modules: MODULOS,
+    ...parcial,
+  };
+}
+
+describe("classifyBasicProfile", () => {
+  it("administrador e plataforma veem o sistema completo", () => {
+    expect(classifyBasicProfile(["admin"])).toBe("completo");
+    expect(classifyBasicProfile(["operator"], { isPlatformAdmin: true })).toBe("completo");
+  });
+
+  it("gestor, pregoeiro e fiscal usam a entrada simples ampliada", () => {
+    expect(classifyBasicProfile(["manager"])).toBe("gestor");
+    expect(classifyBasicProfile(["pregoeiro"])).toBe("gestor");
+    expect(classifyBasicProfile(["fiscal"])).toBe("gestor");
+  });
+
+  it("operador, consulta, operador-contratos e papel personalizado são básicos", () => {
+    expect(classifyBasicProfile(["operator"])).toBe("basico");
+    expect(classifyBasicProfile(["viewer"])).toBe("basico");
+    expect(classifyBasicProfile(["operador-contratos"])).toBe("basico");
+    expect(classifyBasicProfile(["papel-da-equipe"])).toBe("basico");
+    expect(classifyBasicProfile([])).toBe("basico");
+  });
+
+  it("papel mais alto vence quando há vários vínculos de papel", () => {
+    expect(classifyBasicProfile(["operator", "manager"])).toBe("gestor");
+    expect(classifyBasicProfile(["manager", "admin"])).toBe("completo");
+  });
+
+  it("carregando (null) não classifica nem esconde menu", () => {
+    expect(classifyBasicProfile(null)).toBeNull();
+  });
+});
+
+describe("basicMenuItems", () => {
+  it("operador tem no máximo 5 itens, sem módulo avançado", () => {
+    const itens = basicMenuItems("basico");
+    expect(itens.map((i) => i.rotulo)).toEqual([
+      "Início",
+      "Ofícios",
+      "Contratos",
+      "Documentos",
+      "Minhas pendências",
+    ]);
+    const rotas = itens.map((i) => i.para);
+    for (const avancada of [
+      "/pca",
+      "/fluxos",
+      "/usuarios",
+      "/organizacoes",
+      "/configuracoes",
+      "/historico",
+      "/relatorios",
+      "/processos",
+    ]) {
+      expect(rotas).not.toContain(avancada);
+    }
+  });
+
+  it("gestor ganha fornecedores e relatórios, sem administração", () => {
+    const rotas = basicMenuItems("gestor").map((i) => i.para);
+    expect(rotas).toContain("/fornecedores");
+    expect(rotas).toContain("/relatorios");
+    expect(rotas).not.toContain("/usuarios");
+    expect(rotas).not.toContain("/configuracoes");
+  });
+
+  it("completo não usa menu curto e busca sem restrição visual", () => {
+    expect(basicMenuItems("completo")).toEqual([]);
+    expect(basicAllowedRoutes("completo")).toBeNull();
+    expect(basicAllowedRoutes("basico")).toEqual([
+      "/painel",
+      "/oficios",
+      "/contratos",
+      "/documentos",
+    ]);
+  });
+});
+
+describe("basicHomeActions", () => {
+  it("operador com permissões vê as tarefas do dia a dia", () => {
+    expect(basicHomeActions(caps()).map((a) => a.id)).toEqual([
+      "emitir-oficio",
+      "fazer-aditivo",
+      "gerar-documento",
+      "consultar-contrato",
+      "ver-vencimentos",
+      "resolver-pendencias",
+      "cadastrar-fornecedor",
+      "registrar-empenho",
+    ]);
+  });
+
+  it("consulta sem escrita só consulta e resolve pendências", () => {
+    const ids = basicHomeActions(
+      caps({
+        canCreateDocuments: false,
+        canCreateSuppliers: false,
+        contracts: { ...NO_CONTRACT_CAPABILITIES, contractsView: true },
+      }),
+    ).map((a) => a.id);
+    expect(ids).toEqual(["consultar-contrato", "ver-vencimentos", "resolver-pendencias"]);
+  });
+
+  it("módulo desligado remove a ação correspondente", () => {
+    const ids = basicHomeActions(
+      caps({ modules: { documentos: false, contratos: true, fornecedores: false } }),
+    ).map((a) => a.id);
+    expect(ids).not.toContain("emitir-oficio");
+    expect(ids).not.toContain("gerar-documento");
+    expect(ids).not.toContain("cadastrar-fornecedor");
+    expect(ids).toContain("fazer-aditivo");
+  });
+
+  it("capacidade desconhecida não esconde ação (backend decide)", () => {
+    const ids = basicHomeActions(
+      caps({ canCreateDocuments: null, canCreateSuppliers: null, contracts: null }),
+    ).map((a) => a.id);
+    expect(ids).toContain("emitir-oficio");
+    expect(ids).toContain("fazer-aditivo");
+    expect(ids).toContain("cadastrar-fornecedor");
+  });
+});
