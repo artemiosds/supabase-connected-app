@@ -1616,7 +1616,9 @@ function Fornecedores() {
               ))}
             </nav>
             <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
+              <div
+                className={consultaCnpj ? "min-w-0 space-y-2 sm:col-span-2" : "min-w-0 space-y-2"}
+              >
                 <Label htmlFor="fornecedor-cnpj">CNPJ (opcional)</Label>
                 <Input
                   id="fornecedor-cnpj"
@@ -1624,6 +1626,7 @@ function Fornecedores() {
                   onChange={(e) => atualizarCampo("cnpj", formatarCnpj(e.target.value))}
                   placeholder="00.000.000/0000-00"
                   autoComplete="off"
+                  className={consultaCnpj ? "sm:max-w-md" : undefined}
                 />
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="text-xs text-muted-foreground">
@@ -1640,49 +1643,60 @@ function Fornecedores() {
                     {consultandoCnpj ? "Consultando..." : "Consultar e preencher"}
                   </Button>
                 </div>
-                {consultaCnpj?.registration_status && (
-                  <Badge
-                    variant="outline"
-                    className={
-                      /ATIVA/i.test(consultaCnpj.registration_status)
-                        ? "border-emerald-600 text-emerald-700"
-                        : /SUSPENSA/i.test(consultaCnpj.registration_status)
-                          ? "border-amber-600 text-amber-700"
-                          : /INAPTA|BAIXADA|NULA/i.test(consultaCnpj.registration_status)
-                            ? "border-destructive text-destructive"
-                            : "border-muted-foreground text-muted-foreground"
-                    }
-                  >
-                    Situação cadastral: {consultaCnpj.registration_status}
-                  </Badge>
+                {(consultaCnpj?.registration_status ||
+                  (consultaCnpj &&
+                    (consultaCnpj.mei_optante === true ||
+                      (consultaCnpj.simples_optante !== null &&
+                        consultaCnpj.simples_optante !== undefined)))) && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {consultaCnpj?.registration_status && (
+                      <Badge
+                        variant="outline"
+                        className={
+                          /ATIVA/i.test(consultaCnpj.registration_status)
+                            ? "border-emerald-600 text-emerald-700"
+                            : /SUSPENSA/i.test(consultaCnpj.registration_status)
+                              ? "border-amber-600 text-amber-700"
+                              : /INAPTA|BAIXADA|NULA/i.test(consultaCnpj.registration_status)
+                                ? "border-destructive text-destructive"
+                                : "border-muted-foreground text-muted-foreground"
+                        }
+                      >
+                        Situação cadastral: {consultaCnpj.registration_status}
+                      </Badge>
+                    )}
+                    {consultaCnpj &&
+                      (consultaCnpj.mei_optante === true ||
+                        (consultaCnpj.simples_optante !== null &&
+                          consultaCnpj.simples_optante !== undefined)) && (
+                        <Badge
+                          variant="outline"
+                          className={
+                            consultaCnpj.mei_optante || consultaCnpj.simples_optante
+                              ? "border-emerald-600 text-emerald-700"
+                              : "border-muted-foreground text-muted-foreground"
+                          }
+                        >
+                          {consultaCnpj.mei_optante
+                            ? "MEI (SIMEI — LC 123/2006)"
+                            : consultaCnpj.simples_optante
+                              ? "Simples Nacional (LC 123/2006)"
+                              : "Regime Normal (Não optante Simples)"}
+                        </Badge>
+                      )}
+                  </div>
                 )}
-                {consultaCnpj &&
-                  (consultaCnpj.mei_optante === true ||
-                    (consultaCnpj.simples_optante !== null &&
-                      consultaCnpj.simples_optante !== undefined)) && (
-                    <Badge
-                      variant="outline"
-                      className={
-                        consultaCnpj.mei_optante || consultaCnpj.simples_optante
-                          ? "border-emerald-600 text-emerald-700"
-                          : "border-muted-foreground text-muted-foreground"
-                      }
-                    >
-                      {consultaCnpj.mei_optante
-                        ? "MEI (SIMEI — LC 123/2006)"
-                        : consultaCnpj.simples_optante
-                          ? "Simples Nacional (LC 123/2006)"
-                          : "Regime Normal (Não optante Simples)"}
-                    </Badge>
-                  )}
                 {consultaCnpj && (
-                  <details open className="rounded-md border bg-muted/20 p-3 text-sm">
-                    <summary className="cursor-pointer font-medium">
+                  <details
+                    open
+                    className="@container min-w-0 rounded-md border bg-muted/20 p-3 text-sm"
+                  >
+                    <summary className="cursor-pointer font-medium [overflow-wrap:anywhere]">
                       Comprovante de Inscrição e de Situação Cadastral + QSA (Padrão RFB)
                     </summary>
                     <div className="mt-3 space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2 rounded border bg-background p-2.5">
-                        <div className="space-y-0.5">
+                        <div className="min-w-0 space-y-0.5">
                           <p className="text-xs font-semibold uppercase tracking-wide text-foreground">
                             República Federativa do Brasil · Cadastro Nacional da Pessoa Jurídica
                           </p>
@@ -1692,7 +1706,7 @@ function Fornecedores() {
                             {new Date(consultaCnpj.consulted_at).toLocaleString("pt-BR")}
                           </p>
                         </div>
-                        <div className="flex flex-wrap gap-1.5">
+                        <div className="flex max-w-full flex-wrap gap-1.5">
                           <Button
                             type="button"
                             size="sm"
@@ -1769,25 +1783,25 @@ function Fornecedores() {
                         </div>
                       </div>
 
-                      <div className="grid gap-2 rounded border bg-background p-2.5 sm:grid-cols-3">
-                        <div>
+                      <div className="grid gap-2 rounded border bg-background p-2.5 @md:grid-cols-2 @2xl:grid-cols-3">
+                        <div className="min-w-0">
                           <p className="text-xs uppercase text-muted-foreground">
                             Número de Inscrição
                           </p>
-                          <p className="font-mono font-semibold">
+                          <p className="font-mono font-semibold [overflow-wrap:anywhere]">
                             {formatarCnpj(consultaCnpj.cnpj ?? "")} ·{" "}
                             {normalizarCnpj(consultaCnpj.cnpj ?? "").slice(8, 12) === "0001"
                               ? "MATRIZ"
                               : "FILIAL"}
                           </p>
                         </div>
-                        <div>
+                        <div className="min-w-0">
                           <p className="text-xs uppercase text-muted-foreground">
                             Data de Abertura
                           </p>
                           <p>{consultaCnpj.opening_date ?? "—"}</p>
                         </div>
-                        <div>
+                        <div className="min-w-0">
                           <p className="text-xs uppercase text-muted-foreground">
                             Situação Cadastral
                           </p>
@@ -1800,36 +1814,38 @@ function Fornecedores() {
                         </div>
                       </div>
 
-                      <div className="grid gap-2 rounded border bg-background p-2.5 sm:grid-cols-2">
-                        <div>
+                      <div className="grid gap-2 rounded border bg-background p-2.5 @md:grid-cols-2">
+                        <div className="min-w-0">
                           <p className="text-xs uppercase text-muted-foreground">
                             Nome Empresarial (Razão Social)
                           </p>
-                          <p className="font-medium break-words">
+                          <p className="font-medium [overflow-wrap:anywhere]">
                             {consultaCnpj.legal_name ?? "—"}
                           </p>
                         </div>
-                        <div>
+                        <div className="min-w-0">
                           <p className="text-xs uppercase text-muted-foreground">
                             Nome de Fantasia · Porte
                           </p>
-                          <p className="break-words">
+                          <p className="[overflow-wrap:anywhere]">
                             {[consultaCnpj.trade_name ?? "********", consultaCnpj.company_size]
                               .filter(Boolean)
                               .join(" · ")}
                           </p>
                         </div>
-                        <div>
+                        <div className="min-w-0">
                           <p className="text-xs uppercase text-muted-foreground">
                             Natureza Jurídica
                           </p>
-                          <p className="break-words">{consultaCnpj.legal_nature ?? "—"}</p>
+                          <p className="[overflow-wrap:anywhere]">
+                            {consultaCnpj.legal_nature ?? "—"}
+                          </p>
                         </div>
-                        <div>
+                        <div className="min-w-0">
                           <p className="text-xs uppercase text-muted-foreground">
                             Capital Social · Simples / MEI
                           </p>
-                          <p className="break-words">
+                          <p className="[overflow-wrap:anywhere]">
                             {[
                               consultaCnpj.share_capital === null
                                 ? null
@@ -1849,11 +1865,11 @@ function Fornecedores() {
                               .join(" · ") || "—"}
                           </p>
                         </div>
-                        <div>
+                        <div className="min-w-0">
                           <p className="text-xs uppercase text-muted-foreground">
                             Endereço Completo (Logradouro, Bairro, CEP, Município/UF)
                           </p>
-                          <p className="break-words">
+                          <p className="[overflow-wrap:anywhere]">
                             {[
                               [
                                 consultaCnpj.street,
@@ -1870,11 +1886,11 @@ function Fornecedores() {
                               .join(" — ") || "—"}
                           </p>
                         </div>
-                        <div>
+                        <div className="min-w-0">
                           <p className="text-xs uppercase text-muted-foreground">
                             Telefone · E-mail · Motivo da Situação
                           </p>
-                          <p className="break-words">
+                          <p className="[overflow-wrap:anywhere]">
                             {[
                               consultaCnpj.contact_phone,
                               consultaCnpj.contact_email,
@@ -1885,11 +1901,11 @@ function Fornecedores() {
                           </p>
                         </div>
                         {consultaCnpj.main_activity && (
-                          <div className="sm:col-span-2">
+                          <div className="min-w-0 @md:col-span-2">
                             <p className="text-xs uppercase text-muted-foreground">
                               Atividade Econômica Principal (CNAE)
                             </p>
-                            <p className="break-words">
+                            <p className="[overflow-wrap:anywhere]">
                               {[
                                 consultaCnpj.main_activity.code,
                                 consultaCnpj.main_activity.description,
@@ -1909,7 +1925,7 @@ function Fornecedores() {
                           </p>
                           <ul className="list-inside list-disc space-y-1 text-xs">
                             {consultaCnpj.secondary_activities.map((item, index) => (
-                              <li key={item.code ?? index}>
+                              <li key={item.code ?? index} className="[overflow-wrap:anywhere]">
                                 {[item.code, item.description].filter(Boolean).join(" — ")}
                               </li>
                             ))}
@@ -1922,10 +1938,12 @@ function Fornecedores() {
                           registro(s)
                         </p>
                         {consultaCnpj.partners.length ? (
-                          <ul className="grid gap-2 sm:grid-cols-2">
+                          <ul className="grid gap-2 @md:grid-cols-2">
                             {consultaCnpj.partners.map((partner, index) => (
-                              <li key={index} className="rounded border bg-background p-2">
-                                <p className="font-medium">{partner.name}</p>
+                              <li key={index} className="min-w-0 rounded border bg-background p-2">
+                                <p className="font-medium [overflow-wrap:anywhere]">
+                                  {partner.name}
+                                </p>
                                 {(partner.qualification || partner.age_range) && (
                                   <p className="text-xs text-muted-foreground">
                                     {[partner.qualification, partner.age_range]
