@@ -47,6 +47,7 @@ import {
 import { toast } from "sonner";
 import { ReportExportActions } from "@/components/reports/report-export-actions";
 import { DocumentExpiryCockpit } from "@/components/documents/document-expiry-cockpit";
+import { GuidedDocumentActions } from "@/components/documents/guided-document-actions";
 import { OfficialDossierDetailSheet } from "@/components/documents/official-dossier-detail-sheet";
 import { SupplierComplianceSheet } from "@/components/documents/supplier-compliance-sheet";
 import { UnifiedDossiersTab } from "@/components/documents/unified-dossiers-tab";
@@ -1226,6 +1227,10 @@ function Documentos() {
     useState<FinalidadeDocumento>("oficio-notificacao");
   const [erroGeracao, setErroGeracao] = useState<string | null>(null);
   const atalhoNovoDocumentoConsumidoRef = useRef(false);
+  // No guiado, gerar exige clique explícito em "Gerar documento" (passo 3).
+  // Qualquer outro envio do formulário (Enter, ativação residual do clique
+  // em "Continuar") nunca gera.
+  const intencaoGerarGuiadoRef = useRef(false);
   const [modeloSelecionado, setModeloSelecionado] = useState("");
   const [processoGeracao, setProcessoGeracao] = useState("");
   const [contratoGeracao, setContratoGeracao] = useState("");
@@ -2912,6 +2917,11 @@ function Documentos() {
       setPassoGeracao((passo) => (passo === 1 ? 2 : 3));
       return;
     }
+    if (guiadoGeracao && !intencaoGerarGuiadoRef.current) {
+      // Envio sem clique explícito em "Gerar documento": não gera.
+      return;
+    }
+    intencaoGerarGuiadoRef.current = false;
     if (guiadoGeracao && !modeloDoGerador) {
       setErroGeracao(
         "Escolha um modelo aprovado para gerar o documento oficial. Modelo em rascunho ou arquivado não gera.",
@@ -6242,16 +6252,26 @@ function Documentos() {
                   Voltar
                 </Button>
               )}
-              {guiadoGeracao && passoGeracao < 3 ? (
-                <Button
-                  type="button"
-                  disabled={passoGeracao === 1 && !modeloDoGerador}
-                  title={
+              {guiadoGeracao ? (
+                <GuidedDocumentActions
+                  passo={passoGeracao}
+                  continuarDesabilitado={passoGeracao === 1 && !modeloDoGerador}
+                  continuarTitulo={
                     passoGeracao === 1 && !modeloDoGerador
                       ? "Escolha um modelo aprovado para continuar"
                       : undefined
                   }
-                  onClick={() => {
+                  gerando={salvandoGerado}
+                  gerarDesabilitado={
+                    !modeloDoGerador ||
+                    (processoGeracao || contratoGeracao
+                      ? !modeloSelecionado ||
+                        camposDoModelo.some(
+                          (campo) => campo.required && !camposComplementares[campo.key]?.trim(),
+                        )
+                      : !tituloGerado.trim() || !conteudoGerado.trim())
+                  }
+                  onContinuar={() => {
                     if (passoGeracao === 1 && !modeloDoGerador) {
                       setErroGeracao(
                         "Escolha um modelo aprovado para continuar. Modelo em rascunho ou arquivado não gera documento oficial.",
@@ -6277,15 +6297,16 @@ function Documentos() {
                     setErroGeracao(null);
                     setPassoGeracao((passo) => (passo === 1 ? 2 : 3));
                   }}
-                >
-                  Continuar
-                </Button>
+                  onGerarIntent={() => {
+                    intencaoGerarGuiadoRef.current = true;
+                  }}
+                />
               ) : (
                 <Button
+                  key="gerar-rascunho"
                   type="submit"
                   disabled={
                     salvandoGerado ||
-                    (guiadoGeracao && !modeloDoGerador) ||
                     (processoGeracao || contratoGeracao
                       ? !modeloSelecionado ||
                         camposDoModelo.some(
@@ -6299,7 +6320,7 @@ function Documentos() {
                   ) : (
                     <FilePlus2 className="h-4 w-4" />
                   )}{" "}
-                  {guiadoGeracao ? "Gerar documento" : "Gerar rascunho"}
+                  Gerar rascunho
                 </Button>
               )}
             </DialogFooter>
