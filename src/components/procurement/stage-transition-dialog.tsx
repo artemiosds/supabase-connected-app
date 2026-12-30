@@ -13,7 +13,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { ETAPAS, proximaEtapa, type EtapaId } from "@/lib/contratacao";
+import { nomeEtapaModalidade, proximaEtapaAplicavel, type EtapaId } from "@/lib/contratacao";
 import {
   validarTransicaoEtapa,
   type ContextoValidacaoExtra,
@@ -77,11 +77,11 @@ export function StageTransitionDialog({
 
   if (!processo) return null;
 
-  const destino = proximaEtapa(processo.stage);
+  const destino = proximaEtapaAplicavel(processo.modality, processo.stage, itensChecklist);
   if (!destino) return null;
 
-  const etapaAtualObj = ETAPAS.find((e) => e.id === processo.stage);
-  const etapaDestinoObj = ETAPAS.find((e) => e.id === destino);
+  const etapaAtualNome = nomeEtapaModalidade(processo.modality, processo.stage);
+  const etapaDestinoNome = nomeEtapaModalidade(processo.modality, destino);
 
   const validacao = validarTransicaoEtapa(
     {
@@ -132,14 +132,14 @@ export function StageTransitionDialog({
               <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
                 Etapa atual
               </p>
-              <p className="font-medium">{etapaAtualObj?.nome ?? processo.stage}</p>
+              <p className="font-medium">{etapaAtualNome}</p>
             </div>
             <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground" />
             <div className="text-right">
               <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
                 Próxima etapa
               </p>
-              <p className="font-semibold text-primary">{etapaDestinoObj?.nome ?? destino}</p>
+              <p className="font-semibold text-primary">{etapaDestinoNome}</p>
             </div>
           </div>
 

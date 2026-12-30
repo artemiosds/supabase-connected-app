@@ -1,4 +1,10 @@
-import { ETAPAS, MODALIDADES, type EtapaId } from "@/lib/contratacao";
+import {
+  MODALIDADES,
+  etapasAplicaveisProcesso,
+  nomeEtapaModalidade,
+  proximaEtapaAplicavel,
+  type EtapaId,
+} from "@/lib/contratacao";
 import { LIMITES_LEI_14133 } from "@/lib/tenant-settings-helpers";
 
 export type ModalidadeId = keyof typeof MODALIDADES;
@@ -78,12 +84,11 @@ export function calcularProgressoFluxoProcesso(
   stage: EtapaId,
   itensChecklist: readonly ItemChecklistEtapa[],
   status?: string,
+  modalidade = "outro",
 ): ProgressoFluxoProcesso {
-  const totalEtapas = ETAPAS.length;
-  const idxAtual = Math.max(
-    0,
-    ETAPAS.findIndex((e) => e.id === stage),
-  );
+  const aplicaveis = etapasAplicaveisProcesso(modalidade, stage, itensChecklist).etapas;
+  const totalEtapas = aplicaveis.length;
+  const idxAtual = Math.max(0, aplicaveis.indexOf(stage));
   const concluidoGeral = status === "concluido";
   const etapaAtualNumero = idxAtual + 1;
   const percentualFluxo = concluidoGeral ? 100 : Math.round(((idxAtual + 1) / totalEtapas) * 100);
@@ -103,14 +108,11 @@ export function calcularProgressoFluxoProcesso(
   const percentualChecklistGeral =
     totalGeral > 0 ? Math.round((concluidosGeral / totalGeral) * 100) : 0;
 
-  const etapasStatus: StatusEtapaStepper[] = ETAPAS.map((e, idx) => {
-    if (concluidoGeral || idx < idxAtual) {
-      return { id: e.id, nome: e.nome, estado: "concluida" };
-    }
-    if (idx === idxAtual) {
-      return { id: e.id, nome: e.nome, estado: "atual" };
-    }
-    return { id: e.id, nome: e.nome, estado: "pendente" };
+  const etapasStatus: StatusEtapaStepper[] = aplicaveis.map((id, idx) => {
+    const nome = nomeEtapaModalidade(modalidade, id);
+    if (concluidoGeral || idx < idxAtual) return { id, nome, estado: "concluida" };
+    if (idx === idxAtual) return { id, nome, estado: "atual" };
+    return { id, nome, estado: "pendente" };
   });
 
   return {
@@ -173,12 +175,15 @@ export function validarTransicaoEtapa(
   totalItensProcesso = 0,
   contextoExtra?: ContextoValidacaoExtra,
 ): ResultadoValidacaoTransicao {
-  const idxAtual = ETAPAS.findIndex((e) => e.id === processo.stage);
-  const etapaAtual = ETAPAS[idxAtual];
-  const etapaDestino = idxAtual >= 0 ? ETAPAS[idxAtual + 1] : undefined;
-
-  const etapaAtualNome = etapaAtual?.nome ?? processo.stage;
-  const etapaDestinoNome = etapaDestino?.nome ?? "Próxima etapa";
+  const destinoIdAplicavel = proximaEtapaAplicavel(
+    processo.modality,
+    processo.stage,
+    itensChecklist,
+  );
+  const etapaAtualNome = nomeEtapaModalidade(processo.modality, processo.stage);
+  const etapaDestinoNome = destinoIdAplicavel
+    ? nomeEtapaModalidade(processo.modality, destinoIdAplicavel)
+    : "Próxima etapa";
 
   const pendenciasBloqueantes: string[] = [];
   const avisos: string[] = [];
@@ -232,7 +237,7 @@ export function validarTransicaoEtapa(
     }
   }
 
-  const destinoId = etapaDestino?.id;
+  const destinoId = destinoIdAplicavel ?? undefined;
   if (
     destinoId &&
     ETAPAS_POS_PESQUISA.has(destinoId) &&

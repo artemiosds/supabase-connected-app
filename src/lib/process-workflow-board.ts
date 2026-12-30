@@ -1,4 +1,10 @@
-import { ETAPAS, MODALIDADES, type EtapaId } from "@/lib/contratacao";
+import {
+  ETAPAS,
+  MODALIDADES,
+  etapasAplicaveisProcesso,
+  nomeEtapaModalidade,
+  type EtapaId,
+} from "@/lib/contratacao";
 import { DIAS_PROCESSO_PARADO } from "@/lib/process-stagnation";
 
 /**
@@ -64,6 +70,7 @@ export type ProcessBoardRow = Omit<ProcessBoardSource, "process_items"> & {
   parado: boolean;
   venceEstaSemana: boolean;
   concluido: boolean;
+  roteiroLegado: boolean;
 };
 
 const DIA_MS = 86_400_000;
@@ -84,12 +91,12 @@ export function resumirProcessoWorkflow(
   agora = new Date(),
 ): ProcessBoardRow {
   const { process_items: itens, ...base } = processo;
-  const idx = Math.max(
-    0,
-    ETAPAS.findIndex((etapa) => etapa.id === processo.stage),
-  );
-  const etapa = ETAPAS[idx]!;
-  const proxima = ETAPAS[idx + 1];
+  const aplicaveis = etapasAplicaveisProcesso(processo.modality, processo.stage, itens);
+  const idx = Math.max(0, aplicaveis.etapas.indexOf(processo.stage));
+  const proximaId = aplicaveis.etapas[idx + 1];
+  const proxima = proximaId
+    ? { id: proximaId, nome: nomeEtapaModalidade(processo.modality, proximaId) }
+    : undefined;
   const concluido = processo.status === "concluido";
   const itensEtapa = itens
     .filter((item) => item.stage === processo.stage)
@@ -120,9 +127,9 @@ export function resumirProcessoWorkflow(
   return {
     ...base,
     etapaNumero: idx + 1,
-    totalEtapas: ETAPAS.length,
-    faltamEtapas: concluido ? 0 : ETAPAS.length - (idx + 1),
-    etapaNome: etapa.nome,
+    totalEtapas: aplicaveis.etapas.length,
+    faltamEtapas: concluido ? 0 : aplicaveis.etapas.length - (idx + 1),
+    etapaNome: nomeEtapaModalidade(processo.modality, processo.stage),
     pendenciaPrincipal: concluido
       ? "Processo concluído"
       : (primeiraPendencia?.title ??
@@ -142,6 +149,7 @@ export function resumirProcessoWorkflow(
     venceEstaSemana:
       !concluido && diasParaPrazo !== null && diasParaPrazo >= 0 && diasParaPrazo <= 7,
     concluido,
+    roteiroLegado: aplicaveis.legado,
   };
 }
 

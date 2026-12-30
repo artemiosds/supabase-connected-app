@@ -10,6 +10,7 @@ import { progressoProcessoTexto } from "@/lib/process-detail-workflow";
 
 interface Props {
   stage: EtapaId;
+  modality?: string;
   status: string;
   itensChecklist: readonly ItemChecklistEtapa[];
   responsibleName: string | null;
@@ -27,7 +28,12 @@ interface Props {
 }
 
 export function ProcessWorkflowCockpit(props: Props) {
-  const prog = calcularProgressoFluxoProcesso(props.stage, props.itensChecklist, props.status);
+  const prog = calcularProgressoFluxoProcesso(
+    props.stage,
+    props.itensChecklist,
+    props.status,
+    props.modality ?? "outro",
+  );
   const pendencias = props.itensChecklist.filter(
     (item) => item.stage === props.stage && !item.is_done,
   );
@@ -43,7 +49,7 @@ export function ProcessWorkflowCockpit(props: Props) {
   return (
     <div className="space-y-3 rounded-lg border bg-muted/20 p-3.5">
       <p className="text-sm font-semibold" aria-label="Progresso do processo">
-        {progressoProcessoTexto(props.stage, props.itensChecklist, props.status)}
+        {progressoProcessoTexto(props.stage, props.itensChecklist, props.status, props.modality)}
       </p>
       <p className="text-sm text-muted-foreground">
         Com:{" "}
@@ -57,13 +63,13 @@ export function ProcessWorkflowCockpit(props: Props) {
         )}
       </p>
 
-      {/* Stepper visual compacto das 10 etapas */}
-      <div className="grid grid-cols-5 gap-1 sm:grid-cols-10" aria-label="Etapas do processo">
+      {/* Stepper visual compacto só das etapas aplicáveis ao roteiro */}
+      <div className="flex flex-wrap gap-1" aria-label="Etapas do processo">
         {prog.etapasStatus.map((etapa, idx) => (
           <div
             key={etapa.id}
             title={`${idx + 1}. ${etapa.nome}`}
-            className={`flex items-center justify-center gap-1 rounded px-1 py-1 text-[10px] font-medium ${
+            className={`flex min-w-8 flex-1 items-center justify-center gap-1 rounded px-1 py-1 text-[10px] font-medium ${
               etapa.estado === "concluida"
                 ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
                 : etapa.estado === "atual"

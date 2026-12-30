@@ -1,4 +1,9 @@
-import { ETAPAS, type EtapaId } from "@/lib/contratacao";
+import {
+  ETAPAS,
+  etapasAplicaveisProcesso,
+  nomeEtapaModalidade,
+  type EtapaId,
+} from "@/lib/contratacao";
 
 export type AcaoPrincipalProcesso =
   "documentos" | "itens_precos" | "avancar" | "concluir" | "checklist";
@@ -7,21 +12,21 @@ export function progressoProcessoTexto(
   stage: EtapaId,
   itens: readonly { stage: string; is_done: boolean }[],
   status?: string,
+  modalidade = "outro",
 ): string {
-  const idx = Math.max(
-    0,
-    ETAPAS.findIndex((e) => e.id === stage),
-  );
+  const { etapas } = etapasAplicaveisProcesso(modalidade, stage, itens);
+  const idx = Math.max(0, etapas.indexOf(stage));
   const daEtapa = itens.filter((i) => i.stage === stage);
   const feitos = daEtapa.filter((i) => i.is_done).length;
-  const faltam = status === "concluido" ? 0 : ETAPAS.length - (idx + 1);
-  return `Etapa ${idx + 1} de ${ETAPAS.length} · faltam ${faltam} etapa(s) · nesta etapa ${feitos}/${daEtapa.length} itens`;
+  const faltam = status === "concluido" ? 0 : etapas.length - (idx + 1);
+  return `Etapa ${idx + 1} de ${etapas.length} · faltam ${faltam} etapa(s) · nesta etapa ${feitos}/${daEtapa.length} itens`;
 }
 
 export function acaoPrincipalProcesso(
   stage: EtapaId,
   pendentesEtapa: number,
   status?: string,
+  modalidade = "outro",
 ): { tipo: AcaoPrincipalProcesso; rotulo: string } {
   if (status === "concluido") return { tipo: "checklist", rotulo: "Ver checklist" };
   if (pendentesEtapa === 0) {
@@ -29,7 +34,7 @@ export function acaoPrincipalProcesso(
       ? { tipo: "concluir", rotulo: "Concluir processo" }
       : { tipo: "avancar", rotulo: "Avançar etapa" };
   }
-  if (stage === "objeto" || stage === "pesquisa")
+  if (stage === "pesquisa" || (stage === "objeto" && modalidade !== "adesao_ata"))
     return { tipo: "itens_precos", rotulo: "Abrir itens, preços e orçamento" };
   if (stage === "planejamento" || stage === "estudos" || stage === "parecer")
     return { tipo: "documentos", rotulo: "Abrir documentos da etapa" };
@@ -65,6 +70,7 @@ export type EventoPassagemProcesso = {
   responsavelSeguinte: string | null;
   nota: string | null;
   devolucao: boolean;
+  etapasPuladas: string[];
 };
 
 function texto(valor: unknown): string | null {
@@ -96,11 +102,15 @@ export function interpretarPassagensProcesso(
         responsavelSeguinte: texto(d["next_responsible_name"]),
         nota: texto(d["note"]),
         devolucao: r.action === "process.stage_returned",
+        etapasPuladas: Array.isArray(d["skipped_stages"])
+          ? d["skipped_stages"].filter((v): v is string => typeof v === "string")
+          : [],
       };
     });
 }
 
-export function nomeEtapa(id: string | null): string {
+export function nomeEtapa(id: string | null, modalidade?: string): string {
   if (!id) return "—";
+  if (modalidade) return nomeEtapaModalidade(modalidade, id as EtapaId);
   return ETAPAS.find((e) => e.id === id)?.nome ?? id;
 }

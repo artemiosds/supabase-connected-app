@@ -58,10 +58,197 @@ export const CHECKLIST_PADRAO: Record<EtapaId, string[]> = {
   parecer: ["Parecer jurídico", "Manifestação do controle interno"],
   conclusao: ["Autorização da autoridade competente", "Encaminhamento à licitação"],
   publicacao: ["Publicação do edital ou aviso de contratação"],
-  julgamento: ["Julgamento das propostas", "Recursos e homologação"],
+  julgamento: [
+    "Sessão pública / abertura das propostas",
+    "Julgamento das propostas",
+    "Habilitação",
+    "Recursos",
+    "Adjudicação",
+    "Homologação",
+  ],
   assinatura: ["Formalização e assinatura do contrato ou ata"],
   fiscalizacao: ["Designação da fiscalização", "Acompanhamento da execução e entregas"],
 };
+
+/**
+ * Roteiro por modalidade (Fase 3 do workflow).
+ *
+ * As etapas físicas continuam as 10 de ETAPAS; cada modalidade percorre só
+ * as aplicáveis, com checklist próprio semeado na criação. Processo antigo
+ * (legado) é identificado pela evidência do checklist: se há item em etapa
+ * fora do roteiro da modalidade, ele mantém o roteiro completo de 10 etapas,
+ * sem reescrever nada. A semeadura e o salto de etapas não aplicáveis no
+ * banco dependem da migration 20261230130000; antes dela, processo novo
+ * nasce com checklist completo e é tratado como legado pela mesma regra.
+ */
+export type RoteiroModalidade = {
+  etapas: EtapaId[];
+  checklist: Partial<Record<EtapaId, string[]>>;
+  nomes: Partial<Record<EtapaId, string>>;
+};
+
+const ROTEIRO_COMPLETO: RoteiroModalidade = {
+  etapas: ETAPAS.map((e) => e.id),
+  checklist: CHECKLIST_PADRAO,
+  nomes: {},
+};
+
+export const ROTEIRO_POR_MODALIDADE: Record<string, RoteiroModalidade> = {
+  pregao: ROTEIRO_COMPLETO,
+  concorrencia: ROTEIRO_COMPLETO,
+  outro: ROTEIRO_COMPLETO,
+  dispensa: {
+    etapas: [
+      "planejamento",
+      "pesquisa",
+      "parecer",
+      "conclusao",
+      "publicacao",
+      "assinatura",
+      "fiscalizacao",
+    ],
+    nomes: {
+      planejamento: "Demanda e justificativa",
+      publicacao: "Publicação do ato",
+      assinatura: "Contratação",
+    },
+    checklist: {
+      planejamento: [
+        "DFD — Documento de Formalização da Demanda",
+        "Previsão no PCA",
+        "Justificativa e fundamento da dispensa",
+      ],
+      pesquisa: ["Cotações de preços (mín. 3)", "Mapa comparativo de preços"],
+      parecer: [
+        "Parecer jurídico ou registro de não cabimento",
+        "Manifestação do controle interno ou registro de não cabimento",
+      ],
+      conclusao: ["Autorização da autoridade competente", "Encaminhamento para contratação"],
+      publicacao: ["Publicação do ato de dispensa"],
+      assinatura: ["Formalização e assinatura do contrato ou ata"],
+      fiscalizacao: ["Designação da fiscalização", "Acompanhamento da execução e entregas"],
+    },
+  },
+  inexigibilidade: {
+    etapas: [
+      "planejamento",
+      "pesquisa",
+      "parecer",
+      "conclusao",
+      "publicacao",
+      "assinatura",
+      "fiscalizacao",
+    ],
+    nomes: {
+      planejamento: "Demanda e justificativa",
+      pesquisa: "Comprovação de preço",
+      publicacao: "Publicação do ato",
+      assinatura: "Contratação",
+    },
+    checklist: {
+      planejamento: [
+        "DFD — Documento de Formalização da Demanda",
+        "Previsão no PCA",
+        "Justificativa da inviabilidade de competição",
+        "Razão da escolha do fornecedor",
+      ],
+      pesquisa: ["Comprovação de preço praticado"],
+      parecer: ["Parecer jurídico", "Manifestação do controle interno"],
+      conclusao: ["Autorização da autoridade competente", "Encaminhamento para contratação"],
+      publicacao: ["Publicação do ato de inexigibilidade"],
+      assinatura: ["Formalização e assinatura do contrato ou ata"],
+      fiscalizacao: ["Designação da fiscalização", "Acompanhamento da execução e entregas"],
+    },
+  },
+  adesao_ata: {
+    etapas: ["planejamento", "objeto", "pesquisa", "conclusao", "assinatura", "fiscalizacao"],
+    nomes: {
+      planejamento: "Demanda e justificativa",
+      objeto: "Anuência e aceite",
+      pesquisa: "Preço da ata",
+      assinatura: "Contratação",
+    },
+    checklist: {
+      planejamento: [
+        "DFD — Documento de Formalização da Demanda",
+        "Previsão no PCA",
+        "Justificativa da vantagem da adesão",
+      ],
+      objeto: ["Anuência do órgão gerenciador", "Aceite do fornecedor"],
+      pesquisa: ["Preço registrado na ata conferido"],
+      conclusao: ["Autorização da autoridade competente", "Encaminhamento para contratação"],
+      assinatura: ["Formalização e assinatura do contrato ou ata"],
+      fiscalizacao: ["Designação da fiscalização", "Acompanhamento da execução e entregas"],
+    },
+  },
+};
+
+export function roteiroDaModalidade(modalidade: string): RoteiroModalidade {
+  return ROTEIRO_POR_MODALIDADE[modalidade] ?? ROTEIRO_COMPLETO;
+}
+
+export function nomeEtapaModalidade(modalidade: string, etapa: EtapaId): string {
+  return (
+    roteiroDaModalidade(modalidade).nomes[etapa] ??
+    ETAPAS.find((e) => e.id === etapa)?.nome ??
+    etapa
+  );
+}
+
+export function checklistDoRoteiro(
+  modalidade: string,
+): { stage: EtapaId; title: string; sort_order: number }[] {
+  const roteiro = roteiroDaModalidade(modalidade);
+  return roteiro.etapas.flatMap((stage) =>
+    (roteiro.checklist[stage] ?? []).map((title, sort_order) => ({ stage, title, sort_order })),
+  );
+}
+
+export type EtapasAplicaveisProcesso = {
+  etapas: EtapaId[];
+  /** Roteiro completo mantido por evidência do checklist (processo anterior). */
+  legado: boolean;
+};
+
+/**
+ * Etapas que este processo realmente percorre. Legado: checklist com item
+ * em etapa fora do roteiro da modalidade mantém as 10 etapas. A etapa atual
+ * sempre entra na lista, para ninguém ficar preso fora do roteiro.
+ */
+export function etapasAplicaveisProcesso(
+  modalidade: string,
+  etapaAtual: EtapaId,
+  itens: readonly { stage: string }[],
+): EtapasAplicaveisProcesso {
+  const roteiro = roteiroDaModalidade(modalidade);
+  const foraDoRoteiro = itens.some((item) => !roteiro.etapas.includes(item.stage as EtapaId));
+  if (foraDoRoteiro) return { etapas: ETAPAS.map((e) => e.id), legado: true };
+  if (roteiro.etapas.includes(etapaAtual)) return { etapas: roteiro.etapas, legado: false };
+  const etapas = ETAPAS.map((e) => e.id).filter(
+    (id) => roteiro.etapas.includes(id) || id === etapaAtual,
+  );
+  return { etapas, legado: false };
+}
+
+export function proximaEtapaAplicavel(
+  modalidade: string,
+  etapaAtual: EtapaId,
+  itens: readonly { stage: string }[],
+): EtapaId | null {
+  const { etapas } = etapasAplicaveisProcesso(modalidade, etapaAtual, itens);
+  const idx = etapas.indexOf(etapaAtual);
+  return idx >= 0 && idx < etapas.length - 1 ? etapas[idx + 1]! : null;
+}
+
+export function etapaAnteriorAplicavel(
+  modalidade: string,
+  etapaAtual: EtapaId,
+  itens: readonly { stage: string }[],
+): EtapaId | null {
+  const { etapas } = etapasAplicaveisProcesso(modalidade, etapaAtual, itens);
+  const idx = etapas.indexOf(etapaAtual);
+  return idx > 0 ? etapas[idx - 1]! : null;
+}
 
 export const MODALIDADES: Record<string, string> = {
   pregao: "Pregão",

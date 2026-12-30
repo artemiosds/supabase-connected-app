@@ -84,13 +84,16 @@ import {
 import {
   dataHojeLocalISO,
   ETAPAS,
-  etapaAnterior,
+  etapaAnteriorAplicavel,
+  etapasAplicaveisProcesso,
   formatarData,
   formatarMoeda,
   MODALIDADES,
+  nomeEtapaModalidade,
   numeroDecimal,
   paraCaixaAlta,
-  proximaEtapa,
+  proximaEtapaAplicavel,
+  roteiroDaModalidade,
   type EtapaId,
 } from "@/lib/contratacao";
 import { LIMITES_LEI_14133 } from "@/lib/tenant-settings-helpers";
@@ -603,6 +606,10 @@ function ProcessosSecretaria() {
     { header: "Modalidade", value: (p) => MODALIDADES[p.modality] ?? p.modality },
     { header: "Etapa", value: (p) => `${p.etapaNumero} de ${p.totalEtapas} — ${p.etapaNome}` },
     { header: "Faltam etapas", value: (p) => p.faltamEtapas },
+    {
+      header: "Roteiro",
+      value: (p) => (p.roteiroLegado ? "Completo (legado)" : "Por modalidade"),
+    },
     { header: "Situação", value: (p) => (p.concluido ? "Concluído" : "Em andamento") },
     { header: "Responsável atual", value: (p) => p.responsavelAtualNome },
     { header: "Unidade solicitante", value: (p) => p.requesting_unit },
@@ -637,6 +644,21 @@ function ProcessosSecretaria() {
     );
     if (!error) return { ok: true, notaGravada: true };
     if (!isMissingSchemaError(error, ["transition_process_stage"])) {
+      // Antes da migration do roteiro por modalidade, o banco só aceita etapa
+      // física vizinha; passagem que pula etapa não aplicável fica bloqueada
+      // com aviso honesto, sem fingir que tramitou.
+      const pulaEtapa =
+        Math.abs(
+          ETAPAS.findIndex((e) => e.id === args.destino) -
+            ETAPAS.findIndex((e) => e.id === args.processo.stage),
+        ) > 1;
+      if (pulaEtapa && /vizinha|uma etapa por vez/i.test(error.message)) {
+        return {
+          ok: false,
+          notaGravada: false,
+          erro: "Esta passagem pula etapas não aplicáveis à modalidade e depende da migration do roteiro por modalidade, ainda não aplicada no banco.",
+        };
+      }
       return { ok: false, notaGravada: false, erro: error.message };
     }
     // Degradação honesta antes da migration: tramita como hoje, sem fingir
@@ -685,9 +707,12 @@ function ProcessosSecretaria() {
     const pendentes = checklistDoProcesso(p.id).filter(
       (item) => item.stage === p.stage && !item.is_done,
     );
-    if (destino !== etapaAnterior(p.stage) && pendentes.length > 0) {
+    if (
+      destino !== etapaAnteriorAplicavel(p.modality, p.stage, checklistDoProcesso(p.id)) &&
+      pendentes.length > 0
+    ) {
       toast.error(
-        `Conclua os ${pendentes.length} item(ns) pendente(s) de "${ETAPAS.find((e) => e.id === p.stage)?.nome}" antes de avançar.`,
+        `Conclua os ${pendentes.length} item(ns) pendente(s) de "${nomeEtapaModalidade(p.modality, p.stage)}" antes de avançar.`,
       );
       return;
     }
@@ -706,7 +731,7 @@ function ProcessosSecretaria() {
         toast.error(resultado.erro ?? "Não foi possível tramitar o processo.");
         return;
       }
-      toast.success(`Processo movido para ${ETAPAS.find((e) => e.id === destino)?.nome}.`);
+      toast.success(`Processo movido para ${nomeEtapaModalidade(p.modality, destino)}.`);
       if (extras?.note && !resultado.notaGravada)
         toast.warning("A nota/motivo ainda não fica gravada no histórico (aguardando migration).");
       void carregar();
@@ -1390,6 +1415,7 @@ function ProcessosSecretaria() {
               </details>
               <ProcessWorkflowCockpit
                 stage={aberto.stage}
+                modality={aberto.modality}
                 status={aberto.status}
                 itensChecklist={checklistDoProcesso(aberto.id)}
                 responsibleName={
@@ -1408,6 +1434,7 @@ function ProcessosSecretaria() {
                       (i) => i.stage === aberto.stage && !i.is_done,
                     ).length,
                     aberto.status,
+                    aberto.modality,
                   ).rotulo
                 }
                 onPrimaryAction={() => {
@@ -1417,6 +1444,7 @@ function ProcessosSecretaria() {
                       (i) => i.stage === aberto.stage && !i.is_done,
                     ).length,
                     aberto.status,
+                    aberto.modality,
                   );
                   if (acao.tipo === "itens_precos") setDadosAbertos(true);
                   else if (acao.tipo === "avancar") setTransicaoAberta(true);
@@ -1449,11 +1477,18 @@ function ProcessosSecretaria() {
               />
               {etapaParam === "atual" && (
                 <p className="text-sm text-muted-foreground" role="status">
-                  Aberto direto na etapa atual: {nomeEtapa(aberto.stage)}.
+                  Aberto direto na etapa atual: {nomeEtapa(aberto.stage, aberto.modality)}.
                 </p>
               )}
               <div className="grid gap-1 text-sm sm:grid-cols-2">
-                <span>Modalidade: {MODALIDADES[aberto.modality]}</span>
+                <span>
+                  Modalidade: {MODALIDADES[aberto.modality]}
+                  {etapasAplicaveisProcesso(
+                    aberto.modality,
+                    aberto.stage,
+                    checklistDoProcesso(aberto.id),
+                  ).legado && " · roteiro completo (legado)"}
+                </span>
                 <span>Setor: {aberto.requesting_unit || "—"}</span>
                 <span>Responsável: {aberto.responsible_name || "—"}</span>
                 <label>
@@ -1485,11 +1520,17 @@ function ProcessosSecretaria() {
                 <span>Valor estimado: {formatarMoeda(aberto.estimated_value)}</span>
                 <span>Prazo: {formatarData(aberto.due_date)}</span>
                 <span>
-                  Etapa atual: <b>{ETAPAS.find((e) => e.id === aberto.stage)?.nome}</b>
+                  Etapa atual: <b>{nomeEtapaModalidade(aberto.modality, aberto.stage)}</b>
                 </span>
               </div>
               <div className="space-y-3">
-                {ETAPAS.map((e) => {
+                {ETAPAS.filter((e) =>
+                  etapasAplicaveisProcesso(
+                    aberto.modality,
+                    aberto.stage,
+                    checklistDoProcesso(aberto.id),
+                  ).etapas.includes(e.id),
+                ).map((e) => {
                   const lista = checklistDoProcesso(aberto.id).filter((i) => i.stage === e.id);
                   const atual = e.id === aberto.stage;
                   const feitos = lista.filter((i) => i.is_done).length;
@@ -1504,7 +1545,7 @@ function ProcessosSecretaria() {
                     >
                       <summary className="cursor-pointer text-sm font-semibold">
                         {atual ? "Etapa atual — " : ""}
-                        {e.nome} · {feitos}/{lista.length} itens
+                        {nomeEtapaModalidade(aberto.modality, e.id)} · {feitos}/{lista.length} itens
                       </summary>
                       <div className="mt-3 space-y-2">
                         {lista.map((i) => (
@@ -1680,15 +1721,29 @@ function ProcessosSecretaria() {
                   <>
                     <Button
                       variant="outline"
-                      disabled={!etapaAnterior(aberto.stage)}
+                      disabled={
+                        !etapaAnteriorAplicavel(
+                          aberto.modality,
+                          aberto.stage,
+                          checklistDoProcesso(aberto.id),
+                        )
+                      }
                       onClick={() => {
-                        const ant = etapaAnterior(aberto.stage);
+                        const ant = etapaAnteriorAplicavel(
+                          aberto.modality,
+                          aberto.stage,
+                          checklistDoProcesso(aberto.id),
+                        );
                         if (ant) setDevolvendoProcesso({ processo: aberto, destino: ant });
                       }}
                     >
                       <ChevronLeft className="h-4 w-4" /> Devolver
                     </Button>
-                    {proximaEtapa(aberto.stage) ? (
+                    {proximaEtapaAplicavel(
+                      aberto.modality,
+                      aberto.stage,
+                      checklistDoProcesso(aberto.id),
+                    ) ? (
                       <Button onClick={() => setTransicaoAberta(true)}>
                         Avançar etapa <ChevronRight className="h-4 w-4" />
                       </Button>
@@ -1741,8 +1796,12 @@ function ProcessosSecretaria() {
           <p className="text-sm text-muted-foreground">
             Deseja retornar o processo <strong>{devolvendoProcesso?.processo.number}</strong> para{" "}
             <strong>
-              {ETAPAS.find((e) => e.id === devolvendoProcesso?.destino)?.nome ??
-                devolvendoProcesso?.destino}
+              {devolvendoProcesso
+                ? nomeEtapaModalidade(
+                    devolvendoProcesso.processo.modality,
+                    devolvendoProcesso.destino,
+                  )
+                : ""}
             </strong>
             ?
           </p>
@@ -1856,7 +1915,7 @@ function ProcessosSecretaria() {
                 toast.error(resultado.erro ?? "Não foi possível avançar o processo.");
                 return false;
               }
-              const nomeProxima = ETAPAS.find((e) => e.id === destino)?.nome ?? destino;
+              const nomeProxima = nomeEtapaModalidade(aberto.modality, destino);
               toast.success(`Processo avançado para ${nomeProxima} com sucesso.`);
               if (handoff_note && !resultado.notaGravada)
                 toast.warning(
@@ -1944,6 +2003,13 @@ function HistoricoPassagensProcesso(props: {
               {nomeEtapa(evento.para)} · {new Date(evento.created_at).toLocaleString("pt-BR")} ·{" "}
               {nomeAtor(evento.actor_id)}
               {evento.responsavelSeguinte && <> · passou para {evento.responsavelSeguinte}</>}
+              {evento.etapasPuladas.length > 0 && (
+                <span className="text-muted-foreground">
+                  {" "}
+                  · etapas não aplicáveis puladas:{" "}
+                  {evento.etapasPuladas.map((id) => nomeEtapa(id)).join(", ")}
+                </span>
+              )}
               {evento.nota && <p className="mt-1 text-muted-foreground">“{evento.nota}”</p>}
             </li>
           ))}
@@ -5980,11 +6046,27 @@ function NovoProcesso(props: {
         }
       }
 
-      if (responsavelVinculado) {
-        toast.success("Processo criado com o checklist completo.");
-      } else {
+      // Conferência honesta do roteiro gravado: antes da migration do
+      // roteiro por modalidade, o banco semeia o checklist completo e o
+      // processo é tratado como legado — a tela avisa em vez de fingir.
+      const { data: itensCriados } = await db
+        .from("process_items")
+        .select("stage")
+        .eq("tenant_id", props.tenantId)
+        .eq("process_id", processId);
+      const roteiro = roteiroDaModalidade(f.modality);
+      const nasceuLegado = (itensCriados ?? []).some(
+        (item) => !roteiro.etapas.includes(item.stage as EtapaId),
+      );
+      if (!responsavelVinculado) {
+        toast.warning("Processo criado, mas não foi possível vincular o responsável selecionado.");
+      } else if (nasceuLegado) {
         toast.warning(
-          "Processo criado com o checklist, mas não foi possível vincular o responsável selecionado.",
+          "Processo criado com roteiro completo: a migration do roteiro por modalidade ainda não foi aplicada no banco.",
+        );
+      } else {
+        toast.success(
+          `Processo criado com o roteiro de ${MODALIDADES[f.modality] ?? f.modality} (${roteiro.etapas.length} etapas).`,
         );
       }
       clearDraft();
@@ -6036,6 +6118,20 @@ function NovoProcesso(props: {
                 ))}
               </SelectContent>
             </Select>
+          </div>
+          <div
+            className="rounded-md border bg-muted/30 p-3 text-sm sm:col-span-2"
+            aria-label="Roteiro previsto da modalidade"
+          >
+            <p className="font-medium">
+              Roteiro de {MODALIDADES[f.modality] ?? f.modality}:{" "}
+              {roteiroDaModalidade(f.modality).etapas.length} etapas
+            </p>
+            <p className="mt-1 text-muted-foreground">
+              {roteiroDaModalidade(f.modality)
+                .etapas.map((etapa) => nomeEtapaModalidade(f.modality, etapa))
+                .join(" → ")}
+            </p>
           </div>
           <div className="grid gap-1.5 sm:col-span-2">
             <Label htmlFor="novo-processo-objeto">Objeto *</Label>
