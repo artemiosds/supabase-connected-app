@@ -2894,6 +2894,24 @@ function Documentos() {
   async function gerarDocumento(e: FormEvent) {
     e.preventDefault();
     if (!selecionado) return;
+    // No fluxo guiado, enviar o formulário antes do passo 3 (Enter num
+    // campo, por exemplo) só avança de passo: gerar é ato explícito do
+    // botão "Gerar documento" na conferência, nunca do "Continuar".
+    if (guiadoGeracao && passoGeracao < 3) {
+      if (passoGeracao === 1 && !modeloDoGerador) {
+        setErroGeracao(
+          "Escolha um modelo aprovado para continuar. Modelo em rascunho ou arquivado não gera documento oficial.",
+        );
+        return;
+      }
+      if (passoGeracao === 2 && lacunasGuiadas.length > 0) {
+        setErroGeracao(`Falta preencher: ${lacunasGuiadas.join(", ")}. O restante foi mantido.`);
+        return;
+      }
+      setErroGeracao(null);
+      setPassoGeracao((passo) => (passo === 1 ? 2 : 3));
+      return;
+    }
     if (guiadoGeracao && !modeloDoGerador) {
       setErroGeracao(
         "Escolha um modelo aprovado para gerar o documento oficial. Modelo em rascunho ou arquivado não gera.",
@@ -6227,6 +6245,12 @@ function Documentos() {
               {guiadoGeracao && passoGeracao < 3 ? (
                 <Button
                   type="button"
+                  disabled={passoGeracao === 1 && !modeloDoGerador}
+                  title={
+                    passoGeracao === 1 && !modeloDoGerador
+                      ? "Escolha um modelo aprovado para continuar"
+                      : undefined
+                  }
                   onClick={() => {
                     if (passoGeracao === 1 && !modeloDoGerador) {
                       setErroGeracao(

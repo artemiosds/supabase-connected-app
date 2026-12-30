@@ -49,16 +49,16 @@ export function BasicModeProvider({ children }: { children: ReactNode }) {
   const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
   const [canCreateDocuments, setCanCreateDocuments] = useState<boolean | null>(null);
   const [canCreateSuppliers, setCanCreateSuppliers] = useState<boolean | null>(null);
-  const [preferenciaBasica, setPreferenciaBasica] = useState<boolean | null>(null);
-
-  useEffect(() => {
+  // Leitura síncrona da preferência: sem ela, cada remontagem do layout
+  // (troca de tela) voltava ao sistema completo antes do efeito rodar.
+  const [preferenciaBasica, setPreferenciaBasica] = useState<boolean | null>(() => {
     try {
       const salvo = window.localStorage.getItem(CHAVE_MODO);
-      setPreferenciaBasica(salvo === null ? null : salvo === "basico");
+      return salvo === null ? null : salvo === "basico";
     } catch {
-      setPreferenciaBasica(null);
+      return null;
     }
-  }, []);
+  });
 
   useEffect(() => {
     let ativo = true;

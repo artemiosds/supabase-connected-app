@@ -178,7 +178,17 @@ const acoes: Comando[] = [
     rotulo: "Emitir ofício",
     rota: "/oficios",
     icone: MailPlus,
-    palavras: ["emitir oficio", "novo oficio", "pegar numero", "numeracao", "oficio"],
+    palavras: [
+      "emitir ofício",
+      "emitir oficio",
+      "novo ofício",
+      "pegar número",
+      "pegar numero",
+      "numeração",
+      "numeracao",
+      "ofício",
+      "oficio",
+    ],
   },
   {
     rotulo: "Gerar documento",

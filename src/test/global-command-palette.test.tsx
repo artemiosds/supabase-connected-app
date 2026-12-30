@@ -211,7 +211,8 @@ describe("GlobalCommandPalette", () => {
       />,
     );
     const busca = screen.getByRole("combobox", { name: "Buscar telas ou ações" });
-    fireEvent.change(busca, { target: { value: "pegar numero" } });
+    // Com acento, como a pessoa digita: precisa encontrar igual.
+    fireEvent.change(busca, { target: { value: "pegar número" } });
     fireEvent.click(await screen.findByRole("option", { name: /Emitir ofício/ }));
     expect(navigate).toHaveBeenCalledWith({ to: "/oficios", search: { novo: "1" } });
 

@@ -386,7 +386,11 @@ function OficiosPage() {
     atalhoNovoConsumidoRef.current = true;
     if (podeCriar) abrirNovo();
     else toast.error("Seu perfil não possui permissão para emitir ofícios.");
-    void navigate({ to: "/oficios", search: {}, replace: true });
+    // Limpa o ?novo=1 sem navegar pelo roteador: a navegação remontava a
+    // tela e fechava o formulário recém-aberto, caindo na lista.
+    const url = new URL(window.location.href);
+    url.searchParams.delete("novo");
+    window.history.replaceState(window.history.state, "", url);
     // abrirNovo lê o estado já carregado desta renderização.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [novoAtalho, loading, selecionado?.id, tenantCarregadoId, podeCriar, navigate]);
