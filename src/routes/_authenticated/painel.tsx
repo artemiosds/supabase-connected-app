@@ -575,7 +575,9 @@ function Painel() {
   const indicadores = derivado.indicadores;
   const radarGestor = derivado.radarGestor;
 
-  if (carregandoTenant)
+  // Perfil ainda carregando: não piscar o painel gerencial completo para
+  // quem vai cair na entrada básica.
+  if (carregandoTenant || (selecionado && basicMode.profile === null))
     return (
       <div className="flex h-64 items-center justify-center">
         <Loader2 className="h-6 w-6 animate-spin" />

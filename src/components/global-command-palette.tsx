@@ -75,7 +75,16 @@ const navegacao: Comando[] = [
     rotulo: "Fazer aditivo",
     rota: "/aditivo-guiado",
     icone: ScrollText,
-    palavras: ["aditivo", "prorrogacao", "acrescimo", "supressao", "reajuste", "termo"],
+    palavras: [
+      "aditivo guiado",
+      "fazer aditivo",
+      "aditivo",
+      "prorrogacao",
+      "acrescimo",
+      "supressao",
+      "reajuste",
+      "termo",
+    ],
   },
   {
     rotulo: "Processos de contratação",

@@ -184,6 +184,23 @@ describe("GlobalCommandPalette", () => {
     expect(navigate).toHaveBeenCalledWith({ to: "/pendencias" });
   });
 
+  it("busca encontra o aditivo guiado pelas frases da entrada", async () => {
+    render(
+      <GlobalCommandPalette
+        aberto
+        onOpenChange={vi.fn()}
+        rotasPermitidas={["/painel", "/contratos", "/pendencias", "/aditivo-guiado"]}
+      />,
+    );
+    const busca = screen.getByRole("combobox", { name: "Buscar telas ou ações" });
+    for (const termo of ["aditivo guiado", "fazer aditivo"]) {
+      fireEvent.change(busca, { target: { value: termo } });
+      expect(await screen.findByRole("option", { name: /Fazer aditivo/ })).toBeInTheDocument();
+    }
+    fireEvent.click(screen.getByRole("option", { name: /Fazer aditivo/ }));
+    expect(navigate).toHaveBeenCalledWith({ to: "/aditivo-guiado" });
+  });
+
   it("abre com Ctrl+K em um input e fecha com o mesmo atalho", async () => {
     render(<Harness />);
     const campo = screen.getByRole("textbox", { name: "Campo de formulário" });

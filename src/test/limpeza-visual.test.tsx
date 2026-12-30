@@ -36,6 +36,17 @@ vi.mock("@/hooks/use-tenant", () => ({
     erro: null,
   }),
 }));
+vi.mock("@/hooks/use-basic-mode", () => ({
+  useBasicMode: () => ({
+    profile: "completo",
+    baseProfile: "completo",
+    canToggle: true,
+    toggle: vi.fn(),
+    canCreateDocuments: true,
+    canCreateSuppliers: true,
+    contractCapabilities: null,
+  }),
+}));
 vi.mock("@/components/dashboard/my-tasks", () => ({
   MyTasks: ({ showTestData }: { showTestData?: boolean }) => (
     <section aria-label="Minhas tarefas">

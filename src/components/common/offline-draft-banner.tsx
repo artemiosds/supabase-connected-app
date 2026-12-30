@@ -41,10 +41,10 @@ export function OfflineDraftBanner({
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 w-full">
             <div>
               <AlertTitle className="text-xs font-semibold text-foreground">
-                Rascunho não salvo encontrado
+                Rascunho local encontrado neste navegador
               </AlertTitle>
               <AlertDescription className="text-xs text-muted-foreground">
-                Existe um preenchimento anterior salvo em{" "}
+                Existe um preenchimento anterior guardado só neste navegador em{" "}
                 {new Date(draftDate).toLocaleTimeString("pt-BR", {
                   hour: "2-digit",
                   minute: "2-digit",
@@ -82,7 +82,7 @@ export function OfflineDraftBanner({
       {lastSavedAt && !draftDate && (
         <p className="text-[11px] text-muted-foreground/70 flex items-center gap-1 justify-end">
           <Check className="h-3 w-3 text-emerald-500" />
-          Rascunho salvo às {lastSavedAt}
+          Rascunho local salvo neste navegador às {lastSavedAt} — nada foi gravado no servidor
         </p>
       )}
     </div>

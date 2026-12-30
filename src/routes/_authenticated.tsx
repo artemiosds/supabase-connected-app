@@ -424,6 +424,13 @@ function PaletaPortal({
         // Rota própria das pendências: não é item do menu completo, mas a
         // busca precisa alcançá-la nos dois modos.
         ...(!supportAccess?.is_agent && !supportAccess?.session_id ? ["/pendencias"] : []),
+        // Fluxo guiado não é item de menu: sem incluí-lo aqui, o filtro de
+        // rotas permitidas escondia o comando da busca nos dois modos.
+        ...(!supportAccess?.is_agent &&
+        !supportAccess?.session_id &&
+        filtrarItensMenu(selecionado, supportAccess).some((item) => item.para === "/contratos")
+          ? ["/aditivo-guiado"]
+          : []),
       ]
     : [];
   // Busca orientada à ação: no modo básico ela só oferece as telas do menu
@@ -538,6 +545,9 @@ function MenuLateral({
 
   const modoBasico =
     !!basicProfile && basicProfile !== "completo" && personalNavigation && !isPlatformStaff;
+  // Enquanto o papel carrega, não mostrar o menu completo por um instante
+  // para quem vai cair no modo básico (flash de poluição na entrada).
+  const aguardandoPerfil = personalNavigation && !isPlatformStaff && basicProfile === null;
   const itensBasicos = modoBasico
     ? basicMenuItems(basicProfile).filter(
         (item) =>
@@ -685,7 +695,15 @@ function MenuLateral({
         )}
       >
         {botaoAlternanciaModo}
-        {!modoBasico &&
+        {aguardandoPerfil && (
+          <div className="space-y-2 px-1 pt-1" aria-busy="true" aria-label="Carregando menu">
+            {[0, 1, 2, 3].map((item) => (
+              <div key={item} className="h-9 animate-pulse rounded-md bg-sidebar-accent/60" />
+            ))}
+          </div>
+        )}
+        {!aguardandoPerfil &&
+          !modoBasico &&
           personalNavigation &&
           !isPlatformStaff &&
           allowedItems.some((item) => item.para === "/painel") &&
@@ -775,7 +793,7 @@ function MenuLateral({
             );
             return compactTooltip(item.rotulo, link);
           })}
-        {!modoBasico && !compact && favoriteItems.length > 0 && (
+        {!aguardandoPerfil && !modoBasico && !compact && favoriteItems.length > 0 && (
           <section className="space-y-1" aria-label="Favoritos">
             <p className="px-2 pt-2 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/70">
               Favoritos
@@ -783,7 +801,8 @@ function MenuLateral({
             {favoriteItems.map((item) => renderItem(item, "Favorito"))}
           </section>
         )}
-        {!modoBasico &&
+        {!aguardandoPerfil &&
+          !modoBasico &&
           gruposMenu.map((grupo) => {
             const itensDoGrupo = allowedItems.filter((item) => item.grupo === grupo.id);
             if (itensDoGrupo.length === 0) return null;
@@ -821,7 +840,7 @@ function MenuLateral({
               </section>
             );
           })}
-        {!modoBasico && !compact && recentItems.length > 0 && (
+        {!aguardandoPerfil && !modoBasico && !compact && recentItems.length > 0 && (
           <details className="border-t border-sidebar-border pt-2">
             <summary className="cursor-pointer rounded px-2 py-2 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/70 focus-visible:outline-2 focus-visible:outline-sidebar-ring">
               Recentes

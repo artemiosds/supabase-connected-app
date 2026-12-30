@@ -71,6 +71,32 @@ vi.mock("@/lib/db", () => {
         inspector_name: null,
         status: "vigente",
       },
+      {
+        id: "c2",
+        number: "ATA-001/2026",
+        object: "Registro de preços",
+        supplier_id: "s1",
+        instrument_type: "ata_registro_precos",
+        total_value: 50000,
+        start_date: "2026-01-01",
+        end_date: "2026-12-31",
+        manager_name: null,
+        inspector_name: null,
+        status: "vigente",
+      },
+      {
+        id: "c3",
+        number: "099/2025",
+        object: "Contrato encerrado",
+        supplier_id: "s1",
+        instrument_type: "contrato",
+        total_value: 10000,
+        start_date: "2025-01-01",
+        end_date: "2025-12-31",
+        manager_name: null,
+        inspector_name: null,
+        status: "encerrado",
+      },
     ],
     contract_commitments: [{ contract_id: "c1", amount: 40000, status: "active" }],
     generated_documents: [],
@@ -104,7 +130,10 @@ describe("aditivo guiado — fluxo em 4 passos", () => {
       .component;
     render(<Componente />);
 
-    fireEvent.click(await screen.findByRole("button", { name: /Contrato 012\/2026/ }));
+    expect(await screen.findByRole("button", { name: /Ata ATA-001\/2026/ })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /Contrato 099\/2025/ })).toBeDisabled();
+    expect(screen.getByText(/Encerrado — não recebe novo aditivo/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Contrato 012\/2026/ }));
     fireEvent.click(screen.getByRole("button", { name: /Continuar/ }));
 
     fireEvent.click(screen.getByLabelText(/Prorrogação de prazo/));
@@ -113,12 +142,18 @@ describe("aditivo guiado — fluxo em 4 passos", () => {
     fireEvent.change(screen.getByLabelText(/Nova data final/), {
       target: { value: "2028-12-31" },
     });
-    fireEvent.change(screen.getByLabelText(/Data de assinatura/), {
-      target: { value: new Date().toLocaleDateString("sv-SE") },
-    });
-    fireEvent.change(screen.getByLabelText(/Justificativa e fundamento/), {
-      target: { value: "Continuidade do serviço essencial no município." },
-    });
+    fireEvent.change(
+      screen.getByLabelText(/Data de assinatura planejada \(necessária para formalizar\)/),
+      {
+        target: { value: new Date().toLocaleDateString("sv-SE") },
+      },
+    );
+    fireEvent.change(
+      screen.getByLabelText(/Justificativa e fundamento \(necessários para formalizar\)/),
+      {
+        target: { value: "Continuidade do serviço essencial no município." },
+      },
+    );
     fireEvent.click(screen.getByRole("button", { name: /Continuar/ }));
 
     expect(await screen.findByText(/Pré-checagem legal aprovada/)).toBeInTheDocument();

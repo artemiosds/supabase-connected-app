@@ -83,6 +83,9 @@ type Minuta = { id: string; amendment_id: string; status: string };
 const normalizar = (texto: string) =>
   texto.normalize("NFD").replace(/[̀-ͯ]/g, "").toLocaleLowerCase("pt-BR");
 
+const nomeInstrumento = (contrato: Pick<ContratoGuiado, "instrument_type">) =>
+  contrato.instrument_type === "ata_registro_precos" ? "Ata" : "Contrato";
+
 const DESCRICAO_EFEITO: Record<AmendmentEffectKind, string> = {
   prorrogacao: "Estender a vigência até uma nova data final.",
   acrescimo: "Aumentar o valor do contrato.",
@@ -595,7 +598,8 @@ function AditivoGuiado() {
                           >
                             <span>
                               <span className="block font-semibold">
-                                {aditivo.number} — Contrato {dono?.number ?? ""}
+                                {aditivo.number} — {dono ? nomeInstrumento(dono) : "Contrato"}{" "}
+                                {dono?.number ?? ""}
                               </span>
                               <span className="block text-sm text-muted-foreground">
                                 {describeAmendmentEffects(amendmentEffects(aditivo)).join(" · ") ||
@@ -636,13 +640,19 @@ function AditivoGuiado() {
                   {contratosFiltrados.map((item) => {
                     const saldo = saldoContrato(item);
                     const selecionadoItem = item.id === contratoId;
+                    const encerrado = item.status === "encerrado";
                     return (
                       <li key={item.id}>
                         <button
                           type="button"
                           aria-pressed={selecionadoItem}
+                          disabled={encerrado}
                           className={`w-full px-5 py-4 text-left focus-visible:outline-2 focus-visible:outline-ring ${
-                            selecionadoItem ? "bg-primary/[0.06]" : "hover:bg-primary/[0.03]"
+                            encerrado
+                              ? "cursor-not-allowed opacity-60"
+                              : selecionadoItem
+                                ? "bg-primary/[0.06]"
+                                : "hover:bg-primary/[0.03]"
                           }`}
                           onClick={() => {
                             if (item.id !== contratoId) {
@@ -666,7 +676,7 @@ function AditivoGuiado() {
                           }}
                         >
                           <span className="block font-semibold">
-                            Contrato {item.number} — {nomeFornecedor(item)}
+                            {nomeInstrumento(item)} {item.number} — {nomeFornecedor(item)}
                           </span>
                           <span className="block truncate text-sm text-muted-foreground">
                             {item.object}
@@ -680,6 +690,11 @@ function AditivoGuiado() {
                             {item.manager_name || item.inspector_name
                               ? ` · Responsável: ${item.manager_name || item.inspector_name}`
                               : ""}
+                            {encerrado
+                              ? " · Encerrado — não recebe novo aditivo neste fluxo"
+                              : item.status === "suspenso"
+                                ? " · Suspenso — confira antes de formalizar"
+                                : ""}
                           </span>
                         </button>
                       </li>
@@ -693,8 +708,8 @@ function AditivoGuiado() {
           {passo === 2 && contrato && (
             <section className="space-y-4" aria-label="O que vai mudar">
               <p className="rounded-2xl border bg-card px-5 py-4 text-sm">
-                Contrato <strong>{contrato.number}</strong> — {nomeFornecedor(contrato)} · vigência
-                até {formatarData(contrato.end_date)} ·{" "}
+                {nomeInstrumento(contrato)} <strong>{contrato.number}</strong> —{" "}
+                {nomeFornecedor(contrato)} · vigência até {formatarData(contrato.end_date)} ·{" "}
                 {formatarMoeda(Number(contrato.total_value))}
               </p>
               <fieldset className="grid gap-3">
@@ -874,7 +889,9 @@ function AditivoGuiado() {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="data-assinatura">Data de assinatura (planejada)</Label>
+                  <Label htmlFor="data-assinatura">
+                    Data de assinatura planejada (necessária para formalizar)
+                  </Label>
                   <Input
                     id="data-assinatura"
                     type="date"
@@ -885,7 +902,9 @@ function AditivoGuiado() {
                   />
                 </div>
                 <div className="space-y-2 sm:col-span-2">
-                  <Label htmlFor="justificativa">Justificativa e fundamento</Label>
+                  <Label htmlFor="justificativa">
+                    Justificativa e fundamento (necessários para formalizar)
+                  </Label>
                   <Textarea
                     id="justificativa"
                     rows={3}
@@ -894,9 +913,13 @@ function AditivoGuiado() {
                     onChange={(event) =>
                       setForm((atual) => ({ ...atual, justificativa: event.target.value }))
                     }
-                    placeholder="Motivo da mudança, processo e fundamento (necessário para formalizar)."
+                    placeholder="Motivo da mudança, processo e fundamento."
                   />
                 </div>
+                <p className="text-sm text-muted-foreground sm:col-span-2">
+                  Você pode salvar em elaboração sem justificativa e data de assinatura, mas elas
+                  serão exigidas antes de formalizar.
+                </p>
               </div>
             </section>
           )}
@@ -918,7 +941,7 @@ function AditivoGuiado() {
                   <div className="flex flex-wrap justify-between gap-2 px-5 py-3">
                     <dt className="text-muted-foreground">Contrato</dt>
                     <dd className="font-semibold">
-                      {contrato.number} — {nomeFornecedor(contrato)}
+                      {nomeInstrumento(contrato)} {contrato.number} — {nomeFornecedor(contrato)}
                     </dd>
                   </div>
                   <div className="flex flex-wrap justify-between gap-2 px-5 py-3">
