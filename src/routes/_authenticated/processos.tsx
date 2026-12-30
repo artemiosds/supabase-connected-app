@@ -1,6 +1,18 @@
 import { RecordAiAction } from "@/components/ai/record-ai-action";
 import { ListPagination } from "@/components/list-pagination";
-import { processCounts, useProcessPage, type ProcessSummary } from "@/hooks/use-process-page";
+import { useProcessSummaries, type ProcessSummary } from "@/hooks/use-process-page";
+import {
+  correspondeFiltroRapido,
+  filtrarProcessosBase,
+  ordenarProcessos,
+  profissionaisDosProcessos,
+  resumirWorkflow,
+  type FiltroRapidoProcesso,
+  type OrdenacaoProcesso,
+} from "@/lib/process-workflow-board";
+import { useTestDataVisibility } from "@/hooks/use-test-data-visibility";
+import { TestDataVisibilityToggle } from "@/components/test-data-visibility";
+import { isTestProcess, partitionTestData } from "@/lib/test-data-visibility";
 import { PriceMatrixView } from "@/components/procurement/price-matrix-view";
 import { BatchPriceApprovalDialog } from "@/components/procurement/batch-price-approval-dialog";
 import { PncpExportDialog } from "@/components/procurement/pncp-export-dialog";
@@ -235,7 +247,7 @@ function ProcessosSecretaria() {
   const navigateView = Route.useNavigate();
   const userId = session?.user.id ?? "";
   const [aberto, setAberto] = useState<Processo | null>(null);
-  const [totais, setTotais] = useState({ total: 0, active: 0, done: 0 });
+
   const [revision, setRevision] = useState(0);
   const [itens, setItens] = useState<Item[]>([]);
   const [docCaps, setDocCaps] = useState<{ can_create: boolean; can_update: boolean }>({
@@ -246,9 +258,11 @@ function ProcessosSecretaria() {
   const [loading, setLoading] = useState(true);
   const [pendente, setPendente] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
-  const [visao, setVisao] = useState<ProcessView>(visaoParam ?? "kanban");
+  // Fase 1 do workflow: lista de gestão é a entrada; quadro continua a um clique.
+  // Link antigo com ?visao=kanban continua respeitado.
+  const [visao, setVisao] = useState<ProcessView>(visaoParam ?? "lista");
   useEffect(() => {
-    setVisao(visaoParam ?? "kanban");
+    setVisao(visaoParam ?? "lista");
   }, [visaoParam]);
   const [novo, setNovo] = useState(false);
   const [novoViaDfd, setNovoViaDfd] = useState(false);
@@ -331,6 +345,11 @@ function ProcessosSecretaria() {
   const [filtroStatus, setFiltroStatus] = useState<"todos" | "em_andamento" | "concluido">("todos");
   const [filtroEtapa, setFiltroEtapa] = useState<"todas" | EtapaId>("todas");
   const [filtroModalidade, setFiltroModalidade] = useState("todas");
+  const [filtroRapido, setFiltroRapido] = useState<FiltroRapidoProcesso>("todos");
+  const [filtroProfissional, setFiltroProfissional] = useState("todos");
+  const [ordenacao, setOrdenacao] = useState<OrdenacaoProcesso>("prazo");
+  const [paginaLista, setPaginaLista] = useState(1);
+  const { showTestData, setShowTestData } = useTestDataVisibility();
   const [tenantCarregadoId, setTenantCarregadoId] = useState<string | null>(null);
   const requisicaoRef = useRef(0);
 
@@ -355,12 +374,8 @@ function ProcessosSecretaria() {
 
     setLoading(true);
     try {
-      const [counts, capsRes] = await Promise.all([
-        processCounts(tenantId),
-        db.rpc("get_document_capabilities", { p_tenant_id: tenantId }),
-      ]);
+      const capsRes = await db.rpc("get_document_capabilities", { p_tenant_id: tenantId });
       if (requisicaoAtual !== requisicaoRef.current) return;
-      setTotais(counts);
       const capsRow = capsRes.data?.[0];
       setDocCaps({
         can_create: Boolean(capsRow?.can_create),
@@ -469,41 +484,118 @@ function ProcessosSecretaria() {
 
   const checklistIndex = useMemo(() => indexProcessChecklist(itens), [itens]);
   const checklistDoProcesso = (id: string) => checklistIndex.get(id)?.items ?? [];
-  const pagina = useProcessPage(
-    selecionado?.id ?? "",
-    userId,
-    { search: busca, status: filtroStatus, stage: filtroEtapa, modality: filtroModalidade },
-    revision,
+  const board = useProcessSummaries(selecionado?.id ?? "", userId, revision);
+  const todosProcessos = useMemo(() => board.data ?? [], [board.data]);
+  const particaoTeste = useMemo(
+    () => partitionTestData(todosProcessos, isTestProcess),
+    [todosProcessos],
   );
-  const processosFiltrados = pagina.query.data?.rows ?? [];
-  const buscando = pagina.pending || pagina.query.isLoading;
-  const etapasVisiveis =
-    filtroEtapa === "todas" ? ETAPAS : ETAPAS.filter((etapa) => etapa.id === filtroEtapa);
+  const processosVisiveis = showTestData ? todosProcessos : particaoTeste.visible;
+  const profissionais = useMemo(
+    () => profissionaisDosProcessos(processosVisiveis),
+    [processosVisiveis],
+  );
+  const processosBase = useMemo(
+    () =>
+      filtrarProcessosBase(processosVisiveis, {
+        busca,
+        status: filtroStatus,
+        etapa: filtroEtapa,
+        modalidade: filtroModalidade,
+        profissional: filtroProfissional,
+      }),
+    [processosVisiveis, busca, filtroStatus, filtroEtapa, filtroModalidade, filtroProfissional],
+  );
+  const resumoWorkflow = useMemo(() => resumirWorkflow(processosBase), [processosBase]);
+  const contagemRapida = useMemo(
+    () => ({
+      todos: processosBase.length,
+      comigo: processosBase.filter((r) => correspondeFiltroRapido(r, "comigo", userId)).length,
+      sem_responsavel: processosBase.filter((r) =>
+        correspondeFiltroRapido(r, "sem_responsavel", userId),
+      ).length,
+      atrasados: processosBase.filter((r) => correspondeFiltroRapido(r, "atrasados", userId))
+        .length,
+      parados: processosBase.filter((r) => correspondeFiltroRapido(r, "parados", userId)).length,
+      vencendo_semana: processosBase.filter((r) =>
+        correspondeFiltroRapido(r, "vencendo_semana", userId),
+      ).length,
+    }),
+    [processosBase, userId],
+  );
+  const processosFiltrados = useMemo(
+    () =>
+      ordenarProcessos(
+        processosBase.filter((r) => correspondeFiltroRapido(r, filtroRapido, userId)),
+        ordenacao,
+      ),
+    [processosBase, filtroRapido, userId, ordenacao],
+  );
+  const buscando = board.isLoading || board.isFetching;
+  const TAMANHO_PAGINA_LISTA = 25;
+  const totalPaginasLista = Math.max(
+    1,
+    Math.ceil(processosFiltrados.length / TAMANHO_PAGINA_LISTA),
+  );
+  const paginaAtualLista = Math.min(paginaLista, totalPaginasLista);
+  const processosPagina = processosFiltrados.slice(
+    (paginaAtualLista - 1) * TAMANHO_PAGINA_LISTA,
+    paginaAtualLista * TAMANHO_PAGINA_LISTA,
+  );
+  useEffect(() => {
+    setPaginaLista(1);
+  }, [
+    busca,
+    filtroStatus,
+    filtroEtapa,
+    filtroModalidade,
+    filtroRapido,
+    filtroProfissional,
+    ordenacao,
+    visao,
+    showTestData,
+  ]);
+  // Deep link para processo de teste liga a exibição, como nas outras telas.
+  useEffect(() => {
+    if (aberto && isTestProcess(aberto) && !showTestData) setShowTestData(true);
+  }, [aberto, showTestData, setShowTestData]);
+  const etapasBase = filtroEtapa === "todas" ? ETAPAS : ETAPAS.filter((e) => e.id === filtroEtapa);
+  // Quadro: etapas com trabalho primeiro (ordem do fluxo entre elas), vazias depois.
+  const etapasVisiveis = [...etapasBase].sort((a, b) => {
+    const ca = processosFiltrados.filter((r) => r.stage === a.id).length;
+    const cb = processosFiltrados.filter((r) => r.stage === b.id).length;
+    return Number(cb > 0) - Number(ca > 0);
+  });
   const filtrosAtivos =
     !!busca.trim() ||
     filtroStatus !== "todos" ||
     filtroEtapa !== "todas" ||
-    filtroModalidade !== "todas";
+    filtroModalidade !== "todas" ||
+    filtroRapido !== "todos" ||
+    filtroProfissional !== "todos";
+  const limparFiltros = () => {
+    setBusca("");
+    setFiltroStatus("todos");
+    setFiltroEtapa("todas");
+    setFiltroModalidade("todas");
+    setFiltroRapido("todos");
+    setFiltroProfissional("todos");
+  };
 
   const colunasRelatorio: CsvColumn<ProcessSummary>[] = [
-    { header: "Número", value: (processo) => processo.number },
-    { header: "Objeto", value: (processo) => processo.title },
-    {
-      header: "Modalidade",
-      value: (processo) => MODALIDADES[processo.modality] ?? processo.modality,
-    },
-    {
-      header: "Etapa",
-      value: (processo) =>
-        ETAPAS.find((etapa) => etapa.id === processo.stage)?.nome ?? processo.stage,
-    },
-    { header: "Status", value: (processo) => processo.status },
-    { header: "Responsável", value: (processo) => processo.responsible_name },
-    { header: "Unidade solicitante", value: (processo) => processo.requesting_unit },
-    { header: "Valor estimado", value: (processo) => processo.estimated_value },
-    { header: "Prazo", value: (processo) => processo.due_date },
-    { header: "Prioridade", value: (processo) => processo.priority },
-    { header: "Progresso (%)", value: (processo) => processo.progress },
+    { header: "Número", value: (p) => p.number },
+    { header: "Objeto", value: (p) => p.title },
+    { header: "Modalidade", value: (p) => MODALIDADES[p.modality] ?? p.modality },
+    { header: "Etapa", value: (p) => `${p.etapaNumero} de ${p.totalEtapas} — ${p.etapaNome}` },
+    { header: "Faltam etapas", value: (p) => p.faltamEtapas },
+    { header: "Situação", value: (p) => (p.concluido ? "Concluído" : "Em andamento") },
+    { header: "Responsável atual", value: (p) => p.responsavelAtualNome },
+    { header: "Unidade solicitante", value: (p) => p.requesting_unit },
+    { header: "Valor estimado", value: (p) => p.estimated_value },
+    { header: "Prazo atual", value: (p) => p.prazoAtual },
+    { header: "Dias sem atividade", value: (p) => p.diasParado },
+    { header: "Próxima providência", value: (p) => p.pendenciaPrincipal },
+    { header: "Prioridade", value: (p) => p.priority },
   ];
 
   async function moverEtapa(p: Processo, destino: EtapaId | null) {
@@ -735,47 +827,106 @@ function ProcessosSecretaria() {
           ))}
         </div>
         <Skeleton className="h-14 w-full rounded-xl" />
-        <div className="flex gap-3 overflow-hidden">
-          {[1, 2, 3, 4].map((i) => (
-            <Skeleton key={i} className="h-80 w-64 shrink-0 rounded-2xl" />
+        <div className="grid gap-2">
+          {[1, 2, 3].map((i) => (
+            <Skeleton key={i} className="h-32 w-full rounded-2xl" />
           ))}
         </div>
       </div>
     );
   }
 
-  const CartaoProcesso = ({ p }: { p: ProcessSummary }) => (
-    <div className="min-w-0 space-y-1">
-      <button
-        type="button"
-        onClick={() => setAbertoId(p.id)}
-        className="group w-full rounded-xl border border-border/70 bg-card p-3.5 text-left text-sm shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-xs active:scale-[0.99]"
-      >
-        <div className="flex items-start justify-between gap-2">
-          <span className="font-semibold tracking-tight text-foreground">{p.number}</span>
-          <Badge
-            variant="outline"
-            className={`rounded-full px-2 py-0.5 text-xs font-medium ${corPrioridade[p.priority]}`}
-          >
-            {p.priority}
-          </Badge>
-        </div>
-        <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground transition-colors group-hover:text-foreground">
-          {p.title}
-        </p>
-        <Progress value={p.progress} className="mt-2.5 h-1.5 bg-muted/60" />
-        <div className="mt-1.5 flex items-center justify-between text-xs text-muted-foreground">
-          <span>{p.progress}% dos documentos</span>
-          {p.status === "concluido" && (
-            <span className="font-medium text-emerald-600 dark:text-emerald-400">Concluído</span>
+  const CartaoProcesso = ({ p, lista = false }: { p: ProcessSummary; lista?: boolean }) => (
+    <button
+      type="button"
+      onClick={() => setAbertoId(p.id)}
+      className="group w-full min-w-0 rounded-xl border border-border/70 bg-card p-3.5 text-left text-sm shadow-2xs transition-all duration-200 hover:border-primary/40 hover:shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <span className="font-semibold tracking-tight text-foreground">{p.number}</span>
+        <span className="flex flex-wrap gap-1">
+          {p.atrasado && (
+            <Badge
+              variant="outline"
+              className="rounded-full bg-destructive/15 px-2 py-0.5 text-xs font-medium text-destructive"
+            >
+              Atrasado
+            </Badge>
           )}
-        </div>
-      </button>
-      <div className="flex flex-wrap gap-1">
-        <RecordAiAction feature="documents" id={p.id} name={p.number} />
-        <RecordAiAction feature="price_research" id={p.id} name={p.number} />
+          {p.semResponsavel && (
+            <Badge
+              variant="outline"
+              className="rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-300"
+            >
+              Sem responsável
+            </Badge>
+          )}
+          {p.parado && (
+            <Badge
+              variant="outline"
+              className="rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-300"
+            >
+              Parado há {p.diasParado} dias
+            </Badge>
+          )}
+          {p.concluido ? (
+            <Badge
+              variant="outline"
+              className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-300"
+            >
+              Concluído
+            </Badge>
+          ) : (
+            <Badge
+              variant="outline"
+              className={`rounded-full px-2 py-0.5 text-xs font-medium ${corPrioridade[p.priority] ?? corPrioridade["normal"]}`}
+            >
+              {p.priority}
+            </Badge>
+          )}
+        </span>
       </div>
-    </div>
+      <p className="mt-1.5 line-clamp-2 text-sm leading-relaxed text-foreground">{p.title}</p>
+      <p className="mt-2 text-sm font-medium text-primary">
+        Etapa {p.etapaNumero} de {p.totalEtapas} · {p.etapaNome}
+        {!p.concluido && (
+          <span className="font-normal text-muted-foreground">
+            {" "}
+            · faltam {p.faltamEtapas} etapa(s)
+            {p.totalItensEtapa > 0 &&
+              ` · nesta etapa ${p.concluidosEtapa}/${p.totalItensEtapa} itens`}
+          </span>
+        )}
+      </p>
+      <div
+        className={`mt-2 grid gap-x-4 gap-y-1 text-sm text-muted-foreground ${lista ? "sm:grid-cols-2 lg:grid-cols-4" : ""}`}
+      >
+        <span>
+          <b className="font-medium text-foreground">Modalidade:</b>{" "}
+          {MODALIDADES[p.modality] ?? p.modality}
+        </span>
+        <span>
+          <b className="font-medium text-foreground">Valor estimado:</b>{" "}
+          {p.estimated_value == null ? "não informado" : formatarMoeda(p.estimated_value)}
+        </span>
+        <span>
+          <b className="font-medium text-foreground">Com:</b>{" "}
+          {p.responsavelAtualNome ?? "sem responsável"}
+        </span>
+        <span>
+          <b className="font-medium text-foreground">
+            Prazo{p.prazoFonte === "etapa" ? " da etapa" : ""}:
+          </b>{" "}
+          {p.prazoAtual ? formatarData(p.prazoAtual) : "sem prazo"}
+          {p.diasParado !== null && !p.concluido && (
+            <> · última atividade há {p.diasParado} dia(s)</>
+          )}
+        </span>
+      </div>
+      <p className="mt-2 text-sm text-muted-foreground">
+        <b className="font-medium text-foreground">Próxima providência:</b> {p.pendenciaPrincipal}
+      </p>
+    </button>
   );
 
   return (
@@ -787,7 +938,7 @@ function ProcessosSecretaria() {
         <div>
           <h1 className="primus-module-title">Processos de contratação</h1>
           <p className="text-sm text-muted-foreground">
-            Do DFD à entrega para licitação, etapa por etapa.
+            Quem está fazendo, em que etapa está e quanto falta para terminar.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -796,8 +947,8 @@ function ProcessosSecretaria() {
             filename={`processos-${dataHojeLocalISO()}.csv`}
             columns={colunasRelatorio}
             rows={processosFiltrados}
-            loadRows={pagina.exportRows}
-            disabled={loading || buscando || pagina.query.isError}
+            loadRows={async () => processosFiltrados}
+            disabled={loading || buscando || board.isError}
           />
           <Button
             variant="outline"
@@ -812,7 +963,7 @@ function ProcessosSecretaria() {
             }}
           >
             {visao === "kanban" ? <List className="h-4 w-4" /> : <Columns3 className="h-4 w-4" />}
-            {visao === "kanban" ? "Ver em lista" : "Ver em quadro"}
+            {visao === "kanban" ? "Ver em lista de gestão" : "Ver em quadro"}
           </Button>
           {docCaps.can_create && (
             <Button onClick={() => setNovo(true)} disabled={pendente}>
@@ -822,59 +973,83 @@ function ProcessosSecretaria() {
         </div>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        <button
-          type="button"
-          onClick={() => setFiltroStatus("todos")}
-          aria-pressed={filtroStatus === "todos"}
-          className={`group flex w-full items-center justify-between rounded-2xl border border-border/70 bg-card/90 p-4 text-left shadow-2xs transition-all duration-200 hover:border-primary/40 hover:shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${filtroStatus === "todos" ? "ring-2 ring-primary/40" : ""}`}
+      <div className="space-y-3">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+          {[
+            {
+              rotulo: "Em andamento",
+              valor: resumoWorkflow.emAndamento,
+              acao: () => {
+                setFiltroStatus("em_andamento");
+                setFiltroRapido("todos");
+              },
+              ativo: filtroStatus === "em_andamento" && filtroRapido === "todos",
+            },
+            {
+              rotulo: "Atrasados",
+              valor: resumoWorkflow.atrasados,
+              acao: () => setFiltroRapido(filtroRapido === "atrasados" ? "todos" : "atrasados"),
+              ativo: filtroRapido === "atrasados",
+            },
+            {
+              rotulo: "Sem responsável",
+              valor: resumoWorkflow.semResponsavel,
+              acao: () =>
+                setFiltroRapido(filtroRapido === "sem_responsavel" ? "todos" : "sem_responsavel"),
+              ativo: filtroRapido === "sem_responsavel",
+            },
+            {
+              rotulo: "Parados há +8 dias",
+              valor: resumoWorkflow.parados,
+              acao: () => setFiltroRapido(filtroRapido === "parados" ? "todos" : "parados"),
+              ativo: filtroRapido === "parados",
+            },
+            {
+              rotulo: "Concluídos",
+              valor: resumoWorkflow.concluidos,
+              acao: () => {
+                setFiltroStatus(filtroStatus === "concluido" ? "todos" : "concluido");
+                setFiltroRapido("todos");
+              },
+              ativo: filtroStatus === "concluido",
+            },
+          ].map((item) => (
+            <button
+              key={item.rotulo}
+              type="button"
+              onClick={item.acao}
+              aria-pressed={item.ativo}
+              className={`rounded-2xl border border-border/70 bg-card/90 p-4 text-left shadow-2xs transition-all hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${item.ativo ? "ring-2 ring-primary/40" : ""}`}
+            >
+              <p className="text-xs font-medium text-muted-foreground">{item.rotulo}</p>
+              <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-foreground">
+                {buscando ? "…" : item.valor}
+              </p>
+            </button>
+          ))}
+        </div>
+        <div
+          className="flex flex-wrap items-center gap-1.5"
+          aria-label="Processos em andamento por etapa"
         >
-          <div>
-            <p className="text-xs font-medium text-muted-foreground">Total de Processos</p>
-            <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-foreground">
-              {totais.total}
-            </p>
-          </div>
-          <div className="flex size-10 items-center justify-center rounded-xl border border-primary/20 bg-primary/5 text-primary">
-            <FileText className="size-5" aria-hidden="true" />
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() =>
-            setFiltroStatus(filtroStatus === "em_andamento" ? "todos" : "em_andamento")
-          }
-          aria-pressed={filtroStatus === "em_andamento"}
-          className={`group flex w-full items-center justify-between rounded-2xl border border-border/70 bg-card/90 p-4 text-left shadow-2xs transition-all duration-200 hover:border-amber-500/40 hover:shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${filtroStatus === "em_andamento" ? "ring-2 ring-amber-500/40" : ""}`}
-        >
-          <div>
-            <p className="text-xs font-medium text-muted-foreground">Em Andamento</p>
-            <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-amber-600 dark:text-amber-400">
-              {totais.active}
-            </p>
-          </div>
-          <div className="flex size-10 items-center justify-center rounded-xl border border-amber-500/20 bg-amber-500/10 text-amber-600 dark:text-amber-400">
-            <Clock className="size-5" aria-hidden="true" />
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setFiltroStatus(filtroStatus === "concluido" ? "todos" : "concluido")}
-          aria-pressed={filtroStatus === "concluido"}
-          className={`group flex w-full items-center justify-between rounded-2xl border border-border/70 bg-card/90 p-4 text-left shadow-2xs transition-all duration-200 hover:border-emerald-500/40 hover:shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${filtroStatus === "concluido" ? "ring-2 ring-emerald-500/40" : ""}`}
-        >
-          <div>
-            <p className="text-xs font-medium text-muted-foreground">Processos Concluídos</p>
-            <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-emerald-600 dark:text-emerald-400">
-              {totais.done}
-            </p>
-          </div>
-          <div className="flex size-10 items-center justify-center rounded-xl border border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-            <CheckCircle2 className="size-5" aria-hidden="true" />
-          </div>
-        </button>
+          <span className="text-xs font-medium text-muted-foreground">Onde está o trabalho:</span>
+          {resumoWorkflow.gargalo.map((g) => (
+            <button
+              key={g.id}
+              type="button"
+              onClick={() => setFiltroEtapa(filtroEtapa === g.id ? "todas" : g.id)}
+              aria-pressed={filtroEtapa === g.id}
+              className={`rounded-full border px-2.5 py-1 text-xs ${g.total > 0 ? "border-primary/40 bg-primary/5 font-medium text-foreground" : "border-border text-muted-foreground"} ${filtroEtapa === g.id ? "ring-2 ring-primary/40" : ""}`}
+            >
+              {g.numero}. {g.nome} ({g.total})
+            </button>
+          ))}
+        </div>
+        <TestDataVisibilityToggle
+          showTestData={showTestData}
+          onShowTestDataChange={setShowTestData}
+          hiddenCount={particaoTeste.hiddenCount}
+        />
       </div>
 
       {pendente && (
@@ -896,7 +1071,7 @@ function ProcessosSecretaria() {
       )}
 
       <div className="space-y-3 rounded-lg border bg-card p-3">
-        <div className="grid gap-3 md:grid-cols-[minmax(14rem,1fr)_auto_auto_auto_auto]">
+        <div className="grid gap-3 md:grid-cols-[minmax(14rem,1fr)_auto_auto_auto] xl:grid-cols-[minmax(14rem,1fr)_auto_auto_auto_auto_auto_auto]">
           <div className="relative min-w-0">
             <Search
               className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
@@ -948,40 +1123,85 @@ function ProcessosSecretaria() {
               </option>
             ))}
           </select>
+          <select
+            value={filtroProfissional}
+            onChange={(event) => setFiltroProfissional(event.target.value)}
+            className="h-9 max-w-full rounded-md border border-input bg-background px-3 text-sm"
+            aria-label="Filtrar processos por profissional responsável"
+          >
+            <option value="todos">Todos os profissionais</option>
+            {profissionais.map((prof) => (
+              <option key={prof.chave} value={prof.chave}>
+                {prof.nome} ({prof.total})
+              </option>
+            ))}
+          </select>
+          <select
+            value={ordenacao}
+            onChange={(event) => setOrdenacao(event.target.value as OrdenacaoProcesso)}
+            className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+            aria-label="Ordenar processos"
+          >
+            <option value="prazo">Ordenar: prazo</option>
+            <option value="parado">Ordenar: parado há mais tempo</option>
+            <option value="responsavel">Ordenar: responsável</option>
+            <option value="etapa">Ordenar: etapa</option>
+          </select>
           <Button
             type="button"
             variant="outline"
             size="sm"
             disabled={!filtrosAtivos}
-            onClick={() => {
-              setBusca("");
-              setFiltroStatus("todos");
-              setFiltroEtapa("todas");
-              setFiltroModalidade("todas");
-            }}
+            onClick={limparFiltros}
           >
             Limpar filtros
           </Button>
         </div>
+        <div className="flex flex-wrap gap-1.5" aria-label="Filtros rápidos de workflow">
+          {(
+            [
+              ["todos", "Todos"],
+              ["comigo", "Comigo"],
+              ["sem_responsavel", "Sem responsável"],
+              ["atrasados", "Atrasados"],
+              ["parados", "Parados há +8 dias"],
+              ["vencendo_semana", "Vencendo esta semana"],
+            ] as [FiltroRapidoProcesso, string][]
+          ).map(([valor, rotulo]) => (
+            <button
+              key={valor}
+              type="button"
+              onClick={() => setFiltroRapido(valor)}
+              aria-pressed={filtroRapido === valor}
+              className={`rounded-full border px-3 py-1.5 text-sm ${filtroRapido === valor ? "border-primary bg-primary font-medium text-primary-foreground" : "border-border bg-background text-foreground hover:border-primary/40"}`}
+            >
+              {rotulo} ({contagemRapida[valor]})
+            </button>
+          ))}
+        </div>
         <p className="text-xs text-muted-foreground" aria-live="polite">
           {buscando
             ? "Consultando processos…"
-            : `Exibindo ${pagina.total} de ${totais.total} processo(s).`}
+            : `Exibindo ${processosFiltrados.length} de ${processosVisiveis.length} processo(s)${showTestData ? "" : " (sem dados de teste)"}.`}
         </p>
       </div>
 
       {buscando || (abertoId && !aberto) ? (
         <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
-      ) : pagina.query.isError ? (
-        <Button variant="outline" onClick={() => void pagina.query.refetch()}>
+      ) : board.isError ? (
+        <Button variant="outline" onClick={() => void board.refetch()}>
           Falha ao consultar processos. Tentar novamente
         </Button>
       ) : processosFiltrados.length === 0 ? (
-        totais.total === 0 ? (
+        processosVisiveis.length === 0 ? (
           <EmptyState
             icon={FileText}
             title="Nenhum processo cadastrado"
-            description="Esta Secretaria ainda não iniciou processos de contratação no sistema."
+            description={
+              particaoTeste.hiddenCount > 0 && !showTestData
+                ? "Só há processos de teste ocultos. Ligue Mostrar dados de teste para vê-los."
+                : "Esta Secretaria ainda não iniciou processos de contratação no sistema."
+            }
           />
         ) : (
           <EmptyState
@@ -990,23 +1210,18 @@ function ProcessosSecretaria() {
             description="Nenhum processo corresponde aos filtros e termos de pesquisa aplicados."
             action={{
               label: "Limpar filtros",
-              onClick: () => {
-                setBusca("");
-                setFiltroStatus("todos");
-                setFiltroEtapa("todas");
-                setFiltroModalidade("todas");
-              },
+              onClick: limparFiltros,
             }}
           />
         )
       ) : visao === "kanban" ? (
         <div className="flex gap-3 overflow-x-auto pb-2">
-          {etapasVisiveis.map((e, idx) => {
+          {etapasVisiveis.map((e) => {
             const daEtapa = processosFiltrados.filter((p) => p.stage === e.id);
             return (
-              <div key={e.id} className="w-64 shrink-0 rounded-lg bg-muted/50 p-3">
+              <div key={e.id} className="w-80 max-w-[85vw] shrink-0 rounded-lg bg-muted/50 p-3">
                 <p className="text-sm font-semibold">
-                  {idx + 1}. {e.nome}{" "}
+                  {ETAPAS.findIndex((etapa) => etapa.id === e.id) + 1}. {e.nome}{" "}
                   <span className="font-normal text-muted-foreground">({daEtapa.length})</span>
                 </p>
                 <p className="mb-3 text-xs text-muted-foreground">{e.descricao}</p>
@@ -1014,7 +1229,7 @@ function ProcessosSecretaria() {
                   {daEtapa.length === 0 ? (
                     <div className="rounded-xl border border-dashed border-border/60 bg-muted/20 p-4 text-center">
                       <p className="text-xs text-muted-foreground">
-                        Sem processos nesta etapa na página atual
+                        Sem processos nesta etapa neste recorte
                       </p>
                     </div>
                   ) : (
@@ -1027,12 +1242,26 @@ function ProcessosSecretaria() {
         </div>
       ) : (
         <div className="grid gap-2">
-          {processosFiltrados.map((p) => (
-            <CartaoProcesso key={p.id} p={p} />
+          {processosPagina.map((p) => (
+            <CartaoProcesso key={p.id} p={p} lista />
           ))}
         </div>
       )}
-      {!buscando && <ListPagination pagination={pagina.pagination} label="Processos" />}
+      {!buscando && visao === "lista" && (
+        <ListPagination
+          pagination={{
+            page: paginaAtualLista,
+            totalPages: totalPaginasLista,
+            start:
+              processosFiltrados.length === 0
+                ? 0
+                : (paginaAtualLista - 1) * TAMANHO_PAGINA_LISTA + 1,
+            end: Math.min(processosFiltrados.length, paginaAtualLista * TAMANHO_PAGINA_LISTA),
+            setPage: setPaginaLista,
+          }}
+          label="Processos"
+        />
+      )}
 
       <NovoProcesso
         aberto={novo && docCaps.can_create}
@@ -1070,6 +1299,10 @@ function ProcessosSecretaria() {
                   {aberto.number} — {aberto.title}
                 </DialogTitle>
               </DialogHeader>
+              <div className="flex flex-wrap gap-1" aria-label="Análises de IA do processo">
+                <RecordAiAction feature="documents" id={aberto.id} name={aberto.number} />
+                <RecordAiAction feature="price_research" id={aberto.id} name={aberto.number} />
+              </div>
               <ProcessWorkflowCockpit
                 stage={aberto.stage}
                 status={aberto.status}
