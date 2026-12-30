@@ -1070,9 +1070,9 @@ function ProcessosSecretaria() {
         </Alert>
       )}
 
-      <div className="space-y-3 rounded-lg border bg-card p-3">
-        <div className="grid gap-3 md:grid-cols-[minmax(14rem,1fr)_auto_auto_auto] xl:grid-cols-[minmax(14rem,1fr)_auto_auto_auto_auto_auto_auto]">
-          <div className="relative min-w-0">
+      <div className="min-w-0 space-y-3 rounded-lg border bg-card p-3">
+        <div className="flex min-w-0 flex-wrap gap-3">
+          <div className="relative min-w-0 flex-[1_1_14rem]">
             <Search
               className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
               aria-hidden
@@ -1090,7 +1090,7 @@ function ProcessosSecretaria() {
           <select
             value={filtroStatus}
             onChange={(event) => setFiltroStatus(event.target.value as typeof filtroStatus)}
-            className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+            className="h-9 min-w-0 max-w-full flex-[1_1_10rem] rounded-md border border-input bg-background px-3 text-sm xl:flex-none"
             aria-label="Filtrar processos por situação"
           >
             <option value="todos">Todas as situações</option>
@@ -1100,7 +1100,7 @@ function ProcessosSecretaria() {
           <select
             value={filtroEtapa}
             onChange={(event) => setFiltroEtapa(event.target.value as typeof filtroEtapa)}
-            className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+            className="h-9 min-w-0 max-w-full flex-[1_1_10rem] rounded-md border border-input bg-background px-3 text-sm xl:flex-none"
             aria-label="Filtrar processos por etapa"
           >
             <option value="todas">Todas as etapas</option>
@@ -1113,7 +1113,7 @@ function ProcessosSecretaria() {
           <select
             value={filtroModalidade}
             onChange={(event) => setFiltroModalidade(event.target.value)}
-            className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+            className="h-9 min-w-0 max-w-full flex-[1_1_10rem] rounded-md border border-input bg-background px-3 text-sm xl:flex-none"
             aria-label="Filtrar processos por modalidade"
           >
             <option value="todas">Todas as modalidades</option>
@@ -1126,7 +1126,7 @@ function ProcessosSecretaria() {
           <select
             value={filtroProfissional}
             onChange={(event) => setFiltroProfissional(event.target.value)}
-            className="h-9 max-w-full rounded-md border border-input bg-background px-3 text-sm"
+            className="h-9 min-w-0 max-w-full flex-[1_1_10rem] rounded-md border border-input bg-background px-3 text-sm xl:flex-none"
             aria-label="Filtrar processos por profissional responsável"
           >
             <option value="todos">Todos os profissionais</option>
@@ -1139,7 +1139,7 @@ function ProcessosSecretaria() {
           <select
             value={ordenacao}
             onChange={(event) => setOrdenacao(event.target.value as OrdenacaoProcesso)}
-            className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+            className="h-9 min-w-0 max-w-full flex-[1_1_10rem] rounded-md border border-input bg-background px-3 text-sm xl:flex-none"
             aria-label="Ordenar processos"
           >
             <option value="prazo">Ordenar: prazo</option>
@@ -1153,6 +1153,7 @@ function ProcessosSecretaria() {
             size="sm"
             disabled={!filtrosAtivos}
             onClick={limparFiltros}
+            className="shrink-0 whitespace-nowrap"
           >
             Limpar filtros
           </Button>
@@ -1173,7 +1174,7 @@ function ProcessosSecretaria() {
               type="button"
               onClick={() => setFiltroRapido(valor)}
               aria-pressed={filtroRapido === valor}
-              className={`rounded-full border px-3 py-1.5 text-sm ${filtroRapido === valor ? "border-primary bg-primary font-medium text-primary-foreground" : "border-border bg-background text-foreground hover:border-primary/40"}`}
+              className={`max-w-full rounded-full border px-3 py-1.5 text-left text-sm ${filtroRapido === valor ? "border-primary bg-primary font-medium text-primary-foreground" : "border-border bg-background text-foreground hover:border-primary/40"}`}
             >
               {rotulo} ({contagemRapida[valor]})
             </button>

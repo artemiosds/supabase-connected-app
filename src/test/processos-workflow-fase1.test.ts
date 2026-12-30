@@ -41,4 +41,15 @@ describe("Processos — Fase 1 do workflow (estrutura da tela)", () => {
       expect(fonte).toContain(rotulo);
     }
   });
+
+  it("filtros quebram em linhas sem transbordar a página", () => {
+    const inicio = fonte.indexOf('aria-label="Buscar processos de contratação"');
+    const fim = fonte.indexOf('aria-label="Filtros rápidos de workflow"', inicio);
+    const filtros = fonte.slice(fonte.lastIndexOf("flex min-w-0 flex-wrap", inicio), fim);
+    expect(filtros).toContain("flex min-w-0 flex-wrap gap-3");
+    expect(filtros).not.toContain("xl:grid-cols-");
+    expect(filtros.match(/min-w-0 max-w-full flex-\[1_1_10rem\]/g)).toHaveLength(5);
+    expect(filtros).toContain('className="shrink-0 whitespace-nowrap"');
+    expect(fonte).toContain("max-w-full rounded-full border px-3 py-1.5");
+  });
 });
