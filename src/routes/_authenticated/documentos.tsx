@@ -110,6 +110,14 @@ import {
 } from "@/lib/template-governance";
 import { AssigneeSelect, useAssignees } from "@/components/assignee-select";
 import {
+  FINALIDADES_DOCUMENTO,
+  finalidadeDoTipoModelo,
+  lacunasObrigatorias,
+  modelosAprovadosDaFinalidade,
+  rotuloInstrumento,
+  type FinalidadeDocumento,
+} from "@/lib/direct-document";
+import {
   deleteFileFromR2,
   downloadBlob,
   getSignedDownloadUrl,
@@ -1212,6 +1220,12 @@ function Documentos() {
   const [mostrarTodosModelosGerador, setMostrarTodosModelosGerador] = useState(false);
 
   const [dialogGerar, setDialogGerar] = useState(false);
+  const [guiadoGeracao, setGuiadoGeracao] = useState(false);
+  const [passoGeracao, setPassoGeracao] = useState<1 | 2 | 3>(1);
+  const [finalidadeGeracao, setFinalidadeGeracao] =
+    useState<FinalidadeDocumento>("oficio-notificacao");
+  const [erroGeracao, setErroGeracao] = useState<string | null>(null);
+  const atalhoNovoDocumentoConsumidoRef = useRef(false);
   const [modeloSelecionado, setModeloSelecionado] = useState("");
   const [processoGeracao, setProcessoGeracao] = useState("");
   const [contratoGeracao, setContratoGeracao] = useState("");
@@ -2609,7 +2623,11 @@ function Documentos() {
     await carregar();
   }
 
-  function iniciarGeracao(processoId = "", supplierId = "nenhum") {
+  function iniciarGeracao(
+    processoId = "",
+    supplierId = "nenhum",
+    opcoes: { guiado?: boolean; finalidade?: FinalidadeDocumento } = {},
+  ) {
     setModeloSelecionado("");
     setProcessoGeracao(processoId);
     setContratoGeracao("");
@@ -2619,8 +2637,38 @@ function Documentos() {
     setTituloGerado("");
     setConteudoGerado("");
     setMostrarTodosModelosGerador(false);
+    setGuiadoGeracao(Boolean(opcoes.guiado));
+    setPassoGeracao(1);
+    setFinalidadeGeracao(opcoes.finalidade ?? "oficio-notificacao");
+    setErroGeracao(null);
     setDialogGerar(true);
   }
+
+  // Atalho direto da entrada básica/busca (?novo=1 sem vínculo): abre o
+  // documento guiado, sem passar pela lista de Documentos.
+  useEffect(() => {
+    if (novoDocumentoAtalho !== "1" || atalhoNovoDocumentoConsumidoRef.current) return;
+    if (fornecedorAtalho || processoAtalho || contratoAtalho || aditivoAtalho) return;
+    if (loading || !selecionado?.id || tenantCarregadoId !== selecionado.id) return;
+    atalhoNovoDocumentoConsumidoRef.current = true;
+    if (podeGerarDocumento) iniciarGeracao("", "nenhum", { guiado: true });
+    else toast.error("Seu perfil não possui permissão para gerar documentos.");
+    void navigateShortcut({
+      search: (previous) => ({ ...previous, novo: undefined }),
+      replace: true,
+    });
+  }, [
+    novoDocumentoAtalho,
+    fornecedorAtalho,
+    processoAtalho,
+    contratoAtalho,
+    aditivoAtalho,
+    loading,
+    selecionado?.id,
+    tenantCarregadoId,
+    podeGerarDocumento,
+    navigateShortcut,
+  ]);
 
   useEffect(() => {
     if (loading || !selecionado?.id || tenantCarregadoId !== selecionado.id) return;
@@ -2833,6 +2881,7 @@ function Documentos() {
   ]);
 
   function selecionarModelo(id: string) {
+    setErroGeracao(null);
     setModeloSelecionado(id);
     setCamposComplementares({});
     const modelo = modelos.find((m) => m.id === id);
@@ -2845,6 +2894,13 @@ function Documentos() {
   async function gerarDocumento(e: FormEvent) {
     e.preventDefault();
     if (!selecionado) return;
+    if (guiadoGeracao && !modeloDoGerador) {
+      setErroGeracao(
+        "Escolha um modelo aprovado para gerar o documento oficial. Modelo em rascunho ou arquivado não gera.",
+      );
+      setPassoGeracao(1);
+      return;
+    }
     if (modeloSelecionado && !modeloDoGerador) {
       toast.error(
         "Este modelo não tem versão aprovada utilizável. Aprove o modelo antes de gerar a minuta oficial.",
@@ -2855,6 +2911,9 @@ function Documentos() {
       modeloSelecionado &&
       camposDoModelo.some((campo) => campo.required && !camposComplementares[campo.key]?.trim())
     ) {
+      const faltam = lacunasObrigatorias(camposDoModelo, camposComplementares);
+      setErroGeracao(`Falta preencher: ${faltam.join(", ")}. O restante foi mantido.`);
+      if (guiadoGeracao) setPassoGeracao(2);
       toast.error("Preencha todos os campos obrigatórios do modelo antes de gerar a minuta.");
       return;
     }
@@ -2899,6 +2958,7 @@ function Documentos() {
       });
       setSalvandoGerado(false);
       if (rpcError) {
+        setErroGeracao(`${rpcError.message} Confira e tente novamente; nada foi apagado.`);
         toast.error(rpcError.message);
         return;
       }
@@ -2985,6 +3045,7 @@ function Documentos() {
       }
       setSalvandoGerado(false);
       if (insertError) {
+        setErroGeracao(`${insertError.message} Confira e tente novamente; nada foi apagado.`);
         toast.error(
           aditivoSelecionado &&
             isMissingSchemaError(insertError, ["amendment_id", "amendment_snapshot"])
@@ -3162,6 +3223,21 @@ function Documentos() {
       }),
     [modelos, escopoGerador, processoDoGerador?.stage, mostrarTodosModelosGerador],
   );
+  const modelosGuiados = modelosAprovadosDaFinalidade(modelos, finalidadeGeracao).filter(
+    (modelo) => modeloEfetivo(modelo) !== null,
+  );
+  const contagemGuiada = Object.fromEntries(
+    FINALIDADES_DOCUMENTO.map((finalidade) => [
+      finalidade.id,
+      modelosAprovadosDaFinalidade(modelos, finalidade.id).filter(
+        (modelo) => modeloEfetivo(modelo) !== null,
+      ).length,
+    ]),
+  ) as Record<FinalidadeDocumento, number>;
+  const lacunasGuiadas = lacunasObrigatorias(camposDoModelo, camposComplementares);
+  const dadosConhecidosGuiados = Object.values(valoresAutomaticosGeracao).filter((valor) =>
+    valor?.trim(),
+  ).length;
   const paginaDocumentos = useServerPage(
     geradosVisiveis,
     aba === "gerados" && tenantCarregadoId === selecionado?.id ? selecionado?.id : undefined,
@@ -5701,10 +5777,11 @@ function Documentos() {
       <Dialog open={dialogGerar} onOpenChange={setDialogGerar}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
           <DialogHeader>
-            <DialogTitle>Gerar documento</DialogTitle>
+            <DialogTitle>{guiadoGeracao ? "Gerar documento" : "Gerar documento"}</DialogTitle>
             <DialogDescription>
-              Gere um rascunho avulso ou vinculado a um processo. O conteúdo e os dados de origem
-              ficam registrados como fotografia do documento.
+              {guiadoGeracao
+                ? `Passo ${passoGeracao} de 3 — ${passoGeracao === 1 ? "escolha a finalidade e um modelo aprovado" : passoGeracao === 2 ? "confira os dados puxados e preencha só as lacunas" : "confira antes de gerar"}.`
+                : "Gere um rascunho avulso ou vinculado a um processo. O conteúdo e os dados de origem ficam registrados como fotografia do documento."}
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={gerarDocumento} className="space-y-4">
@@ -5728,8 +5805,136 @@ function Documentos() {
             {dialogGerar && selecionado && processoGeracao && (
               <AnnualDemandSource tenantId={selecionado.id} processId={processoGeracao} />
             )}
+            {erroGeracao && (
+              <Alert variant="destructive">
+                <AlertTitle>Confira para continuar</AlertTitle>
+                <AlertDescription>{erroGeracao}</AlertDescription>
+              </Alert>
+            )}
+            {guiadoGeracao && passoGeracao === 1 && (
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <Label>Para que é o documento?</Label>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {FINALIDADES_DOCUMENTO.map((finalidade) => (
+                      <button
+                        key={finalidade.id}
+                        type="button"
+                        onClick={() => {
+                          setFinalidadeGeracao(finalidade.id);
+                          setErroGeracao(null);
+                          if (
+                            modeloBrutoDoGerador &&
+                            finalidadeDoTipoModelo(modeloBrutoDoGerador.template_type) !==
+                              finalidade.id
+                          ) {
+                            setModeloSelecionado("");
+                            setTituloGerado("");
+                            setConteudoGerado("");
+                            setCamposComplementares({});
+                          }
+                        }}
+                        className={`rounded-2xl border p-4 text-left transition-colors ${
+                          finalidadeGeracao === finalidade.id
+                            ? "border-primary bg-primary/5"
+                            : "hover:border-primary/40"
+                        }`}
+                        aria-pressed={finalidadeGeracao === finalidade.id}
+                      >
+                        <span className="block font-semibold">{finalidade.rotulo}</span>
+                        <span className="mt-1 block text-sm text-muted-foreground">
+                          {finalidade.descricao}
+                        </span>
+                        <span className="mt-2 block text-xs text-muted-foreground">
+                          {contagemGuiada[finalidade.id]} modelo(s) aprovado(s)
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <Label>Modelo aprovado</Label>
+                  {modelosGuiados.length === 0 ? (
+                    <Alert>
+                      <AlertTitle>Nenhum modelo aprovado para esta finalidade</AlertTitle>
+                      <AlertDescription>
+                        Modelo em rascunho ou arquivado não gera documento oficial. Aprove um modelo
+                        em Documentos &gt; Modelos ou escolha outra finalidade.
+                      </AlertDescription>
+                    </Alert>
+                  ) : (
+                    <Select value={modeloSelecionado} onValueChange={selecionarModelo}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Escolha o modelo aprovado" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {modelosGuiados.map((modelo) => (
+                          <SelectItem key={modelo.id} value={modelo.id}>
+                            {modeloEfetivo(modelo)?.title ?? modelo.title} · v
+                            {modeloEfetivo(modelo)?.version ?? modelo.version} aprovada
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                </div>
+              </div>
+            )}
+            {guiadoGeracao && passoGeracao === 3 && (
+              <div className="space-y-4">
+                <div className="rounded-2xl border bg-muted/30 p-4 text-sm">
+                  <p className="font-semibold">Confira antes de gerar</p>
+                  <ul className="mt-2 space-y-1 text-muted-foreground">
+                    <li>
+                      Finalidade:{" "}
+                      {FINALIDADES_DOCUMENTO.find((item) => item.id === finalidadeGeracao)
+                        ?.rotulo ?? finalidadeGeracao}
+                    </li>
+                    <li>
+                      Modelo aprovado: {modeloDoGerador?.title ?? "não escolhido"}
+                      {modeloDoGerador ? ` · versão ${modeloDoGerador.version}` : ""}
+                    </li>
+                    <li>
+                      Vínculo:{" "}
+                      {contratoDoGerador
+                        ? rotuloInstrumento(
+                            contratoDoGerador.instrument_type,
+                            contratoDoGerador.number,
+                            true,
+                          )
+                        : processoDoGerador
+                          ? `Processo nº ${processoDoGerador.number}`
+                          : fornecedorDoGerador
+                            ? fornecedorDoGerador.legal_name
+                            : "documento avulso"}
+                    </li>
+                    <li>Dados puxados automaticamente: {dadosConhecidosGuiados} campo(s).</li>
+                    <li>
+                      Lacunas obrigatórias:{" "}
+                      {lacunasGuiadas.length ? lacunasGuiadas.join(", ") : "nenhuma"}.
+                    </li>
+                    {(previaGeracao.missingKeys.length > 0 ||
+                      previaGeracao.unknownKeys.length > 0) && (
+                      <li>
+                        Campos para conferência no texto:{" "}
+                        {[...previaGeracao.missingKeys, ...previaGeracao.unknownKeys].join(", ")}.
+                      </li>
+                    )}
+                  </ul>
+                </div>
+                <details className="rounded-md border p-3" open>
+                  <summary className="cursor-pointer text-sm font-medium">
+                    Pré-visualizar o conteúdo preenchido
+                  </summary>
+                  <pre className="mt-3 max-h-80 overflow-auto whitespace-pre-wrap rounded-md bg-muted p-3 text-xs leading-5">
+                    {previaGeracao.content}
+                  </pre>
+                </details>
+              </div>
+            )}
             <div className="grid gap-4 sm:grid-cols-2">
-              {selecionado.enabled_modules["processos"] === true &&
+              {(!guiadoGeracao || passoGeracao === 2) &&
+                selecionado.enabled_modules["processos"] === true &&
                 selecionado.enabled_modules["documentos"] === true &&
                 selecionado.enabled_modules["modelos"] === true && (
                   <div className="space-y-2 sm:col-span-2">
@@ -5758,73 +5963,83 @@ function Documentos() {
                     </Select>
                   </div>
                 )}
-              {selecionado.enabled_modules["contratos"] === true && (
+              {(!guiadoGeracao || passoGeracao === 2) &&
+                selecionado.enabled_modules["contratos"] === true && (
+                  <div className="space-y-2 sm:col-span-2">
+                    <Label>
+                      Vincular a contrato ou ata
+                      {finalidadeGeracao === "aditivo" && guiadoGeracao
+                        ? " (necessário para aditivo)"
+                        : " (opcional)"}
+                    </Label>
+                    <Select
+                      value={contratoGeracao || "sem_contrato"}
+                      onValueChange={(value) => {
+                        const contratoId = value === "sem_contrato" ? "" : value;
+                        const contrato = contratos.find((item) => item.id === contratoId);
+                        setContratoGeracao(contratoId);
+                        if (contratoId !== aditivoDoGerador?.contract_id) setAditivoGeracao("");
+                        if (contrato) {
+                          setProcessoGeracao(contrato.process_id ?? "");
+                          setFornecedorGeracao(contrato.supplier_id ?? "nenhum");
+                          setCamposComplementares({});
+                        }
+                      }}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Documento sem contrato vinculado" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="sem_contrato">Sem contrato</SelectItem>
+                        {contratos
+                          .filter((contrato) => contrato.status !== "arquivado")
+                          .filter(
+                            (contrato) =>
+                              !processoGeracao || contrato.process_id === processoGeracao,
+                          )
+                          .map((contrato) => (
+                            <SelectItem key={contrato.id} value={contrato.id}>
+                              {rotuloInstrumento(contrato.instrument_type, contrato.number, true)} —{" "}
+                              {contrato.object}
+                            </SelectItem>
+                          ))}
+                      </SelectContent>
+                    </Select>
+                    <p className="text-xs text-muted-foreground">
+                      Ao selecionar um contrato, o sistema vincula também seu processo e fornecedor
+                      cadastrados, quando existirem.
+                    </p>
+                  </div>
+                )}
+              {!guiadoGeracao && (
                 <div className="space-y-2 sm:col-span-2">
-                  <Label>Vincular a contrato (opcional)</Label>
-                  <Select
-                    value={contratoGeracao || "sem_contrato"}
-                    onValueChange={(value) => {
-                      const contratoId = value === "sem_contrato" ? "" : value;
-                      const contrato = contratos.find((item) => item.id === contratoId);
-                      setContratoGeracao(contratoId);
-                      if (contratoId !== aditivoDoGerador?.contract_id) setAditivoGeracao("");
-                      if (contrato) {
-                        setProcessoGeracao(contrato.process_id ?? "");
-                        setFornecedorGeracao(contrato.supplier_id ?? "nenhum");
-                        setCamposComplementares({});
-                      }
-                    }}
-                  >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Label>Modelo ({ROTULOS_ESCOPO_MODELO[escopoGerador] ?? escopoGerador})</Label>
+                    <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <input
+                        type="checkbox"
+                        checked={mostrarTodosModelosGerador}
+                        onChange={(e) => setMostrarTodosModelosGerador(e.target.checked)}
+                      />
+                      Exibir modelos de outros fluxos
+                    </label>
+                  </div>
+                  <Select value={modeloSelecionado} onValueChange={selecionarModelo}>
                     <SelectTrigger>
-                      <SelectValue placeholder="Documento sem contrato vinculado" />
+                      <SelectValue placeholder="Selecione um modelo ativo" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="sem_contrato">Sem contrato</SelectItem>
-                      {contratos
-                        .filter((contrato) => contrato.status !== "arquivado")
-                        .filter(
-                          (contrato) => !processoGeracao || contrato.process_id === processoGeracao,
-                        )
-                        .map((contrato) => (
-                          <SelectItem key={contrato.id} value={contrato.id}>
-                            {contrato.number} — {contrato.object}
-                          </SelectItem>
-                        ))}
+                      {modelosDisponiveisGerador.map((m) => (
+                        <SelectItem key={m.id} value={m.id}>
+                          {m.title}
+                          {m.recommendedForStage ? " · Recomendado para a etapa" : ""}
+                        </SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
-                  <p className="text-xs text-muted-foreground">
-                    Ao selecionar um contrato, o sistema vincula também seu processo e fornecedor
-                    cadastrados, quando existirem.
-                  </p>
                 </div>
               )}
-              <div className="space-y-2 sm:col-span-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <Label>Modelo ({ROTULOS_ESCOPO_MODELO[escopoGerador] ?? escopoGerador})</Label>
-                  <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                    <input
-                      type="checkbox"
-                      checked={mostrarTodosModelosGerador}
-                      onChange={(e) => setMostrarTodosModelosGerador(e.target.checked)}
-                    />
-                    Exibir modelos de outros fluxos
-                  </label>
-                </div>
-                <Select value={modeloSelecionado} onValueChange={selecionarModelo}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Selecione um modelo ativo" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {modelosDisponiveisGerador.map((m) => (
-                      <SelectItem key={m.id} value={m.id}>
-                        {m.title}
-                        {m.recommendedForStage ? " · Recomendado para a etapa" : ""}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              {!processoGeracao && (
+              {(!guiadoGeracao || passoGeracao === 2) && !processoGeracao && (
                 <div className="space-y-2">
                   <Label>Fornecedor</Label>
                   <SupplierSelect
@@ -5836,7 +6051,7 @@ function Documentos() {
                   />
                 </div>
               )}
-              {!processoGeracao && (
+              {(!guiadoGeracao || passoGeracao === 2) && !processoGeracao && (
                 <div className="space-y-2 sm:col-span-2">
                   <Label>Título do documento *</Label>
                   <Input
@@ -5848,9 +6063,18 @@ function Documentos() {
                   />
                 </div>
               )}
-              {(processoGeracao || contratoGeracao) && (
+              {((!guiadoGeracao && (processoGeracao || contratoGeracao)) ||
+                (guiadoGeracao && passoGeracao === 2)) && (
                 <div className="space-y-2 sm:col-span-2">
-                  <Label>Dados complementares do documento</Label>
+                  <Label>
+                    {guiadoGeracao ? "Preencha só as lacunas" : "Dados complementares do documento"}
+                  </Label>
+                  {guiadoGeracao && (
+                    <p className="text-sm text-muted-foreground">
+                      {dadosConhecidosGuiados} dado(s) já foram puxados do vínculo escolhido. Abaixo
+                      ficam apenas os campos que o sistema ainda não sabe.
+                    </p>
+                  )}
                   <p className="text-xs text-muted-foreground">
                     Os campos com origem nos dados do processo serão preenchidos automaticamente.
                     Complete apenas os campos técnicos e administrativos abaixo; dados ausentes no
@@ -5886,7 +6110,7 @@ function Documentos() {
                   )}
                 </div>
               )}
-              {!processoGeracao && (
+              {!guiadoGeracao && !processoGeracao && (
                 <div className="space-y-2 sm:col-span-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <Label>Conteúdo do documento *</Label>
@@ -5976,35 +6200,84 @@ function Documentos() {
                   </details>
                 </div>
               )}
-              <div className="rounded-md bg-muted/50 p-3 text-xs text-muted-foreground sm:col-span-2">
-                <AlertCircle className="mr-1 inline h-3.5 w-3.5" /> A assinatura disponível nesta
-                fase é uma assinatura eletrônica simples vinculada à sessão autenticada. Não
-                substitui certificado ICP-Brasil nem assinatura qualificada.
-              </div>
+              {(!guiadoGeracao || passoGeracao === 3) && (
+                <div className="rounded-md bg-muted/50 p-3 text-xs text-muted-foreground sm:col-span-2">
+                  <AlertCircle className="mr-1 inline h-3.5 w-3.5" /> A assinatura disponível nesta
+                  fase é uma assinatura eletrônica simples vinculada à sessão autenticada. Não
+                  substitui certificado ICP-Brasil nem assinatura qualificada.
+                </div>
+              )}
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setDialogGerar(false)}>
                 Cancelar
               </Button>
-              <Button
-                type="submit"
-                disabled={
-                  salvandoGerado ||
-                  (processoGeracao || contratoGeracao
-                    ? !modeloSelecionado ||
-                      camposDoModelo.some(
-                        (campo) => campo.required && !camposComplementares[campo.key]?.trim(),
-                      )
-                    : !tituloGerado.trim() || !conteudoGerado.trim())
-                }
-              >
-                {salvandoGerado ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <FilePlus2 className="h-4 w-4" />
-                )}{" "}
-                Gerar rascunho
-              </Button>
+              {guiadoGeracao && passoGeracao > 1 && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setErroGeracao(null);
+                    setPassoGeracao((passo) => (passo === 3 ? 2 : 1));
+                  }}
+                >
+                  Voltar
+                </Button>
+              )}
+              {guiadoGeracao && passoGeracao < 3 ? (
+                <Button
+                  type="button"
+                  onClick={() => {
+                    if (passoGeracao === 1 && !modeloDoGerador) {
+                      setErroGeracao(
+                        "Escolha um modelo aprovado para continuar. Modelo em rascunho ou arquivado não gera documento oficial.",
+                      );
+                      return;
+                    }
+                    if (passoGeracao === 2) {
+                      if (finalidadeGeracao === "aditivo" && !contratoGeracao) {
+                        setErroGeracao("Vincule o contrato ou a ata do aditivo para continuar.");
+                        return;
+                      }
+                      if (!processoGeracao && !tituloGerado.trim()) {
+                        setErroGeracao("Informe o título do documento. O restante foi mantido.");
+                        return;
+                      }
+                      if (lacunasGuiadas.length > 0) {
+                        setErroGeracao(
+                          `Falta preencher: ${lacunasGuiadas.join(", ")}. O restante foi mantido.`,
+                        );
+                        return;
+                      }
+                    }
+                    setErroGeracao(null);
+                    setPassoGeracao((passo) => (passo === 1 ? 2 : 3));
+                  }}
+                >
+                  Continuar
+                </Button>
+              ) : (
+                <Button
+                  type="submit"
+                  disabled={
+                    salvandoGerado ||
+                    (guiadoGeracao && !modeloDoGerador) ||
+                    (processoGeracao || contratoGeracao
+                      ? !modeloSelecionado ||
+                        camposDoModelo.some(
+                          (campo) => campo.required && !camposComplementares[campo.key]?.trim(),
+                        )
+                      : !tituloGerado.trim() || !conteudoGerado.trim())
+                  }
+                >
+                  {salvandoGerado ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <FilePlus2 className="h-4 w-4" />
+                  )}{" "}
+                  {guiadoGeracao ? "Gerar documento" : "Gerar rascunho"}
+                </Button>
+              )}
             </DialogFooter>
           </form>
         </DialogContent>

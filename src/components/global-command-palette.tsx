@@ -5,6 +5,7 @@ import {
   Building2,
   CalendarClock,
   ClipboardList,
+  FilePlus2,
   FileText,
   LayoutDashboard,
   MailPlus,
@@ -174,6 +175,18 @@ const acoes: Comando[] = [
     palavras: ["criar", "cadastro", "nova ata"],
   },
   {
+    rotulo: "Emitir ofício",
+    rota: "/oficios",
+    icone: MailPlus,
+    palavras: ["emitir oficio", "novo oficio", "pegar numero", "numeracao", "oficio"],
+  },
+  {
+    rotulo: "Gerar documento",
+    rota: "/documentos",
+    icone: FilePlus2,
+    palavras: ["gerar documento", "novo documento", "modelo aprovado", "minuta", "documento"],
+  },
+  {
     rotulo: "Cadastrar Fornecedor",
     rota: "/fornecedores",
     icone: Plus,
@@ -264,6 +277,14 @@ export function GlobalCommandPalette({
       }
       if (rota === "/contratos") {
         void navigate({ to: "/contratos", search: { novo: 1 } });
+        return;
+      }
+      if (rota === "/oficios") {
+        void navigate({ to: "/oficios", search: { novo: "1" } });
+        return;
+      }
+      if (rota === "/documentos") {
+        void navigate({ to: "/documentos", search: { novo: "1" } });
         return;
       }
       if (rota === "/fornecedores") {

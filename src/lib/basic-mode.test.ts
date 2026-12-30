@@ -118,6 +118,18 @@ describe("basicHomeActions", () => {
     ]);
   });
 
+  it("ofício e documento abrem direto no formulário, sem tela intermediária", () => {
+    const acoes = basicHomeActions(caps());
+    expect(acoes.find((a) => a.id === "emitir-oficio")).toMatchObject({
+      para: "/oficios",
+      search: { novo: 1 },
+    });
+    expect(acoes.find((a) => a.id === "gerar-documento")).toMatchObject({
+      para: "/documentos",
+      search: { novo: 1 },
+    });
+  });
+
   it("consulta sem escrita só consulta e resolve pendências", () => {
     const ids = basicHomeActions(
       caps({

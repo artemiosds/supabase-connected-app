@@ -1,6 +1,7 @@
 import { diasAte, EXPIRY_ALERT_HORIZON_DAYS } from "@/lib/contratacao";
 import { calcularPercentualDisponivel, classificarNivelSaldo } from "@/lib/contract-item-balance";
 import type { Tables } from "@/integrations/supabase/types";
+import { nomeInstrumento, rotuloInstrumento } from "@/lib/direct-document";
 
 export type ProcessoMinhaTarefa = Pick<
   Tables<"procurement_processes">,
@@ -20,7 +21,7 @@ export type EtapaMinhaTarefa = Pick<
 export type ContratoMinhaTarefa = Pick<
   Tables<"contracts">,
   "id" | "number" | "supplier_id" | "end_date" | "status" | "manager_user_id" | "inspector_user_id"
->;
+> & { instrument_type?: string | null };
 export type DocumentoMinhaTarefa = Pick<
   Tables<"supplier_documents">,
   "id" | "supplier_id" | "title" | "document_type" | "expires_at" | "status"
@@ -153,13 +154,13 @@ export function montarMinhasTarefas(
     tarefas.push({
       id: `contrato-${contrato.id}`,
       tipo: "contrato",
-      titulo: `Contrato nº ${contrato.number}`,
+      titulo: rotuloInstrumento(contrato.instrument_type, contrato.number, true),
       descricao:
         contrato.manager_user_id === userId && contrato.inspector_user_id === userId
-          ? "Contrato sob sua gestão e fiscalização (mesmo usuário): planejar providências e revisar a vigência"
+          ? `${nomeInstrumento(contrato.instrument_type) === "ata" ? "Ata" : "Contrato"} sob sua gestão e fiscalização (mesmo usuário): planejar providências e revisar a vigência`
           : contrato.inspector_user_id === userId
-            ? "Revisar vigência do contrato sob sua fiscalização"
-            : "Planejar providências para o contrato sob sua gestão",
+            ? `Revisar vigência da ${nomeInstrumento(contrato.instrument_type)} sob sua fiscalização`
+            : `Planejar providências para a ${nomeInstrumento(contrato.instrument_type)} sob sua gestão`,
       dias,
       destino: "/contratos",
       entityId: contrato.id,
@@ -185,7 +186,7 @@ export function montarMinhasTarefas(
       tarefas.push({
         id: `saldo-atencao-${contrato.id}`,
         tipo: "saldo_atencao",
-        titulo: `Monitorar saldo: Contrato nº ${contrato.number}`,
+        titulo: `Monitorar saldo: ${rotuloInstrumento(contrato.instrument_type, contrato.number, true)}`,
         descricao: `${emAtencao.length} item(ns) entre 20% e 50% de saldo; confira o consumo e planeje a reposição.`,
         dias: null,
         destino: "/contratos",
@@ -204,7 +205,7 @@ export function montarMinhasTarefas(
     tarefas.push({
       id: `saldo-critico-${contrato.id}`,
       tipo: "saldo_critico",
-      titulo: `Risco de Desabastecimento: Contrato nº ${contrato.number}`,
+      titulo: `Risco de Desabastecimento: ${rotuloInstrumento(contrato.instrument_type, contrato.number, true)}`,
       descricao: `${resumo}: ${emRisco
         .slice(0, 2)
         .map(({ item }) => item.description)
@@ -274,7 +275,7 @@ export function montarMinhasTarefas(
       id: `fiscalizacao-${registro.id}`,
       tipo: "fiscalizacao",
       titulo: registro.title,
-      descricao: `Prazo de defesa · Contrato nº ${contrato.number} · ${registro.record_number}`,
+      descricao: `Prazo de defesa · ${rotuloInstrumento(contrato.instrument_type, contrato.number, true)} · ${registro.record_number}`,
       dias: diasAte(registro.defense_deadline, hoje),
       destino: "/contratos",
       entityId: contrato.id,

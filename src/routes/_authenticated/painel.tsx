@@ -46,6 +46,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { useTenant } from "@/hooks/use-tenant";
 import { useBasicMode } from "@/hooks/use-basic-mode";
 import { basicHomeActions, type BasicActionId } from "@/lib/basic-mode";
+import { rotuloInstrumento } from "@/lib/direct-document";
 import { isCommercialModuleEnabled } from "@/lib/commercial-access";
 import { dataHojeLocalISO, formatarMoeda } from "@/lib/contratacao";
 import { carregarTodasAsPaginas, db } from "@/lib/db";
@@ -95,6 +96,7 @@ type ContratoPainel = {
   end_date: string;
   status: string;
   total_value: number;
+  instrument_type: string;
   manager_name: string | null;
   inspector_name: string | null;
 };
@@ -257,7 +259,7 @@ function Painel() {
             db
               .from("contracts")
               .select(
-                "id, number, object, supplier_id, end_date, status, total_value, manager_name, inspector_name",
+                "id, number, object, supplier_id, end_date, status, total_value, instrument_type, manager_name, inspector_name",
               )
               .eq("tenant_id", tenantId)
               .order("id")
@@ -427,6 +429,7 @@ function Painel() {
         vencendo: [] as {
           id: string;
           number: string;
+          instrumentType: string;
           fornecedor: string;
           dias: number;
           responsavel: string | null;
@@ -550,6 +553,7 @@ function Painel() {
         .map((contrato) => ({
           id: contrato.id,
           number: contrato.number,
+          instrumentType: contrato.instrument_type,
           fornecedor:
             fornecedoresVisiveis.find((f) => f.id === contrato.supplier_id)?.trade_name ||
             fornecedoresVisiveis.find((f) => f.id === contrato.supplier_id)?.legal_name ||
@@ -666,7 +670,7 @@ function Painel() {
             <Skeleton className="h-16 w-full rounded-2xl" />
           ) : derivado.vencendo.length === 0 ? (
             <p className="rounded-2xl border bg-card px-5 py-4 text-sm text-muted-foreground">
-              Nenhum contrato vencendo nos próximos 90 dias.
+              Nenhum contrato ou ata vencendo nos próximos 90 dias.
             </p>
           ) : (
             <ul className="divide-y rounded-2xl border bg-card">
@@ -678,7 +682,9 @@ function Painel() {
                     className="flex flex-wrap items-center justify-between gap-2 px-5 py-4 hover:bg-primary/[0.03] focus-visible:outline-2 focus-visible:outline-ring"
                   >
                     <span className="min-w-0">
-                      <span className="block font-semibold">Contrato {contrato.number}</span>
+                      <span className="block font-semibold">
+                        {rotuloInstrumento(contrato.instrumentType, contrato.number)}
+                      </span>
                       <span className="block truncate text-sm text-muted-foreground">
                         {contrato.fornecedor}
                         {contrato.responsavel ? ` · Responsável: ${contrato.responsavel}` : ""}

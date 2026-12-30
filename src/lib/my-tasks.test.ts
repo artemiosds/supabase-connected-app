@@ -62,6 +62,20 @@ describe("minhas tarefas municipais", () => {
     expect(tasks[0]?.descricao).toContain("Preparar DFD");
   });
 
+  it("rotula ata de registro de preços como Ata, nunca como Contrato", () => {
+    const tasks = montarMinhasTarefas(
+      "user-1",
+      null,
+      [],
+      [],
+      [contrato({ number: "ATA-001/2026", instrument_type: "ata_registro_precos" })],
+      [],
+      hoje,
+    );
+    expect(tasks[0]?.titulo).toBe("Ata nº ATA-001/2026");
+    expect(tasks[0]?.descricao).toContain("ata");
+  });
+
   it("não confunde atribuições de outras pessoas ou de etapas anteriores", () => {
     const tasks = montarMinhasTarefas(
       "user-1",

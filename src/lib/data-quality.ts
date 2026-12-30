@@ -21,6 +21,7 @@ import { calculateContractFinancialBalance } from "@/lib/contract-financial-bala
 import { calcularQuantidadeConsumida, calcularSaldoDisponivel } from "@/lib/contract-item-balance";
 import { avaliarConformidadeHabilitacaoFornecedores } from "@/lib/document-expiry-cockpit-helper";
 import { diagnosticarConformidadeContratoPncp } from "@/lib/pncp-compliance-helper";
+import { nomeInstrumento, rotuloInstrumento } from "@/lib/direct-document";
 
 export const TIPOS_QUALIDADE_DADOS = [
   "sem_gestor",
@@ -278,7 +279,10 @@ export function calcularQualidadeDados(entrada: EntradaQualidadeDados): Resultad
     fornecedorNome: contrato.supplier_id
       ? (nomeFornecedor.get(contrato.supplier_id) ?? null)
       : null,
-    link: { href: hrefContrato(contrato.id), label: `Contrato nº ${contrato.number}` },
+    link: {
+      href: hrefContrato(contrato.id),
+      label: rotuloInstrumento(contrato.instrument_type, contrato.number, true),
+    },
   });
 
   // --- Responsável (Fase 1) -------------------------------------------------
@@ -289,7 +293,7 @@ export function calcularQualidadeDados(entrada: EntradaQualidadeDados): Resultad
       itens.push({
         id: `sem_gestor:${contrato.id}`,
         tipo: "sem_gestor",
-        titulo: `Contrato nº ${contrato.number} sem gestor vinculado`,
+        titulo: `${rotuloInstrumento(contrato.instrument_type, contrato.number, true)} sem gestor vinculado`,
         detalhe: contrato.manager_name?.trim()
           ? "Há um nome de gestor em texto livre, ainda sem vínculo com um usuário."
           : "Nenhum gestor foi vinculado a este contrato.",
@@ -306,7 +310,7 @@ export function calcularQualidadeDados(entrada: EntradaQualidadeDados): Resultad
       itens.push({
         id: `sem_fiscal:${contrato.id}`,
         tipo: "sem_fiscal",
-        titulo: `Contrato nº ${contrato.number} sem fiscal vinculado`,
+        titulo: `${rotuloInstrumento(contrato.instrument_type, contrato.number, true)} sem fiscal vinculado`,
         detalhe: contrato.inspector_name?.trim()
           ? "Há um nome de fiscal em texto livre, ainda sem vínculo com um usuário."
           : "Nenhum fiscal foi vinculado a este contrato.",
@@ -337,7 +341,7 @@ export function calcularQualidadeDados(entrada: EntradaQualidadeDados): Resultad
       itens.push({
         id: `sem_empenho:${contrato.id}`,
         tipo: "sem_empenho",
-        titulo: `Contrato nº ${contrato.number} sem empenho registrado`,
+        titulo: `${rotuloInstrumento(contrato.instrument_type, contrato.number, true)} sem empenho registrado`,
         detalhe: `Valor contratado de ${formatarMoeda(Number(contrato.total_value))} sem empenho na base: o saldo financeiro fica incompleto.`,
         severidade: "media",
         ...base(contrato),
@@ -504,7 +508,7 @@ export function calcularQualidadeDados(entrada: EntradaQualidadeDados): Resultad
       itens.push({
         id: `saldo_divergente:${contrato.id}`,
         tipo: "saldo_divergente",
-        titulo: `Saldo divergente no contrato nº ${contrato.number}`,
+        titulo: `Saldo divergente na ${nomeInstrumento(contrato.instrument_type)} nº ${contrato.number}`,
         detalhe: `Saldo restante de itens de ${formatarMoeda(saldoItensCentavos / 100)}${
           saldo.availableValue === null
             ? "; saldo financeiro sem base de empenhos"
@@ -538,7 +542,7 @@ export function calcularQualidadeDados(entrada: EntradaQualidadeDados): Resultad
     itens.push({
       id: `sem_publicacao_pncp:${contrato.id}`,
       tipo: "sem_publicacao_pncp",
-      titulo: `Contrato nº ${contrato.number} sem publicação no PNCP registrada`,
+      titulo: `${rotuloInstrumento(contrato.instrument_type, contrato.number, true)} sem publicação no PNCP registrada`,
       detalhe: diagnostico.mensagem,
       severidade:
         diagnostico.status === "atrasado_critico"
@@ -605,7 +609,7 @@ export function calcularQualidadeDados(entrada: EntradaQualidadeDados): Resultad
     itens.push({
       id: `vencido_sem_renovacao:${contrato.id}`,
       tipo: "vencido_sem_renovacao",
-      titulo: `Contrato nº ${contrato.number} vencido sem renovação registrada`,
+      titulo: `${rotuloInstrumento(contrato.instrument_type, contrato.number, true)} vencido sem renovação registrada`,
       detalhe: `Vigência encerrada em ${formatarData(contrato.end_date)}, sem prorrogação nem providência de renovação registrada.`,
       severidade: "alta",
       ...base(contrato),

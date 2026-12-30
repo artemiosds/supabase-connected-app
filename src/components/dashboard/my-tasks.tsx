@@ -1,3 +1,4 @@
+import { rotuloInstrumento } from "@/lib/direct-document";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
@@ -1179,7 +1180,7 @@ export function MyTasks({
                             className="font-medium text-primary hover:underline"
                             href={`/contratos?contrato=${encodeURIComponent(contrato.id)}`}
                           >
-                            Contrato nº {contrato.number}
+                            {rotuloInstrumento(contrato.instrument_type, contrato.number, true)}
                           </a>{" "}
                           <span className="text-muted-foreground">
                             · vence {formatarData(contrato.end_date)}

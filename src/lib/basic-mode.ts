@@ -109,6 +109,7 @@ export function basicHomeActions(caps: BasicActionCapabilities): BasicAction[] {
       rotulo: "Emitir ofício",
       descricao: "Pegar número e registrar destinatário e assunto",
       para: "/oficios",
+      search: { novo: 1 },
     });
   }
   if (caps.modules.contratos && permitido(c?.amendmentsCreate)) {

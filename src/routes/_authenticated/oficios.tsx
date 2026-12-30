@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
@@ -57,12 +57,15 @@ import {
 export const Route = createFileRoute("/_authenticated/oficios")({
   head: () => ({ meta: [{ title: "Ofícios — Primus Gestão" }] }),
   component: OficiosPage,
+  validateSearch: (search: Record<string, unknown>): { novo?: "1" } =>
+    search["novo"] === 1 || search["novo"] === "1" ? { novo: "1" } : {},
 });
 
 type OfficialLetter = Tables<"official_letters">;
 type OfficialLetterSequence = Tables<"official_letter_sequences">;
 
 const CHAVE_SETOR = "primus:oficios-setor";
+const CHAVE_RASCUNHO = "primus:oficio-rascunho";
 const MEIOS_ENVIO = [
   "E-mail",
   "Protocolo físico",
@@ -102,6 +105,8 @@ function classeSituacao(status: string): string {
 }
 
 function OficiosPage() {
+  const { novo: novoAtalho } = Route.useSearch();
+  const navigate = useNavigate();
   const { selecionado, loading: carregandoTenant } = useTenant();
   const anoCorrente = anoAtualSaoPaulo();
 
@@ -131,6 +136,9 @@ function OficiosPage() {
   const [prazoResposta, setPrazoResposta] = useState("");
   const [emitindo, setEmitindo] = useState(false);
   const [emitido, setEmitido] = useState<OfficialLetter | null>(null);
+  const [erroEmissao, setErroEmissao] = useState<string | null>(null);
+  const [rascunhoRestaurado, setRascunhoRestaurado] = useState(false);
+  const atalhoNovoConsumidoRef = useRef(false);
 
   const [acao, setAcao] = useState<{
     oficio: OfficialLetter;
@@ -321,21 +329,100 @@ function OficiosPage() {
       setorFiltro === "todos"
         ? "Planejamento"
         : (setores.find((item) => item.key === setorFiltro)?.nome ?? "Planejamento");
-    setSetor(setorAtual);
+    setErroEmissao(null);
+    setEmitido(null);
+    // Rascunho local (só neste navegador): retoma o digitado sem consumir
+    // número. Número só nasce na emissão, pela RPC existente.
+    let restaurado = false;
+    try {
+      const bruto = window.localStorage.getItem(CHAVE_RASCUNHO);
+      const rascunho = bruto
+        ? (JSON.parse(bruto) as {
+            tenantId?: string;
+            setor?: string;
+            assunto?: string;
+            destinatario?: string;
+            referencia?: string;
+            prazoResposta?: string;
+          })
+        : null;
+      if (rascunho && rascunho.tenantId === selecionado?.id) {
+        setSetor(rascunho.setor || setorAtual);
+        setAssunto(rascunho.assunto ?? "");
+        setDestinatario(rascunho.destinatario ?? "");
+        setReferencia(rascunho.referencia ?? "");
+        setPrazoResposta(rascunho.prazoResposta ?? "");
+        restaurado = Boolean(rascunho.assunto || rascunho.destinatario);
+      }
+    } catch {
+      restaurado = false;
+    }
+    if (!restaurado) {
+      setSetor(setorAtual);
+      setAssunto("");
+      setDestinatario("");
+      setReferencia("");
+      setPrazoResposta("");
+    }
+    setRascunhoRestaurado(restaurado);
+    setDialogNovoAberto(true);
+  }
+
+  function descartarRascunhoOficio() {
+    window.localStorage.removeItem(CHAVE_RASCUNHO);
+    setRascunhoRestaurado(false);
     setAssunto("");
     setDestinatario("");
     setReferencia("");
     setPrazoResposta("");
-    setEmitido(null);
-    setDialogNovoAberto(true);
+    setErroEmissao(null);
   }
+
+  // Atalho direto da entrada básica/busca: abre o formulário curto sem
+  // passar pela lista. Sem permissão, orienta e não abre.
+  useEffect(() => {
+    if (novoAtalho !== "1" || atalhoNovoConsumidoRef.current) return;
+    if (loading || !selecionado?.id || tenantCarregadoId !== selecionado.id) return;
+    atalhoNovoConsumidoRef.current = true;
+    if (podeCriar) abrirNovo();
+    else toast.error("Seu perfil não possui permissão para emitir ofícios.");
+    void navigate({ to: "/oficios", search: {}, replace: true });
+    // abrirNovo lê o estado já carregado desta renderização.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [novoAtalho, loading, selecionado?.id, tenantCarregadoId, podeCriar, navigate]);
+
+  useEffect(() => {
+    if (!dialogNovoAberto || emitido || !selecionado?.id) return;
+    if (!assunto && !destinatario && !referencia && !prazoResposta) return;
+    window.localStorage.setItem(
+      CHAVE_RASCUNHO,
+      JSON.stringify({
+        tenantId: selecionado.id,
+        setor,
+        assunto,
+        destinatario,
+        referencia,
+        prazoResposta,
+      }),
+    );
+  }, [
+    dialogNovoAberto,
+    emitido,
+    selecionado?.id,
+    setor,
+    assunto,
+    destinatario,
+    referencia,
+    prazoResposta,
+  ]);
 
   async function emitirOficio() {
     if (!selecionado?.id || emitindo) return;
     if (setor.trim().length < 2 || assunto.trim().length < 3 || destinatario.trim().length < 2) {
-      toast.error("Informe setor, assunto e destinatário.");
+      setErroEmissao("Informe setor, assunto e destinatário. O que você digitou foi mantido.");
       return;
     }
+    setErroEmissao(null);
 
     setEmitindo(true);
     try {
@@ -351,6 +438,8 @@ function OficiosPage() {
       if (!data) throw new Error("O banco não retornou o ofício emitido.");
 
       const novo = data as OfficialLetter;
+      window.localStorage.removeItem(CHAVE_RASCUNHO);
+      setRascunhoRestaurado(false);
       setEmitido(novo);
       setAnoFiltro(novo.year);
       setSetorFiltro(novo.sector_key);
@@ -359,7 +448,12 @@ function OficiosPage() {
       toast.success(`Ofício ${formatOfficialLetterReference(novo)} emitido.`);
       await carregar();
     } catch (cause) {
-      toast.error(cause instanceof Error ? cause.message : "Não foi possível emitir o ofício.");
+      // Erro preserva o digitado para corrigir e tentar de novo.
+      setErroEmissao(
+        cause instanceof Error
+          ? `${cause.message} Confira os campos e tente novamente; nada foi apagado.`
+          : "Não foi possível emitir o ofício. Confira os campos e tente novamente; nada foi apagado.",
+      );
     } finally {
       setEmitindo(false);
     }
@@ -784,11 +878,35 @@ function OficiosPage() {
                   {emitido.subject} · {emitido.recipient}
                 </p>
               </div>
-              <DialogFooter className="gap-2 sm:justify-between">
-                <Button variant="outline" onClick={() => void copiarNumero(emitido)}>
-                  <Copy className="size-4" aria-hidden="true" /> Copiar número
-                </Button>
-                <div className="flex gap-2">
+              <DialogFooter className="flex-col gap-2 sm:flex-col sm:items-stretch">
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="outline" onClick={() => void copiarNumero(emitido)}>
+                    <Copy className="size-4" aria-hidden="true" /> Copiar número
+                  </Button>
+                  {podeAtualizar && (
+                    <>
+                      <Button
+                        variant="outline"
+                        onClick={() => {
+                          setDialogNovoAberto(false);
+                          abrirAcao(emitido, "sent");
+                        }}
+                      >
+                        Marcar como enviado
+                      </Button>
+                      <Button
+                        variant="outline"
+                        onClick={() => {
+                          setDialogNovoAberto(false);
+                          abrirAcao(emitido, "awaiting_response");
+                        }}
+                      >
+                        Aguardar resposta
+                      </Button>
+                    </>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-2">
                   <Button variant="outline" onClick={abrirNovo}>
                     Emitir outro
                   </Button>
@@ -801,11 +919,28 @@ function OficiosPage() {
               <DialogHeader>
                 <DialogTitle>Novo ofício</DialogTitle>
                 <DialogDescription>
-                  Preencha o mínimo para reservar o próximo número com controle. Assunto e
-                  destinatário são obrigatórios.
+                  Setor já preenchido pelo último usado. Informe destinatário e assunto e pegue o
+                  número — ele só é consumido na emissão.
                 </DialogDescription>
               </DialogHeader>
               <div className="space-y-4">
+                {rascunhoRestaurado && (
+                  <Alert>
+                    <AlertTitle>Rascunho recuperado neste navegador</AlertTitle>
+                    <AlertDescription className="flex flex-wrap items-center gap-2">
+                      <span>Confira os dados antes de emitir. Nenhum número foi consumido.</span>
+                      <Button size="sm" variant="outline" onClick={descartarRascunhoOficio}>
+                        Descartar rascunho
+                      </Button>
+                    </AlertDescription>
+                  </Alert>
+                )}
+                {erroEmissao && (
+                  <Alert variant="destructive">
+                    <AlertTitle>Não foi possível emitir</AlertTitle>
+                    <AlertDescription>{erroEmissao}</AlertDescription>
+                  </Alert>
+                )}
                 <div className="space-y-1.5">
                   <Label htmlFor="novo-oficio-setor">Setor</Label>
                   <Input
@@ -820,15 +955,6 @@ function OficiosPage() {
                       <option key={item.key} value={item.nome} />
                     ))}
                   </datalist>
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="novo-oficio-assunto">Assunto</Label>
-                  <Input
-                    id="novo-oficio-assunto"
-                    value={assunto}
-                    onChange={(event) => setAssunto(event.target.value)}
-                    placeholder="Ex.: Solicitação de documentos do contrato"
-                  />
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="novo-oficio-destinatario">Destinatário</Label>
@@ -846,28 +972,45 @@ function OficiosPage() {
                     ))}
                   </datalist>
                 </div>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="novo-oficio-referencia">
-                      Referência relacionada (opcional)
-                    </Label>
-                    <Input
-                      id="novo-oficio-referencia"
-                      value={referencia}
-                      onChange={(event) => setReferencia(event.target.value)}
-                      placeholder="Processo, contrato ou fornecedor"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="novo-oficio-prazo">Prazo de resposta (opcional)</Label>
-                    <Input
-                      id="novo-oficio-prazo"
-                      type="date"
-                      value={prazoResposta}
-                      onChange={(event) => setPrazoResposta(event.target.value)}
-                    />
-                  </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="novo-oficio-assunto">Assunto</Label>
+                  <Input
+                    id="novo-oficio-assunto"
+                    value={assunto}
+                    onChange={(event) => setAssunto(event.target.value)}
+                    placeholder="Ex.: Solicitação de documentos do contrato"
+                  />
                 </div>
+                <details
+                  className="rounded-xl border p-3"
+                  open={Boolean(referencia || prazoResposta)}
+                >
+                  <summary className="cursor-pointer text-sm font-medium">
+                    Mais informações (opcional)
+                  </summary>
+                  <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="novo-oficio-referencia">
+                        Referência relacionada (opcional)
+                      </Label>
+                      <Input
+                        id="novo-oficio-referencia"
+                        value={referencia}
+                        onChange={(event) => setReferencia(event.target.value)}
+                        placeholder="Processo, contrato ou fornecedor"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="novo-oficio-prazo">Prazo de resposta (opcional)</Label>
+                      <Input
+                        id="novo-oficio-prazo"
+                        type="date"
+                        value={prazoResposta}
+                        onChange={(event) => setPrazoResposta(event.target.value)}
+                      />
+                    </div>
+                  </div>
+                </details>
                 {duplicadoRecente && (
                   <Alert>
                     <AlertTriangle className="size-4" aria-hidden="true" />
@@ -890,7 +1033,7 @@ function OficiosPage() {
                   ) : (
                     <MailPlus className="size-4" aria-hidden="true" />
                   )}
-                  Emitir e numerar
+                  Emitir e pegar número
                 </Button>
               </DialogFooter>
             </>

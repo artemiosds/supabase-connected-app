@@ -151,12 +151,12 @@ function Harness({ habilitado = true }: { habilitado?: boolean }) {
 }
 
 describe("GlobalCommandPalette", () => {
-  it("renderiza os grupos, as 15 telas, as três ações e o rodapé", () => {
+  it("renderiza os grupos, as 15 telas, as cinco ações e o rodapé", () => {
     render(<GlobalCommandPalette aberto onOpenChange={vi.fn()} />);
 
     expect(screen.getByText("Navegação rápida")).toBeInTheDocument();
     expect(screen.getByText("Ações Rápidas")).toBeInTheDocument();
-    expect(screen.getAllByRole("option")).toHaveLength(18);
+    expect(screen.getAllByRole("option")).toHaveLength(20);
     expect(screen.getByText("Painel")).toBeInTheDocument();
     expect(screen.getByText("Plano Anual (PCA)")).toBeInTheDocument();
     expect(screen.getByText("Novo Processo de Compra")).toBeInTheDocument();
@@ -199,6 +199,25 @@ describe("GlobalCommandPalette", () => {
     }
     fireEvent.click(screen.getByRole("option", { name: /Fazer aditivo/ }));
     expect(navigate).toHaveBeenCalledWith({ to: "/aditivo-guiado" });
+  });
+
+  it("busca encontra emitir ofício e gerar documento e abre direto no formulário", async () => {
+    tenantId = "tenant-1";
+    render(
+      <GlobalCommandPalette
+        aberto
+        onOpenChange={vi.fn()}
+        rotasPermitidas={["/painel", "/oficios", "/documentos", "/pendencias"]}
+      />,
+    );
+    const busca = screen.getByRole("combobox", { name: "Buscar telas ou ações" });
+    fireEvent.change(busca, { target: { value: "pegar numero" } });
+    fireEvent.click(await screen.findByRole("option", { name: /Emitir ofício/ }));
+    expect(navigate).toHaveBeenCalledWith({ to: "/oficios", search: { novo: "1" } });
+
+    fireEvent.change(busca, { target: { value: "modelo aprovado" } });
+    fireEvent.click(await screen.findByRole("option", { name: /Gerar documento/ }));
+    expect(navigate).toHaveBeenCalledWith({ to: "/documentos", search: { novo: "1" } });
   });
 
   it("abre com Ctrl+K em um input e fecha com o mesmo atalho", async () => {
