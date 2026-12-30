@@ -989,7 +989,21 @@ function ConteudoPortal() {
         </div>
       )}
       {!supportOnly && <ModuleHelp pathname={pathname} />}
+      <VoltarPendencias pathname={pathname} />
       <Outlet />
+    </div>
+  );
+}
+
+/** Quem veio de uma pendência volta à fila com um clique. */
+function VoltarPendencias({ pathname }: { pathname: string }) {
+  const searchStr = useRouterState({ select: (state) => state.location.searchStr });
+  if (pathname === "/pendencias" || !searchStr.includes("voltar=pendencias")) return null;
+  return (
+    <div>
+      <Button asChild variant="ghost" size="sm" className="-ml-2">
+        <Link to="/pendencias">← Voltar às pendências</Link>
+      </Button>
     </div>
   );
 }

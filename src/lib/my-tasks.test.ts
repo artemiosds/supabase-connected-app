@@ -245,7 +245,7 @@ describe("radar de desabastecimento em minhas tarefas", () => {
     expect(preventivos).toHaveLength(1);
     expect(preventivos[0]).toMatchObject({ dias: null, entityId: "c1" });
     expect(destinoMinhaTarefa(preventivos[0] as MinhaTarefa)).toBe(
-      "/contratos?contrato=c1&saldo=1",
+      "/contratos?contrato=c1&saldo=1&voltar=pendencias",
     );
     expect(tasks([item(10, [])]).some((task) => task.tipo === "saldo_atencao")).toBe(false);
     const critico = item(10, [{ movement_type: "consumption", quantity: 9 }]);
@@ -355,7 +355,9 @@ describe("automação de prazos operacionais", () => {
     );
     expect(resultado).toHaveLength(1);
     expect(resultado[0]).toMatchObject({ tipo: "fluxo", dias: 1 });
-    expect(destinoMinhaTarefa(resultado[0] as MinhaTarefa)).toBe("/fluxos?fluxo=f1");
+    expect(destinoMinhaTarefa(resultado[0] as MinhaTarefa)).toBe(
+      "/fluxos?fluxo=f1&voltar=pendencias",
+    );
   });
 
   it("destaca defesas vencidas apenas de contratos sob responsabilidade", () => {
@@ -380,7 +382,59 @@ describe("automação de prazos operacionais", () => {
     expect(resultado).toHaveLength(1);
     expect(resultado[0]).toMatchObject({ dias: -1, entityId: "c1" });
     expect(destinoMinhaTarefa(resultado[0] as MinhaTarefa)).toBe(
-      "/contratos?contrato=c1&aba=fiscalizacao",
+      "/contratos?contrato=c1&aba=fiscalizacao&voltar=pendencias",
+    );
+  });
+
+  it("ofício aguardando resposta entra na fila e abre direto no ofício", () => {
+    const resultado = montarMinhasTarefas(
+      "user-1",
+      null,
+      [],
+      [],
+      [],
+      [],
+      hoje,
+      [],
+      [],
+      [],
+      [],
+      [
+        {
+          id: "o1",
+          number: 7,
+          year: 2026,
+          recipient: "Secretaria de Obras",
+          subject: "Resposta ao pedido",
+          status: "awaiting_response",
+          response_due_date: "2026-11-20",
+          sector_name: "Planejamento",
+        },
+        {
+          id: "o2",
+          number: 8,
+          year: 2026,
+          recipient: "X",
+          subject: "Y",
+          status: "responded",
+          response_due_date: null,
+          sector_name: "Planejamento",
+        },
+      ],
+    );
+    expect(resultado).toHaveLength(1);
+    expect(resultado[0]).toMatchObject({ tipo: "oficio", dias: 2 });
+    expect(destinoMinhaTarefa(resultado[0] as MinhaTarefa)).toBe(
+      "/oficios?oficio=o1&voltar=pendencias",
+    );
+  });
+
+  it("certidão abre na ficha do fornecedor, não em documento genérico", () => {
+    const resultado = montarMinhasTarefas("user-1", null, [], [], [contrato()], [certidao()], hoje);
+    const tarefa = resultado.find((task) => task.tipo === "certidao");
+    expect(tarefa).toBeDefined();
+    expect(destinoMinhaTarefa(tarefa as MinhaTarefa)).toBe(
+      "/fornecedores?fornecedor=s1&ficha=1&voltar=pendencias",
     );
   });
 });

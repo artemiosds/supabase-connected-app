@@ -71,6 +71,7 @@ describe("qualidade de dados contínua", () => {
     const semFiscal = resultado.itens.find((item) => item.tipo === "sem_fiscal")!;
     expect(semFiscal.responsavel.papel).toBe("admin");
     expect(semFiscal.acao.kind).toBe("editar_contrato");
+    expect(semFiscal.acao.href).toBe("/contratos?contrato=c1&corrigir=fiscal");
     expect(semFiscal.link.href).toBe("/contratos?contrato=c1");
   });
 
@@ -90,6 +91,7 @@ describe("qualidade de dados contínua", () => {
     const semEmpenho = calcularQualidadeDados(entrada({ empenhos: [] }));
     expect(tipos(semEmpenho)).toEqual(["sem_empenho"]);
     expect(semEmpenho.itens[0]!.acao.kind).toBe("registrar_empenho");
+    expect(semEmpenho.itens[0]!.acao.href).toContain("corrigir=empenho");
     const corrigido = calcularQualidadeDados(entrada());
     expect(tipos(corrigido)).not.toContain("sem_empenho");
   });
@@ -138,7 +140,7 @@ describe("qualidade de dados contínua", () => {
     const resultado = calcularQualidadeDados(entrada({ documentosFornecedor: [vencida] }));
     expect(tipos(resultado)).toEqual(["certidao_vencida"]);
     expect(resultado.itens[0]!.responsavel.papel).toBe("fiscal");
-    expect(resultado.itens[0]!.acao.href).toBe("/documentos?documento=d1");
+    expect(resultado.itens[0]!.acao.href).toContain("/fornecedores?fornecedor=");
     const renovada = calcularQualidadeDados(
       entrada({
         documentosFornecedor: [

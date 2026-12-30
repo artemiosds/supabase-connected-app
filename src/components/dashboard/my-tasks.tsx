@@ -35,6 +35,7 @@ import {
   type EtapaMinhaTarefa,
   type ItemSaldoContratoMinhaTarefa,
   type MinhaTarefa,
+  type OficioMinhaTarefa,
   type ProcessoMinhaTarefa,
   type TarefaRenovacaoMinhaTarefa,
 } from "@/lib/my-tasks";
@@ -167,6 +168,7 @@ export function MyTasks({
         documentCap,
         supplierCap,
         membershipResult,
+        oficiosResult,
         followupsResult,
       ] = await Promise.allSettled([
         carregarTodasAsPaginas<ProcessoMinhaTarefa>((start, end) =>
@@ -241,6 +243,16 @@ export function MyTasks({
           .eq("user_id", userId)
           .eq("status", "active")
           .maybeSingle(),
+        carregarTodasAsPaginas<OficioMinhaTarefa>((start, end) =>
+          db
+            .from("official_letters")
+            .select("id,number,year,recipient,subject,status,response_due_date,sector_name")
+            .eq("tenant_id", tenantId)
+            .eq("status", "awaiting_response")
+            .order("response_due_date", { ascending: true, nullsFirst: false })
+            .order("id")
+            .range(start, end),
+        ),
         carregarTodasAsPaginas<{ contract_id: string; started_at: string }>((start, end) =>
           db
             .from("contract_renewal_followups")
@@ -640,6 +652,7 @@ export function MyTasks({
           profileResult.status === "rejected" ||
           !!(profileResult.status === "fulfilled" && profileResult.value.error) ||
           documentsFailed ||
+          oficiosResult.status === "rejected" ||
           saldoFailed ||
           qualidade.fontesIndisponiveis.length > 0,
         items: montarMinhasTarefas(
@@ -654,6 +667,9 @@ export function MyTasks({
           saldoFailed ? [] : itensSaldo,
           workflows,
           fiscalizacoes,
+          (oficiosResult.status === "fulfilled" ? oficiosResult.value : []).filter(
+            (oficio) => showTestData || !hasExplicitTestMarker(oficio.subject),
+          ),
         ),
         adminPendencias,
         qualidade,
@@ -691,6 +707,7 @@ export function MyTasks({
   const atencao = current.items.filter((task) => task.tipo === "saldo_atencao").length;
   const fluxos = current.items.filter((task) => task.tipo === "fluxo").length;
   const fiscalizacoes = current.items.filter((task) => task.tipo === "fiscalizacao").length;
+  const oficiosAguardando = current.items.filter((task) => task.tipo === "oficio").length;
   const filtros = [
     { value: "todas", label: "Todas", count: current.items.length },
     { value: "urgentes", label: "Urgentes", count: urgentes },
@@ -702,6 +719,7 @@ export function MyTasks({
     { value: "contrato", label: "Contratos", count: contratos },
     { value: "certidao", label: "Certidões", count: certidoes },
     { value: "renovacao", label: "Renovações", count: renovacoes },
+    { value: "oficio", label: "Ofícios aguardando", count: oficiosAguardando },
   ] as const;
   const tarefasVisiveis = useMemo(
     () => filtrarTarefas(current.items, filtro, busca, prazo),
@@ -710,19 +728,19 @@ export function MyTasks({
 
   if (variant === "resumo") {
     return (
-      <section aria-labelledby="minhas-pendencias-resumo-titulo">
-        <a
-          href="/pendencias"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-card px-5 py-4 shadow-sm transition-colors hover:border-primary/40 hover:bg-primary/[0.03] focus-visible:outline-2 focus-visible:outline-ring"
-        >
-          <span className="min-w-0">
-            <span
+      <section
+        aria-labelledby="minhas-pendencias-resumo-titulo"
+        className="rounded-2xl border bg-card px-5 py-4 shadow-sm"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h2
               id="minhas-pendencias-resumo-titulo"
-              className="block text-xl font-semibold tracking-tight"
+              className="text-xl font-semibold tracking-tight"
             >
               Minhas pendências
-            </span>
-            <span className="mt-0.5 block text-sm text-muted-foreground">
+            </h2>
+            <p className="mt-0.5 text-sm text-muted-foreground">
               {current.pending
                 ? "Consultando suas pendências…"
                 : current.items.length === 0
@@ -731,17 +749,48 @@ export function MyTasks({
               {!current.pending && current.partial
                 ? " Algumas fontes não puderam ser consultadas."
                 : ""}
-            </span>
-          </span>
+            </p>
+          </div>
           <span className="flex shrink-0 items-center gap-2">
             {current.pending ? (
               <Loader2 className="size-5 animate-spin text-primary" aria-hidden="true" />
             ) : (
               <span className="text-3xl font-bold tabular-nums">{current.items.length}</span>
             )}
-            <ArrowUpRight className="size-5 text-muted-foreground" aria-hidden="true" />
           </span>
-        </a>
+        </div>
+        {!current.pending && current.items.length > 0 && (
+          <>
+            <ul className="mt-3 space-y-2">
+              {current.items.slice(0, 5).map((task) => (
+                <li
+                  key={task.id}
+                  className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2"
+                >
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-medium">{task.titulo}</span>
+                    <span className="block text-xs text-muted-foreground">
+                      {verPrazo(task.dias)}
+                    </span>
+                  </span>
+                  <Button variant="outline" size="sm" asChild className="shrink-0">
+                    <a href={destinoMinhaTarefa(task)} aria-label={`Resolver: ${task.titulo}`}>
+                      Resolver
+                      <ArrowUpRight className="size-4" aria-hidden="true" />
+                    </a>
+                  </Button>
+                </li>
+              ))}
+            </ul>
+            <a
+              href="/pendencias"
+              className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
+            >
+              Ver todas as pendências
+              <ArrowUpRight className="size-4" aria-hidden="true" />
+            </a>
+          </>
+        )}
       </section>
     );
   }
@@ -1043,7 +1092,9 @@ export function MyTasks({
                                       ? "Gestão e fiscalização"
                                       : task.tipo === "renovacao"
                                         ? "Providência de renovação contratual"
-                                        : "Regularidade documental"}
+                                        : task.tipo === "oficio"
+                                          ? "Ofício aguardando resposta"
+                                          : "Regularidade documental"}
                         </p>
                       </div>
                       <Button
@@ -1052,8 +1103,8 @@ export function MyTasks({
                         asChild
                         className="w-full shrink-0 rounded-lg sm:w-auto"
                       >
-                        <a href={detalhe} aria-label={`Ver detalhes: ${task.titulo}`}>
-                          Ver detalhes
+                        <a href={detalhe} aria-label={`Resolver: ${task.titulo}`}>
+                          Resolver
                           <ArrowUpRight className="size-4" aria-hidden="true" />
                         </a>
                       </Button>
@@ -1178,7 +1229,7 @@ export function MyTasks({
                         <li key={contrato.id} className="text-sm">
                           <a
                             className="font-medium text-primary hover:underline"
-                            href={`/contratos?contrato=${encodeURIComponent(contrato.id)}`}
+                            href={`/contratos?contrato=${encodeURIComponent(contrato.id)}&corrigir=${pendenciaResponsavel(contrato).semGestorVinculado ? "gestor" : "fiscal"}&voltar=pendencias`}
                           >
                             {rotuloInstrumento(contrato.instrument_type, contrato.number, true)}
                           </a>{" "}
@@ -1266,7 +1317,7 @@ export function MyTasks({
                       </p>
                     </div>
                     <Button variant="outline" size="sm" asChild className="shrink-0">
-                      <a href={item.acao.href ?? item.link.href}>
+                      <a href={`${item.acao.href ?? item.link.href}&voltar=pendencias`}>
                         {item.acao.href ? item.acao.label : item.link.label}
                         <ArrowUpRight className="size-4" aria-hidden="true" />
                       </a>

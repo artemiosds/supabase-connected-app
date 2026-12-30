@@ -196,10 +196,25 @@ export const Route = createFileRoute("/_authenticated/contratos")({
     ...(search["linhaTempo"] === "1" || search["linhaTempo"] === 1
       ? { linhaTempo: 1 as const }
       : {}),
+    ...(isCorrecaoContrato(search["corrigir"]) ? { corrigir: search["corrigir"] } : {}),
+    ...(search["voltar"] === "pendencias" ? { voltar: "pendencias" as const } : {}),
   }),
 });
 
 type ContractTab = "contratos" | "aditivos" | "renovacoes" | "fiscalizacao" | "qualidade";
+
+/** Pendência que resolve: abre direto no ponto de correção do contrato. */
+type CorrecaoContrato = "gestor" | "fiscal" | "empenho" | "saldo" | "pncp";
+
+function isCorrecaoContrato(value: unknown): value is CorrecaoContrato {
+  return (
+    value === "gestor" ||
+    value === "fiscal" ||
+    value === "empenho" ||
+    value === "saldo" ||
+    value === "pncp"
+  );
+}
 
 function isContractTab(value: unknown): value is ContractTab {
   return (
@@ -319,6 +334,7 @@ function Contratos() {
     saldo: saldoParam,
     historico: historicoParam,
     linhaTempo: linhaTempoParam,
+    corrigir: corrigirParam,
   } = Route.useSearch();
   const navigateTab = Route.useNavigate();
   const { selecionado } = useTenant();
@@ -360,6 +376,7 @@ function Contratos() {
   const [qualidadeTenantCarregado, setQualidadeTenantCarregado] = useState<string | null>(null);
   const [qualidadeCarregando, setQualidadeCarregando] = useState(false);
   const qualidadeRequisicaoRef = useRef(0);
+  const correcaoConsumidaRef = useRef<string | null>(null);
   const [erroMinutas, setErroMinutas] = useState(false);
   const [empenhosIndisponiveis, setEmpenhosIndisponiveis] = useState(false);
   const [minutasIndisponiveis, setMinutasIndisponiveis] = useState(false);
@@ -666,6 +683,45 @@ function Contratos() {
             setLinhasTempoAbertas((current) => ({ ...current, [contrato.id]: true }));
           }
           if (saldoParam === 1) setSaldoContratoId(contrato.id);
+          if (corrigirParam && selecionado?.id) {
+            const chaveCorrecao = `${contrato.id}:${corrigirParam}`;
+            if (correcaoConsumidaRef.current !== chaveCorrecao) {
+              correcaoConsumidaRef.current = chaveCorrecao;
+              if (corrigirParam === "empenho") {
+                setEmpenhosAbertos((atual) => ({ ...atual, [contrato.id]: true }));
+              } else if (corrigirParam === "saldo") {
+                setEmpenhosAbertos((atual) => ({ ...atual, [contrato.id]: true }));
+                setSaldoContratoId(contrato.id);
+              } else {
+                // Gestor/fiscal/PNCP: detalhe antes de abrir, para não
+                // apagar observações/dados que a lista não carrega.
+                const tenantIdCorrecao = selecionado.id;
+                void (async () => {
+                  const { data: detalhe, error: erroDetalhe } = await db
+                    .from("contracts")
+                    .select("id,notes,pncp_url,pncp_environment")
+                    .eq("tenant_id", tenantIdCorrecao)
+                    .eq("id", contrato.id)
+                    .maybeSingle();
+                  if (erroDetalhe || !detalhe) {
+                    toast.error("Não foi possível abrir o contrato agora. Tente novamente.");
+                    return;
+                  }
+                  const completo: Contrato = {
+                    ...contrato,
+                    notes: detalhe.notes,
+                    pncp_url: detalhe.pncp_url,
+                    pncp_environment: detalhe.pncp_environment,
+                  };
+                  if (corrigirParam === "pncp") setEspelhoPncpContrato(completo);
+                  else {
+                    setContratoEditando(completo);
+                    setNovoAberto(true);
+                  }
+                })();
+              }
+            }
+          }
         }
       }
     }
@@ -702,6 +758,7 @@ function Contratos() {
     saldoParam,
     historicoParam,
     linhaTempoParam,
+    corrigirParam,
     pendente,
     erro,
     navigateTab,

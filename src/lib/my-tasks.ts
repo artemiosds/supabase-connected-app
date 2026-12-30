@@ -44,6 +44,17 @@ export type FluxoMinhaTarefa = Pick<
   Tables<"workflow_instances">,
   "id" | "title" | "template_name" | "status" | "assigned_to" | "due_date"
 >;
+export type OficioMinhaTarefa = Pick<
+  Tables<"official_letters">,
+  | "id"
+  | "number"
+  | "year"
+  | "recipient"
+  | "subject"
+  | "status"
+  | "response_due_date"
+  | "sector_name"
+>;
 export type FiscalizacaoMinhaTarefa = Pick<
   Tables<"contract_inspection_records">,
   "id" | "contract_id" | "title" | "record_number" | "status" | "defense_deadline"
@@ -59,12 +70,15 @@ export type MinhaTarefa = {
     | "saldo_critico"
     | "saldo_atencao"
     | "fluxo"
-    | "fiscalizacao";
+    | "fiscalizacao"
+    | "oficio";
   titulo: string;
   descricao: string;
   dias: number | null;
-  destino: "/processos" | "/contratos" | "/documentos" | "/fluxos";
+  destino: "/processos" | "/contratos" | "/documentos" | "/fluxos" | "/oficios" | "/fornecedores";
   entityId: string;
+  /** Fornecedor da certidão: a correção abre na ficha dele. */
+  supplierId?: string;
 };
 
 const TIPOS_CERTIDAO = new Set([
@@ -99,6 +113,7 @@ export function montarMinhasTarefas(
   itensSaldo: ItemSaldoContratoMinhaTarefa[] = [],
   fluxos: FluxoMinhaTarefa[] = [],
   fiscalizacoes: FiscalizacaoMinhaTarefa[] = [],
+  oficios: OficioMinhaTarefa[] = [],
 ): MinhaTarefa[] {
   if (!userId) return [];
   const tarefas: MinhaTarefa[] = [];
@@ -235,8 +250,9 @@ export function montarMinhasTarefas(
       titulo: documento.title,
       descricao: "Certidão de fornecedor sob sua fiscalização ou gestão",
       dias,
-      destino: "/documentos",
+      destino: "/fornecedores",
       entityId: documento.id,
+      supplierId: documento.supplier_id,
     });
   }
 
@@ -279,6 +295,19 @@ export function montarMinhasTarefas(
       dias: diasAte(registro.defense_deadline, hoje),
       destino: "/contratos",
       entityId: contrato.id,
+    });
+  }
+
+  for (const oficio of oficios) {
+    if (oficio.status !== "awaiting_response") continue;
+    tarefas.push({
+      id: `oficio-${oficio.id}`,
+      tipo: "oficio",
+      titulo: `Ofício nº ${String(oficio.number).padStart(3, "0")}/${oficio.year} aguardando resposta`,
+      descricao: `${oficio.recipient} · ${oficio.subject} · ${oficio.sector_name}`,
+      dias: oficio.response_due_date ? diasAte(oficio.response_due_date, hoje) : null,
+      destino: "/oficios",
+      entityId: oficio.id,
     });
   }
 
@@ -333,6 +362,11 @@ export function filtrarTarefas(
 
 export function destinoMinhaTarefa(task: MinhaTarefa): string {
   const id = encodeURIComponent(task.entityId);
+  const destino = destinoSemVoltar(task, id);
+  return `${destino}${destino.includes("?") ? "&" : "?"}voltar=pendencias`;
+}
+
+function destinoSemVoltar(task: MinhaTarefa, id: string): string {
   switch (task.tipo) {
     case "saldo_critico":
     case "saldo_atencao":
@@ -347,6 +381,10 @@ export function destinoMinhaTarefa(task: MinhaTarefa): string {
     case "processo":
       return `/processos?processo=${id}`;
     case "certidao":
-      return `/documentos?documento=${id}`;
+      return task.supplierId
+        ? `/fornecedores?fornecedor=${encodeURIComponent(task.supplierId)}&ficha=1`
+        : "/fornecedores";
+    case "oficio":
+      return `/oficios?oficio=${id}`;
   }
 }

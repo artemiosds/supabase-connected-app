@@ -297,7 +297,9 @@ export function DataQualityPanel({
                                   <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
                                 </a>
                               </Button>
-                              {item.acao.href ? (
+                              {item.acao.href &&
+                              (item.acao.kind === "gerar_minuta" ||
+                                item.acao.kind === "abrir_documento") ? (
                                 <Button size="sm" asChild disabled={Boolean(motivoDesabilitada)}>
                                   <a
                                     href={motivoDesabilitada ? undefined : item.acao.href}

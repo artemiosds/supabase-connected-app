@@ -163,6 +163,7 @@ export const Route = createFileRoute("/_authenticated/processos")({
       : {}),
     ...(isProcessView(search["visao"]) ? { visao: search["visao"] } : {}),
     ...(search["novo"] === "dfd" ? { novo: "dfd" as const } : {}),
+    ...(search["voltar"] === "pendencias" ? { voltar: "pendencias" as const } : {}),
   }),
 });
 

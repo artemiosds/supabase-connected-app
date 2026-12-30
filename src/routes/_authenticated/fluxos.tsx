@@ -68,6 +68,7 @@ export const Route = createFileRoute("/_authenticated/fluxos")({
   component: FluxosPage,
   validateSearch: (search: Record<string, unknown>) => ({
     ...(typeof search["fluxo"] === "string" && search["fluxo"] ? { fluxo: search["fluxo"] } : {}),
+    ...(search["voltar"] === "pendencias" ? { voltar: "pendencias" as const } : {}),
   }),
 });
 

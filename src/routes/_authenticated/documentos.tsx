@@ -232,6 +232,7 @@ const DOCUMENT_SEARCH_KEYS = [
   "tipo",
   "modelo",
   "modeloId",
+  "voltar",
 ] as const;
 
 type DocumentSearch = Partial<Record<(typeof DOCUMENT_SEARCH_KEYS)[number], string | undefined>>;

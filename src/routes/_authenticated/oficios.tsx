@@ -57,8 +57,15 @@ import {
 export const Route = createFileRoute("/_authenticated/oficios")({
   head: () => ({ meta: [{ title: "Ofícios — Primus Gestão" }] }),
   component: OficiosPage,
-  validateSearch: (search: Record<string, unknown>): { novo?: "1" } =>
-    search["novo"] === 1 || search["novo"] === "1" ? { novo: "1" } : {},
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { novo?: "1"; oficio?: string; voltar?: "pendencias" } => ({
+    ...(search["novo"] === 1 || search["novo"] === "1" ? { novo: "1" as const } : {}),
+    ...(typeof search["oficio"] === "string" && search["oficio"]
+      ? { oficio: search["oficio"] }
+      : {}),
+    ...(search["voltar"] === "pendencias" ? { voltar: "pendencias" as const } : {}),
+  }),
 });
 
 type OfficialLetter = Tables<"official_letters">;
@@ -105,7 +112,7 @@ function classeSituacao(status: string): string {
 }
 
 function OficiosPage() {
-  const { novo: novoAtalho } = Route.useSearch();
+  const { novo: novoAtalho, oficio: oficioAtalho } = Route.useSearch();
   const navigate = useNavigate();
   const { selecionado, loading: carregandoTenant } = useTenant();
   const anoCorrente = anoAtualSaoPaulo();
@@ -139,6 +146,8 @@ function OficiosPage() {
   const [erroEmissao, setErroEmissao] = useState<string | null>(null);
   const [rascunhoRestaurado, setRascunhoRestaurado] = useState(false);
   const atalhoNovoConsumidoRef = useRef(false);
+  const [oficioDestaqueId, setOficioDestaqueId] = useState<string | null>(null);
+  const oficioAtalhoConsumidoRef = useRef<string | null>(null);
 
   const [acao, setAcao] = useState<{
     oficio: OfficialLetter;
@@ -231,6 +240,26 @@ function OficiosPage() {
   useEffect(() => {
     window.localStorage.setItem(CHAVE_SETOR, setorFiltro);
   }, [setorFiltro]);
+
+  // Pendência que resolve: ?oficio=<id> abre já no ofício, com filtros
+  // ajustados e a linha destacada; nenhuma situação muda sozinha.
+  useEffect(() => {
+    if (!oficioAtalho || loading || tenantCarregadoId !== selecionado?.id) return;
+    if (oficioAtalhoConsumidoRef.current === oficioAtalho) return;
+    const oficio = oficios.find((item) => item.id === oficioAtalho);
+    oficioAtalhoConsumidoRef.current = oficioAtalho;
+    if (!oficio) return;
+    setAnoFiltro(oficio.year);
+    setSetorFiltro(oficio.sector_key);
+    setSituacaoFiltro("todos");
+    setBusca("");
+    setOficioDestaqueId(oficio.id);
+    requestAnimationFrame(() => {
+      document
+        .getElementById(`oficio-${oficio.id}`)
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+  }, [oficioAtalho, loading, tenantCarregadoId, selecionado?.id, oficios]);
 
   const anos = useMemo(() => {
     const valores = new Set<number>([anoCorrente]);
@@ -773,7 +802,11 @@ function OficiosPage() {
                               day: "2-digit",
                             }).format(new Date());
                         return (
-                          <tr key={oficio.id} className="border-t border-border/60 align-top">
+                          <tr
+                            key={oficio.id}
+                            id={`oficio-${oficio.id}`}
+                            className={`border-t border-border/60 align-top ${oficioDestaqueId === oficio.id ? "bg-primary/10 outline outline-2 -outline-offset-2 outline-primary/50" : ""}`}
+                          >
                             <td className="whitespace-nowrap px-4 py-3 font-semibold">
                               {formatOfficialLetterNumber(oficio.number, oficio.year)}
                             </td>

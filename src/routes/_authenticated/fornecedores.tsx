@@ -124,6 +124,7 @@ export const Route = createFileRoute("/_authenticated/fornecedores")({
       ? { fornecedor: search["fornecedor"] }
       : {}),
     ...(search["ficha"] === "1" || search["ficha"] === 1 ? { ficha: 1 as const } : {}),
+    ...(search["voltar"] === "pendencias" ? { voltar: "pendencias" as const } : {}),
     ...(search["consulta"] === "cnpj" ? { consulta: "cnpj" as const } : {}),
     ...(search["consulta"] === "cnpj" && typeof search["preenchimento"] === "string"
       ? { preenchimento: search["preenchimento"] }

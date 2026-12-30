@@ -302,7 +302,11 @@ export function calcularQualidadeDados(entrada: EntradaQualidadeDados): Resultad
         responsavel: responsavelDe(contrato, ["admin"]),
         prazoSugerido: prazo.data,
         prazoRotulo: prazo.rotulo,
-        acao: { kind: "editar_contrato", label: "Vincular gestor" },
+        acao: {
+          kind: "editar_contrato",
+          label: "Vincular gestor",
+          href: `${hrefContrato(contrato.id)}&corrigir=gestor`,
+        },
       });
     }
     if (pendencia.semFiscalVinculado) {
@@ -319,7 +323,11 @@ export function calcularQualidadeDados(entrada: EntradaQualidadeDados): Resultad
         responsavel: responsavelDe(contrato, ["gestor", "admin"]),
         prazoSugerido: prazo.data,
         prazoRotulo: prazo.rotulo,
-        acao: { kind: "editar_contrato", label: "Vincular fiscal" },
+        acao: {
+          kind: "editar_contrato",
+          label: "Vincular fiscal",
+          href: `${hrefContrato(contrato.id)}&corrigir=fiscal`,
+        },
       });
     }
   }
@@ -348,7 +356,11 @@ export function calcularQualidadeDados(entrada: EntradaQualidadeDados): Resultad
         responsavel: responsavelDe(contrato, ["gestor", "fiscal", "admin"]),
         prazoSugerido: prazo.data,
         prazoRotulo: prazo.rotulo,
-        acao: { kind: "registrar_empenho", label: "Registrar empenho" },
+        acao: {
+          kind: "registrar_empenho",
+          label: "Registrar empenho",
+          href: `${hrefContrato(contrato.id)}&corrigir=empenho`,
+        },
       });
     }
   }
@@ -431,10 +443,8 @@ export function calcularQualidadeDados(entrada: EntradaQualidadeDados): Resultad
           prazoRotulo: prazo.rotulo,
           acao: {
             kind: "abrir_documento",
-            label: "Abrir certidão",
-            href: certidao.documentId
-              ? `/documentos?documento=${encodeURIComponent(certidao.documentId)}`
-              : "/documentos",
+            label: "Abrir ficha do fornecedor",
+            href: `/fornecedores?fornecedor=${encodeURIComponent(ficha.fornecedorId)}&ficha=1`,
           },
         });
       }
@@ -519,7 +529,11 @@ export function calcularQualidadeDados(entrada: EntradaQualidadeDados): Resultad
         responsavel: responsavelDe(contrato, ["fiscal", "gestor", "admin"]),
         prazoSugerido: prazo.data,
         prazoRotulo: prazo.rotulo,
-        acao: { kind: "conferir_saldo", label: "Conferir saldo e itens" },
+        acao: {
+          kind: "conferir_saldo",
+          label: "Conferir saldo e itens",
+          href: `${hrefContrato(contrato.id)}&corrigir=saldo`,
+        },
       });
     }
   }
@@ -554,7 +568,11 @@ export function calcularQualidadeDados(entrada: EntradaQualidadeDados): Resultad
       responsavel: responsavelDe(contrato, ["gestor", "fiscal", "admin"]),
       prazoSugerido: limite,
       prazoRotulo: `Limite legal (art. 94): ${formatarData(limite)}`,
-      acao: { kind: "espelho_pncp", label: "Registrar publicação no PNCP" },
+      acao: {
+        kind: "espelho_pncp",
+        label: "Registrar publicação no PNCP",
+        href: `${hrefContrato(contrato.id)}&corrigir=pncp`,
+      },
     });
   }
 
@@ -616,7 +634,11 @@ export function calcularQualidadeDados(entrada: EntradaQualidadeDados): Resultad
       responsavel: responsavelDe(contrato, ["gestor", "fiscal", "admin"]),
       prazoSugerido: prazo.data,
       prazoRotulo: prazo.rotulo,
-      acao: { kind: "renovacao", label: "Abrir central de renovações" },
+      acao: {
+        kind: "renovacao",
+        label: "Abrir central de renovações",
+        href: `${hrefContrato(contrato.id)}&renovacao=1`,
+      },
     });
   }
 
