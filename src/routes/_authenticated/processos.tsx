@@ -19,6 +19,11 @@ import { PncpExportDialog } from "@/components/procurement/pncp-export-dialog";
 import { StageTransitionDialog } from "@/components/procurement/stage-transition-dialog";
 import { ProcessWorkflowCockpit } from "@/components/procurement/process-workflow-cockpit";
 import { mapearDocumentoParaEtapaChecklist } from "@/lib/process-stage-transition-helper";
+import {
+  acaoPrincipalProcesso,
+  interpretarPassagensProcesso,
+  nomeEtapa,
+} from "@/lib/process-detail-workflow";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { OfflineDraftBanner } from "@/components/common/offline-draft-banner";
 import {
@@ -176,6 +181,7 @@ export const Route = createFileRoute("/_authenticated/processos")({
     ...(isProcessView(search["visao"]) ? { visao: search["visao"] } : {}),
     ...(search["novo"] === "dfd" ? { novo: "dfd" as const } : {}),
     ...(search["voltar"] === "pendencias" ? { voltar: "pendencias" as const } : {}),
+    ...(search["etapa"] === "atual" ? { etapa: "atual" as const } : {}),
   }),
 });
 
@@ -243,7 +249,12 @@ function ProcessosSecretaria() {
   const navigate = useNavigate();
   const { selecionado } = useTenant();
   const { session } = useAuth();
-  const { processo: processoParam, visao: visaoParam, novo: novoParam } = Route.useSearch();
+  const {
+    processo: processoParam,
+    visao: visaoParam,
+    novo: novoParam,
+    etapa: etapaParam,
+  } = Route.useSearch();
   const navigateView = Route.useNavigate();
   const userId = session?.user.id ?? "";
   const [aberto, setAberto] = useState<Processo | null>(null);
@@ -272,6 +283,9 @@ function ProcessosSecretaria() {
     processo: Processo;
     destino: EtapaId;
   } | null>(null);
+  const [motivoDevolucao, setMotivoDevolucao] = useState("");
+  const [responsavelDevolucao, setResponsavelDevolucao] = useState<string | null>(null);
+  const [prazoDevolucao, setPrazoDevolucao] = useState("");
   const acaoLockRef = useRef(false);
   const etapaOriginalRef = useRef<
     Map<string, { responsible_name: string | null; due_date: string | null }>
@@ -598,7 +612,69 @@ function ProcessosSecretaria() {
     { header: "Prioridade", value: (p) => p.priority },
   ];
 
-  async function moverEtapa(p: Processo, destino: EtapaId | null) {
+  async function transicionarEtapa(args: {
+    processo: Processo;
+    destino: EtapaId;
+    responsible_name: string | null;
+    responsible_user_id: string | null;
+    due_date: string | null;
+    note: string | null;
+  }): Promise<{ ok: boolean; notaGravada: boolean; erro?: string }> {
+    if (!selecionado?.id) return { ok: false, notaGravada: false, erro: "Selecione a Secretaria." };
+    const { error } = await db.rpc(
+      "transition_process_stage" as never,
+      {
+        p_tenant_id: selecionado.id,
+        p_process_id: args.processo.id,
+        p_from_stage: args.processo.stage,
+        p_to_stage: args.destino,
+        p_next_responsible_user_id: args.responsible_user_id,
+        p_next_responsible_name: args.responsible_name,
+        p_due_date: args.due_date,
+        p_note: args.note,
+      } as never,
+    );
+    if (!error) return { ok: true, notaGravada: true };
+    if (!isMissingSchemaError(error, ["transition_process_stage"])) {
+      return { ok: false, notaGravada: false, erro: error.message };
+    }
+    // Degradação honesta antes da migration: tramita como hoje, sem fingir
+    // que nota/motivo foram gravados no histórico.
+    const { data, error: updateError } = await db
+      .from("procurement_processes")
+      .update({
+        stage: args.destino,
+        ...(args.responsible_name !== null ? { responsible_name: args.responsible_name } : {}),
+        ...(args.responsible_user_id !== null
+          ? { responsible_user_id: args.responsible_user_id }
+          : {}),
+        ...(args.due_date !== null ? { due_date: args.due_date } : {}),
+        updated_by: userId,
+      })
+      .eq("id", args.processo.id)
+      .eq("tenant_id", selecionado.id)
+      .eq("stage", args.processo.stage)
+      .select("id")
+      .maybeSingle();
+    if (updateError || !data)
+      return {
+        ok: false,
+        notaGravada: false,
+        erro: updateError?.message ?? "A etapa mudou ou não está disponível. Atualize o processo.",
+      };
+    return { ok: true, notaGravada: false };
+  }
+
+  async function moverEtapa(
+    p: Processo,
+    destino: EtapaId | null,
+    extras?: {
+      responsible_name: string | null;
+      responsible_user_id: string | null;
+      due_date: string | null;
+      note: string | null;
+    },
+  ) {
     if (!destino || !selecionado?.id || acaoLockRef.current) return;
     if (!docCaps.can_update) {
       toast.error("Seu perfil não possui permissão para tramitar processos nesta Secretaria.");
@@ -616,18 +692,22 @@ function ProcessosSecretaria() {
     }
 
     acaoLockRef.current = true;
-    const tenantSnapshot = selecionado.id;
     try {
-      const { error } = await db
-        .from("procurement_processes")
-        .update({ stage: destino, updated_by: userId })
-        .eq("id", p.id)
-        .eq("tenant_id", tenantSnapshot);
-      if (error) {
-        toast.error(error.message);
+      const resultado = await transicionarEtapa({
+        processo: p,
+        destino,
+        responsible_name: extras?.responsible_name ?? null,
+        responsible_user_id: extras?.responsible_user_id ?? null,
+        due_date: extras?.due_date ?? null,
+        note: extras?.note ?? null,
+      });
+      if (!resultado.ok) {
+        toast.error(resultado.erro ?? "Não foi possível tramitar o processo.");
         return;
       }
       toast.success(`Processo movido para ${ETAPAS.find((e) => e.id === destino)?.nome}.`);
+      if (extras?.note && !resultado.notaGravada)
+        toast.warning("A nota/motivo ainda não fica gravada no histórico (aguardando migration).");
       void carregar();
     } finally {
       acaoLockRef.current = false;
@@ -1300,16 +1380,56 @@ function ProcessosSecretaria() {
                   {aberto.number} — {aberto.title}
                 </DialogTitle>
               </DialogHeader>
-              <div className="flex flex-wrap gap-1" aria-label="Análises de IA do processo">
-                <RecordAiAction feature="documents" id={aberto.id} name={aberto.number} />
-                <RecordAiAction feature="price_research" id={aberto.id} name={aberto.number} />
-              </div>
+              <details className="rounded-md border p-3">
+                <summary className="cursor-pointer text-sm font-medium">Análises de IA</summary>
+                <div className="mt-2 flex flex-wrap gap-1" aria-label="Análises de IA do processo">
+                  <RecordAiAction feature="documents" id={aberto.id} name={aberto.number} />
+                  <RecordAiAction feature="price_research" id={aberto.id} name={aberto.number} />
+                </div>
+              </details>
               <ProcessWorkflowCockpit
                 stage={aberto.stage}
                 status={aberto.status}
                 itensChecklist={checklistDoProcesso(aberto.id)}
-                responsibleName={aberto.responsible_name}
+                responsibleName={
+                  checklistDoProcesso(aberto.id).find((i) => i.stage === aberto.stage && !i.is_done)
+                    ?.responsible_name ?? aberto.responsible_name
+                }
                 responsibleUserId={aberto.responsible_user_id}
+                dueDate={
+                  checklistDoProcesso(aberto.id).find((i) => i.stage === aberto.stage && !i.is_done)
+                    ?.due_date ?? aberto.due_date
+                }
+                primaryActionLabel={
+                  acaoPrincipalProcesso(
+                    aberto.stage,
+                    checklistDoProcesso(aberto.id).filter(
+                      (i) => i.stage === aberto.stage && !i.is_done,
+                    ).length,
+                    aberto.status,
+                  ).rotulo
+                }
+                onPrimaryAction={() => {
+                  const acao = acaoPrincipalProcesso(
+                    aberto.stage,
+                    checklistDoProcesso(aberto.id).filter(
+                      (i) => i.stage === aberto.stage && !i.is_done,
+                    ).length,
+                    aberto.status,
+                  );
+                  if (acao.tipo === "itens_precos") setDadosAbertos(true);
+                  else if (acao.tipo === "avancar") setTransicaoAberta(true);
+                  else if (acao.tipo === "concluir") void concluir(aberto);
+                  else if (acao.tipo === "documentos") {
+                    const el = document.getElementById("processo-documentos");
+                    if (el instanceof HTMLDetailsElement) el.open = true;
+                    el?.scrollIntoView({ block: "start" });
+                  } else {
+                    document
+                      .getElementById("processo-etapa-atual")
+                      ?.scrollIntoView({ block: "start" });
+                  }
+                }}
                 currentUserId={userId}
                 canUpdate={docCaps.can_update}
                 docsSincronizaveisCount={
@@ -1326,6 +1446,11 @@ function ProcessosSecretaria() {
                 }}
                 onReviewTransition={() => setTransicaoAberta(true)}
               />
+              {etapaParam === "atual" && (
+                <p className="text-sm text-muted-foreground" role="status">
+                  Aberto direto na etapa atual: {nomeEtapa(aberto.stage)}.
+                </p>
+              )}
               <div className="grid gap-1 text-sm sm:grid-cols-2">
                 <span>Modalidade: {MODALIDADES[aberto.modality]}</span>
                 <span>Setor: {aberto.requesting_unit || "—"}</span>
@@ -1362,170 +1487,188 @@ function ProcessosSecretaria() {
                   Etapa atual: <b>{ETAPAS.find((e) => e.id === aberto.stage)?.nome}</b>
                 </span>
               </div>
-              <div className="space-y-4">
+              <div className="space-y-3">
                 {ETAPAS.map((e) => {
                   const lista = checklistDoProcesso(aberto.id).filter((i) => i.stage === e.id);
+                  const atual = e.id === aberto.stage;
+                  const feitos = lista.filter((i) => i.is_done).length;
                   return (
-                    <div key={e.id}>
-                      <p
-                        className={
-                          e.id === aberto.stage
-                            ? "text-sm font-semibold text-primary"
-                            : "text-sm font-semibold"
-                        }
-                      >
-                        {e.nome}
-                      </p>
-                      {lista.map((i) => (
-                        <div
-                          key={i.id}
-                          id={`tarefa-${i.id}`}
-                          tabIndex={-1}
-                          ref={(el) => {
-                            if (el && window.location.hash === "#" + el.id)
-                              el.scrollIntoView({ block: "center" });
-                          }}
-                          className="space-y-2 rounded-md border p-3 focus-visible:ring-2 focus-visible:ring-ring"
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <label className="flex items-start gap-2 text-sm">
-                              <Checkbox
-                                checked={i.is_done}
-                                disabled={!docCaps.can_update}
-                                onCheckedChange={() => void alternarItem(i)}
-                                aria-label={`Concluir: ${i.title}`}
-                              />
-                              <span
-                                className={i.is_done ? "text-muted-foreground line-through" : ""}
-                              >
-                                {i.title}
-                              </span>
-                            </label>
-                            {!i.is_done &&
-                              docCaps.can_update &&
-                              userId &&
-                              i.responsible_user_id !== userId && (
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="ghost"
-                                  className="h-6 shrink-0 px-2 text-xs text-muted-foreground hover:text-foreground"
-                                  onClick={() => void assumirItemChecklist(i)}
+                    <details
+                      key={e.id}
+                      id={atual ? "processo-etapa-atual" : undefined}
+                      open={atual}
+                      className={
+                        atual ? "rounded-md border border-primary/40 p-3" : "rounded-md border p-3"
+                      }
+                    >
+                      <summary className="cursor-pointer text-sm font-semibold">
+                        {atual ? "Etapa atual — " : ""}
+                        {e.nome} · {feitos}/{lista.length} itens
+                      </summary>
+                      <div className="mt-3 space-y-2">
+                        {lista.map((i) => (
+                          <div
+                            key={i.id}
+                            id={`tarefa-${i.id}`}
+                            tabIndex={-1}
+                            ref={(el) => {
+                              if (el && window.location.hash === "#" + el.id)
+                                el.scrollIntoView({ block: "center" });
+                            }}
+                            className="space-y-2 rounded-md border p-3 focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <label className="flex items-start gap-2 text-sm">
+                                <Checkbox
+                                  checked={i.is_done}
+                                  disabled={!docCaps.can_update}
+                                  onCheckedChange={() => void alternarItem(i)}
+                                  aria-label={`Concluir: ${i.title}`}
+                                />
+                                <span
+                                  className={i.is_done ? "text-muted-foreground line-through" : ""}
                                 >
-                                  <HandHelping className="mr-1 h-3 w-3" />
-                                  Assumir
-                                </Button>
-                              )}
-                          </div>
-                          <div className="grid gap-2 pl-7 sm:grid-cols-2">
-                            <div className="space-y-1">
-                              <AssigneeSelect
-                                label={`Usuário responsável: ${i.title}`}
-                                value={i.responsible_user_id}
-                                members={members}
-                                onChange={async (value) => {
-                                  if (!docCaps.can_update || acaoLockRef.current) return;
-                                  acaoLockRef.current = true;
-                                  try {
-                                    const { data, error } = await db
-                                      .from("process_items")
-                                      .update({
-                                        responsible_user_id: value || null,
-                                        updated_by: userId,
-                                      })
-                                      .eq("tenant_id", selecionado.id)
-                                      .eq("id", i.id)
-                                      .select("id")
-                                      .maybeSingle();
-                                    if (error || !data)
-                                      return void toast.error(
-                                        "Não foi possível vincular o responsável da tarefa.",
+                                  {i.title}
+                                </span>
+                              </label>
+                              {!i.is_done &&
+                                docCaps.can_update &&
+                                userId &&
+                                i.responsible_user_id !== userId && (
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="ghost"
+                                    className="h-6 shrink-0 px-2 text-xs text-muted-foreground hover:text-foreground"
+                                    onClick={() => void assumirItemChecklist(i)}
+                                  >
+                                    <HandHelping className="mr-1 h-3 w-3" />
+                                    Assumir
+                                  </Button>
+                                )}
+                            </div>
+                            <div className="grid gap-2 pl-7 sm:grid-cols-2">
+                              <div className="space-y-1">
+                                <AssigneeSelect
+                                  label={`Usuário responsável: ${i.title}`}
+                                  value={i.responsible_user_id}
+                                  members={members}
+                                  onChange={async (value) => {
+                                    if (!docCaps.can_update || acaoLockRef.current) return;
+                                    acaoLockRef.current = true;
+                                    try {
+                                      const { data, error } = await db
+                                        .from("process_items")
+                                        .update({
+                                          responsible_user_id: value || null,
+                                          updated_by: userId,
+                                        })
+                                        .eq("tenant_id", selecionado.id)
+                                        .eq("id", i.id)
+                                        .select("id")
+                                        .maybeSingle();
+                                      if (error || !data)
+                                        return void toast.error(
+                                          "Não foi possível vincular o responsável da tarefa.",
+                                        );
+                                      setItens((current) =>
+                                        current.map((row) =>
+                                          row.id === i.id
+                                            ? { ...row, responsible_user_id: value || null }
+                                            : row,
+                                        ),
                                       );
+                                    } finally {
+                                      acaoLockRef.current = false;
+                                    }
+                                  }}
+                                />
+                                <Label htmlFor={`responsavel-${i.id}`}>Responsável</Label>
+                                <Input
+                                  id={`responsavel-${i.id}`}
+                                  maxLength={180}
+                                  value={i.responsible_name ?? ""}
+                                  onFocus={() => {
+                                    if (!etapaOriginalRef.current.has(i.id)) {
+                                      etapaOriginalRef.current.set(i.id, {
+                                        responsible_name: i.responsible_name?.trim() || null,
+                                        due_date: i.due_date || null,
+                                      });
+                                    }
+                                  }}
+                                  onChange={(event) =>
                                     setItens((current) =>
-                                      current.map((row) =>
-                                        row.id === i.id
-                                          ? { ...row, responsible_user_id: value || null }
-                                          : row,
+                                      current.map((item) =>
+                                        item.id === i.id
+                                          ? { ...item, responsible_name: event.target.value }
+                                          : item,
                                       ),
-                                    );
-                                  } finally {
-                                    acaoLockRef.current = false;
+                                    )
                                   }
-                                }}
-                              />
-                              <Label htmlFor={`responsavel-${i.id}`}>Responsável</Label>
-                              <Input
-                                id={`responsavel-${i.id}`}
-                                maxLength={180}
-                                value={i.responsible_name ?? ""}
-                                onFocus={() => {
-                                  if (!etapaOriginalRef.current.has(i.id)) {
-                                    etapaOriginalRef.current.set(i.id, {
-                                      responsible_name: i.responsible_name?.trim() || null,
-                                      due_date: i.due_date || null,
-                                    });
+                                  onBlur={() => void salvarResponsavelPrazoEtapa(i)}
+                                  disabled={salvandoEtapaId === i.id || !docCaps.can_update}
+                                />
+                              </div>
+                              <div className="space-y-1">
+                                <Label htmlFor={`prazo-${i.id}`}>Prazo da etapa</Label>
+                                <Input
+                                  id={`prazo-${i.id}`}
+                                  type="date"
+                                  value={i.due_date ?? ""}
+                                  onFocus={() => {
+                                    if (!etapaOriginalRef.current.has(i.id)) {
+                                      etapaOriginalRef.current.set(i.id, {
+                                        responsible_name: i.responsible_name?.trim() || null,
+                                        due_date: i.due_date || null,
+                                      });
+                                    }
+                                  }}
+                                  onChange={(event) =>
+                                    setItens((current) =>
+                                      current.map((item) =>
+                                        item.id === i.id
+                                          ? { ...item, due_date: event.target.value }
+                                          : item,
+                                      ),
+                                    )
                                   }
-                                }}
-                                onChange={(event) =>
-                                  setItens((current) =>
-                                    current.map((item) =>
-                                      item.id === i.id
-                                        ? { ...item, responsible_name: event.target.value }
-                                        : item,
-                                    ),
-                                  )
-                                }
-                                onBlur={() => void salvarResponsavelPrazoEtapa(i)}
-                                disabled={salvandoEtapaId === i.id || !docCaps.can_update}
-                              />
+                                  onBlur={() => void salvarResponsavelPrazoEtapa(i)}
+                                  disabled={salvandoEtapaId === i.id || !docCaps.can_update}
+                                />
+                              </div>
                             </div>
-                            <div className="space-y-1">
-                              <Label htmlFor={`prazo-${i.id}`}>Prazo da etapa</Label>
-                              <Input
-                                id={`prazo-${i.id}`}
-                                type="date"
-                                value={i.due_date ?? ""}
-                                onFocus={() => {
-                                  if (!etapaOriginalRef.current.has(i.id)) {
-                                    etapaOriginalRef.current.set(i.id, {
-                                      responsible_name: i.responsible_name?.trim() || null,
-                                      due_date: i.due_date || null,
-                                    });
-                                  }
-                                }}
-                                onChange={(event) =>
-                                  setItens((current) =>
-                                    current.map((item) =>
-                                      item.id === i.id
-                                        ? { ...item, due_date: event.target.value }
-                                        : item,
-                                    ),
-                                  )
-                                }
-                                onBlur={() => void salvarResponsavelPrazoEtapa(i)}
-                                disabled={salvandoEtapaId === i.id || !docCaps.can_update}
-                              />
-                            </div>
+                            <p className="pl-7 text-xs text-muted-foreground">
+                              {salvandoEtapaId === i.id
+                                ? "Salvando…"
+                                : "Responsável e prazo salvam ao sair do campo."}
+                            </p>
                           </div>
-                          <p className="pl-7 text-xs text-muted-foreground">
-                            {salvandoEtapaId === i.id
-                              ? "Salvando…"
-                              : "Responsável e prazo salvam ao sair do campo."}
-                          </p>
-                        </div>
-                      ))}
-                    </div>
+                        ))}
+                      </div>
+                    </details>
                   );
                 })}
               </div>
-              <DocumentosVinculados
-                key={`${userId}:${selecionado.id}:${aberto.id}`}
-                userId={userId}
-                aberto={!!aberto}
-                tenantId={selecionado.id}
-                processId={aberto.id}
-                processStage={aberto.stage}
-              />
+              <details id="processo-documentos" className="rounded-md border p-3">
+                <summary className="cursor-pointer text-sm font-semibold">
+                  Documentos, anexos e histórico do processo
+                </summary>
+                <div className="mt-3 space-y-4">
+                  <DocumentosVinculados
+                    key={`${userId}:${selecionado.id}:${aberto.id}`}
+                    userId={userId}
+                    aberto={!!aberto}
+                    tenantId={selecionado.id}
+                    processId={aberto.id}
+                    processStage={aberto.stage}
+                  />
+                  <HistoricoPassagensProcesso
+                    tenantId={selecionado.id}
+                    processId={aberto.id}
+                    members={members}
+                  />
+                </div>
+              </details>
               <div className="flex justify-end">
                 <Button variant="outline" onClick={() => setDadosAbertos(true)}>
                   <ClipboardList className="h-4 w-4" /> Itens, preços e orçamento
@@ -1577,17 +1720,61 @@ function ProcessosSecretaria() {
             </strong>
             ?
           </p>
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="motivo-devolucao">Motivo da devolução (obrigatório)</Label>
+              <Textarea
+                id="motivo-devolucao"
+                rows={2}
+                value={motivoDevolucao}
+                onChange={(e) => setMotivoDevolucao(e.target.value)}
+                placeholder="Ex.: falta cotação de um item"
+              />
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label>Passar para</Label>
+                <AssigneeSelect
+                  label="Responsável após a devolução"
+                  value={responsavelDevolucao}
+                  members={members}
+                  onChange={(value) => setResponsavelDevolucao(value || null)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="prazo-devolucao">Prazo</Label>
+                <Input
+                  id="prazo-devolucao"
+                  type="date"
+                  value={prazoDevolucao}
+                  onChange={(e) => setPrazoDevolucao(e.target.value)}
+                />
+              </div>
+            </div>
+          </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDevolvendoProcesso(null)}>
               Cancelar
             </Button>
             <Button
               variant="destructive"
+              disabled={!motivoDevolucao.trim()}
               onClick={async () => {
-                if (!devolvendoProcesso) return;
+                if (!devolvendoProcesso || !motivoDevolucao.trim()) return;
                 const { processo, destino } = devolvendoProcesso;
+                const nome =
+                  members?.find((m) => m.user_id === responsavelDevolucao)?.profiles?.full_name ??
+                  null;
                 setDevolvendoProcesso(null);
-                await moverEtapa(processo, destino);
+                await moverEtapa(processo, destino, {
+                  responsible_name: nome,
+                  responsible_user_id: responsavelDevolucao,
+                  due_date: prazoDevolucao || null,
+                  note: motivoDevolucao.trim(),
+                });
+                setMotivoDevolucao("");
+                setResponsavelDevolucao(null);
+                setPrazoDevolucao("");
               }}
             >
               Confirmar devolução
@@ -1631,32 +1818,24 @@ function ProcessosSecretaria() {
               due_date,
               handoff_note,
             }) => {
-              const { data, error } = await db
-                .from("procurement_processes")
-                .update({
-                  stage: destino,
-                  responsible_name,
-                  responsible_user_id,
-                  due_date,
-                  updated_by: userId,
-                })
-                .eq("id", aberto.id)
-                .eq("tenant_id", selecionado?.id ?? "")
-                .eq("stage", aberto.stage)
-                .select("id")
-                .maybeSingle();
-              if (error || !data) {
-                toast.error(
-                  error?.message ?? "A etapa mudou ou não está disponível. Atualize o processo.",
-                );
+              const resultado = await transicionarEtapa({
+                processo: aberto,
+                destino,
+                responsible_name,
+                responsible_user_id,
+                due_date,
+                note: handoff_note,
+              });
+              if (!resultado.ok) {
+                toast.error(resultado.erro ?? "Não foi possível avançar o processo.");
                 return false;
               }
               const nomeProxima = ETAPAS.find((e) => e.id === destino)?.nome ?? destino;
-              toast.success(
-                handoff_note
-                  ? `Processo avançado para ${nomeProxima}. Nota: ${handoff_note}`
-                  : `Processo avançado para ${nomeProxima} com sucesso.`,
-              );
+              toast.success(`Processo avançado para ${nomeProxima} com sucesso.`);
+              if (handoff_note && !resultado.notaGravada)
+                toast.warning(
+                  "A nota de passagem ainda não fica gravada no histórico (aguardando migration).",
+                );
               void carregar();
               return true;
             }}
@@ -1693,6 +1872,60 @@ type ModeloProcesso = Pick<
   | "version"
 > &
   TemplateGovernanceFields;
+
+function HistoricoPassagensProcesso(props: {
+  tenantId: string;
+  processId: string;
+  members: AssigneeMember[] | null | undefined;
+}) {
+  const consulta = useQuery({
+    queryKey: ["processo-passagens", props.tenantId, props.processId],
+    queryFn: async () => {
+      const { data, error } = await db
+        .from("audit_events")
+        .select("id,action,actor_id,created_at,details,entity,entity_id")
+        .eq("tenant_id", props.tenantId)
+        .eq("entity", "procurement_processes")
+        .eq("entity_id", props.processId)
+        .in("action", ["process.stage_advanced", "process.stage_returned"])
+        .order("created_at", { ascending: false })
+        .limit(100);
+      if (error) throw error;
+      return interpretarPassagensProcesso(data ?? []);
+    },
+  });
+  const nomeAtor = (id: string | null) =>
+    (id && props.members?.find((m) => m.user_id === id)?.profiles?.full_name) || "Usuário";
+  return (
+    <section aria-label="Histórico de passagem de etapa" className="space-y-2">
+      <h3 className="text-sm font-semibold">Histórico de passagem</h3>
+      {consulta.isLoading ? (
+        <p className="text-sm text-muted-foreground">Carregando histórico…</p>
+      ) : consulta.isError ? (
+        <p className="text-sm text-destructive">
+          Não foi possível carregar o histórico de passagem agora.
+        </p>
+      ) : (consulta.data ?? []).length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          Nenhuma passagem registrada ainda. Avanços e devoluções com nota passam a aparecer aqui
+          após a migration do histórico ser aplicada.
+        </p>
+      ) : (
+        <ul className="space-y-2">
+          {(consulta.data ?? []).map((evento) => (
+            <li key={evento.id} className="rounded-md border p-3 text-sm">
+              <b>{evento.devolucao ? "Devolução" : "Avanço"}:</b> {nomeEtapa(evento.de)} →{" "}
+              {nomeEtapa(evento.para)} · {new Date(evento.created_at).toLocaleString("pt-BR")} ·{" "}
+              {nomeAtor(evento.actor_id)}
+              {evento.responsavelSeguinte && <> · passou para {evento.responsavelSeguinte}</>}
+              {evento.nota && <p className="mt-1 text-muted-foreground">“{evento.nota}”</p>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
 
 function DocumentosVinculados(props: {
   aberto: boolean;

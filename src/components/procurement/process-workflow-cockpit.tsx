@@ -6,7 +6,7 @@ import {
 import type { EtapaId } from "@/lib/contratacao";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Progress } from "@/components/ui/progress";
+import { progressoProcessoTexto } from "@/lib/process-detail-workflow";
 
 interface Props {
   stage: EtapaId;
@@ -21,6 +21,9 @@ interface Props {
   onSincronizarDocs?: () => void;
   onReviewPending?: (id: string) => void;
   onReviewTransition?: () => void;
+  dueDate?: string | null;
+  primaryActionLabel?: string;
+  onPrimaryAction?: () => void;
 }
 
 export function ProcessWorkflowCockpit(props: Props) {
@@ -39,29 +42,20 @@ export function ProcessWorkflowCockpit(props: Props) {
 
   return (
     <div className="space-y-3 rounded-lg border bg-muted/20 p-3.5">
-      {/* Barras de Progresso Dual */}
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="space-y-1">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-medium text-foreground">
-              Avanço no fluxo ({prog.etapaAtualNumero}/{prog.totalEtapas})
-            </span>
-            <span className="font-semibold text-primary">{prog.percentualFluxo}%</span>
-          </div>
-          <Progress value={prog.percentualFluxo} className="h-2" />
-        </div>
-        <div className="space-y-1">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-medium text-foreground">
-              Etapa atual ({prog.etapaAtualConcluidos}/{prog.etapaAtualTotal} itens)
-            </span>
-            <span className="font-semibold text-emerald-600 dark:text-emerald-400">
-              {prog.percentualEtapaAtual}%
-            </span>
-          </div>
-          <Progress value={prog.percentualEtapaAtual} className="h-2" />
-        </div>
-      </div>
+      <p className="text-sm font-semibold" aria-label="Progresso do processo">
+        {progressoProcessoTexto(props.stage, props.itensChecklist, props.status)}
+      </p>
+      <p className="text-sm text-muted-foreground">
+        Com:{" "}
+        <b className="text-foreground">
+          {props.responsibleName?.trim() || "Sem responsável definido"}
+        </b>
+        {props.dueDate ? (
+          <> · Prazo: {props.dueDate.split("-").reverse().join("/")}</>
+        ) : (
+          " · Sem prazo definido"
+        )}
+      </p>
 
       {/* Stepper visual compacto das 10 etapas */}
       <div className="grid grid-cols-5 gap-1 sm:grid-cols-10" aria-label="Etapas do processo">
@@ -136,12 +130,14 @@ export function ProcessWorkflowCockpit(props: Props) {
           <Badge variant="outline" className="font-medium">
             {props.responsibleName?.trim() || "Aguardando definição"}
           </Badge>
-          <span className="text-[11px] text-muted-foreground">
-            · Checklist geral: {prog.percentualChecklistGeral}%
-          </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {props.primaryActionLabel && props.onPrimaryAction && props.status !== "concluido" && (
+            <Button type="button" size="sm" onClick={props.onPrimaryAction}>
+              {props.primaryActionLabel}
+            </Button>
+          )}
           {(props.docsSincronizaveisCount ?? 0) > 0 && props.onSincronizarDocs && (
             <Button
               type="button"

@@ -379,7 +379,7 @@ function destinoSemVoltar(task: MinhaTarefa, id: string): string {
     case "fluxo":
       return `/fluxos?fluxo=${id}`;
     case "processo":
-      return `/processos?processo=${id}`;
+      return `/processos?processo=${id}&etapa=atual`;
     case "certidao":
       return task.supplierId
         ? `/fornecedores?fornecedor=${encodeURIComponent(task.supplierId)}&ficha=1`
