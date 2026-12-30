@@ -36,6 +36,7 @@ import { formatarCnpj, normalizarCnpj, validarCnpj } from "@/lib/cnpj";
 type RotaComando =
   | "/painel"
   | "/pendencias"
+  | "/aditivo-guiado"
   | "/processos"
   | "/contratos"
   | "/fornecedores"
@@ -69,6 +70,12 @@ const navegacao: Comando[] = [
     rota: "/pendencias",
     icone: ClipboardList,
     palavras: ["pendencias", "tarefas", "central de tarefas", "obrigacoes", "prazos"],
+  },
+  {
+    rotulo: "Fazer aditivo",
+    rota: "/aditivo-guiado",
+    icone: ScrollText,
+    palavras: ["aditivo", "prorrogacao", "acrescimo", "supressao", "reajuste", "termo"],
   },
   {
     rotulo: "Processos de contratação",

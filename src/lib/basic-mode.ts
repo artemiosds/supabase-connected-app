@@ -60,7 +60,9 @@ export function basicMenuItems(profile: BasicProfile): BasicMenuItem[] {
 /** Rotas alcançáveis pela busca orientada à ação em cada perfil. */
 export function basicAllowedRoutes(profile: BasicProfile): string[] | null {
   if (profile === "completo") return null; // sem restrição visual
-  return [...new Set(basicMenuItems(profile).map((item) => item.para))];
+  // Fluxos guiados por tarefa não entram no menu curto, mas são alcançáveis
+  // pela ação da entrada e pela busca (Fase 2: aditivo guiado).
+  return [...new Set([...basicMenuItems(profile).map((item) => item.para), "/aditivo-guiado"])];
 }
 
 export type BasicActionId =
@@ -114,8 +116,7 @@ export function basicHomeActions(caps: BasicActionCapabilities): BasicAction[] {
       id: "fazer-aditivo",
       rotulo: "Fazer aditivo",
       descricao: "Escolher o contrato e informar só o que mudou",
-      para: "/contratos",
-      search: { aba: "aditivos" },
+      para: "/aditivo-guiado",
     });
   }
   if (caps.modules.documentos && permitido(c?.documentsGenerate)) {

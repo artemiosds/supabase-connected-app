@@ -19,6 +19,7 @@ import { Route as PrivacidadeRouteImport } from './routes/privacidade'
 import { Route as RecuperarSenhaRouteImport } from './routes/recuperar-senha'
 import { Route as RedefinirSenhaRouteImport } from './routes/redefinir-senha'
 import { Route as TermosRouteImport } from './routes/termos'
+import { Route as AuthenticatedAditivoGuiadoRouteImport } from './routes/_authenticated/aditivo-guiado'
 import { Route as AuthenticatedConfiguracoesRouteImport } from './routes/_authenticated/configuracoes'
 import { Route as AuthenticatedContratosRouteImport } from './routes/_authenticated/contratos'
 import { Route as AuthenticatedDocumentosRouteImport } from './routes/_authenticated/documentos'
@@ -85,6 +86,12 @@ const TermosRoute = TermosRouteImport.update({
   path: '/termos',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthenticatedAditivoGuiadoRoute =
+  AuthenticatedAditivoGuiadoRouteImport.update({
+    id: '/aditivo-guiado',
+    path: '/aditivo-guiado',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 const AuthenticatedConfiguracoesRoute =
   AuthenticatedConfiguracoesRouteImport.update({
     id: '/configuracoes',
@@ -179,6 +186,7 @@ export interface FileRoutesByFullPath {
   '/recuperar-senha': typeof RecuperarSenhaRoute
   '/redefinir-senha': typeof RedefinirSenhaRoute
   '/termos': typeof TermosRoute
+  '/aditivo-guiado': typeof AuthenticatedAditivoGuiadoRoute
   '/configuracoes': typeof AuthenticatedConfiguracoesRoute
   '/contratos': typeof AuthenticatedContratosRoute
   '/documentos': typeof AuthenticatedDocumentosRoute
@@ -206,6 +214,7 @@ export interface FileRoutesByTo {
   '/recuperar-senha': typeof RecuperarSenhaRoute
   '/redefinir-senha': typeof RedefinirSenhaRoute
   '/termos': typeof TermosRoute
+  '/aditivo-guiado': typeof AuthenticatedAditivoGuiadoRoute
   '/configuracoes': typeof AuthenticatedConfiguracoesRoute
   '/contratos': typeof AuthenticatedContratosRoute
   '/documentos': typeof AuthenticatedDocumentosRoute
@@ -235,6 +244,7 @@ export interface FileRoutesById {
   '/recuperar-senha': typeof RecuperarSenhaRoute
   '/redefinir-senha': typeof RedefinirSenhaRoute
   '/termos': typeof TermosRoute
+  '/_authenticated/aditivo-guiado': typeof AuthenticatedAditivoGuiadoRoute
   '/_authenticated/configuracoes': typeof AuthenticatedConfiguracoesRoute
   '/_authenticated/contratos': typeof AuthenticatedContratosRoute
   '/_authenticated/documentos': typeof AuthenticatedDocumentosRoute
@@ -264,6 +274,7 @@ export interface FileRouteTypes {
     | '/recuperar-senha'
     | '/redefinir-senha'
     | '/termos'
+    | '/aditivo-guiado'
     | '/configuracoes'
     | '/contratos'
     | '/documentos'
@@ -291,6 +302,7 @@ export interface FileRouteTypes {
     | '/recuperar-senha'
     | '/redefinir-senha'
     | '/termos'
+    | '/aditivo-guiado'
     | '/configuracoes'
     | '/contratos'
     | '/documentos'
@@ -319,6 +331,7 @@ export interface FileRouteTypes {
     | '/recuperar-senha'
     | '/redefinir-senha'
     | '/termos'
+    | '/_authenticated/aditivo-guiado'
     | '/_authenticated/configuracoes'
     | '/_authenticated/contratos'
     | '/_authenticated/documentos'
@@ -422,6 +435,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/termos'
       preLoaderRoute: typeof TermosRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_authenticated/aditivo-guiado': {
+      id: '/_authenticated/aditivo-guiado'
+      path: '/aditivo-guiado'
+      fullPath: '/aditivo-guiado'
+      preLoaderRoute: typeof AuthenticatedAditivoGuiadoRouteImport
+      parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/configuracoes': {
       id: '/_authenticated/configuracoes'
@@ -539,6 +559,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AuthenticatedRouteChildren {
+  AuthenticatedAditivoGuiadoRoute: typeof AuthenticatedAditivoGuiadoRoute
   AuthenticatedConfiguracoesRoute: typeof AuthenticatedConfiguracoesRoute
   AuthenticatedContratosRoute: typeof AuthenticatedContratosRoute
   AuthenticatedDocumentosRoute: typeof AuthenticatedDocumentosRoute
@@ -557,6 +578,7 @@ interface AuthenticatedRouteChildren {
 }
 
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
+  AuthenticatedAditivoGuiadoRoute: AuthenticatedAditivoGuiadoRoute,
   AuthenticatedConfiguracoesRoute: AuthenticatedConfiguracoesRoute,
   AuthenticatedContratosRoute: AuthenticatedContratosRoute,
   AuthenticatedDocumentosRoute: AuthenticatedDocumentosRoute,

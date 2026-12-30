@@ -99,6 +99,7 @@ describe("basicMenuItems", () => {
       "/contratos",
       "/documentos",
       "/pendencias",
+      "/aditivo-guiado",
     ]);
   });
 });
@@ -163,6 +164,9 @@ describe("pendências fora da entrada e destino ao alternar", () => {
     expect(destinoAoEntrarModoBasico("/usuarios")).toBe("/painel");
     expect(destinoAoEntrarModoBasico("/painel")).toBeNull();
     expect(destinoAoEntrarModoBasico("/pendencias")).toBeNull();
+    expect(destinoAoEntrarModoBasico("/aditivo-guiado")).toBeNull();
+    const aditivo = basicHomeActions(caps()).find((a) => a.id === "fazer-aditivo");
+    expect(aditivo?.para).toBe("/aditivo-guiado");
     expect(destinoAoEntrarModoBasico("/contratos")).toBeNull();
     expect(destinoAoEntrarModoBasico("/relatorios", "gestor")).toBeNull();
     expect(destinoAoEntrarModoBasico("/relatorios", "basico")).toBe("/painel");
