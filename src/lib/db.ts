@@ -300,6 +300,110 @@ export async function carregarTodasAsPaginas<T>(
   }
 }
 
+export type DataQualityContractItemRow = {
+  id: string;
+  contract_id: string;
+  description: string;
+  quantity_total: number;
+  unit_value: number;
+  total_value: number | null;
+};
+
+export type DataQualityContractMovementRow = {
+  contract_item_id: string;
+  movement_type: string;
+  quantity: number;
+};
+
+export type DataQualityRenewalFollowupRow = {
+  contract_id: string;
+  started_at: string;
+};
+
+export type DataQualityExtraSources = {
+  itens: DataQualityContractItemRow[] | null;
+  movimentacoes: DataQualityContractMovementRow[] | null;
+  providencias: DataQualityRenewalFollowupRow[] | null;
+};
+
+function erroPermanenteFonteQualidade(error: unknown): boolean {
+  const registro = error && typeof error === "object" ? (error as Record<string, unknown>) : {};
+  const texto =
+    `${String(registro["code"] ?? "")} ${String(registro["message"] ?? error ?? "")}`.toLowerCase();
+  return [
+    "42703",
+    "42p01",
+    "42501",
+    "pgrst204",
+    "pgrst205",
+    "schema cache",
+    "does not exist",
+    "permission denied",
+  ].some((trecho) => texto.includes(trecho));
+}
+
+async function carregarFonteQualidade<T>(buscar: () => Promise<T[]>): Promise<T[] | null> {
+  try {
+    return await buscar();
+  } catch (error) {
+    if (erroPermanenteFonteQualidade(error)) return null;
+    try {
+      // Uma nova tentativa para falha transitória de rede/servidor: sem ela,
+      // um soluço na abertura deixava a fila em cálculo parcial até recalcular.
+      return await buscar();
+    } catch {
+      return null;
+    }
+  }
+}
+
+/**
+ * Fontes extras da aba Qualidade de dados, em paralelo e paginadas por
+ * inteiro. Fonte que continua falhando volta null para a tela sinalizar
+ * cálculo parcial, sem descartar as demais categorias.
+ *
+ * `contract_renewal_followups` não tem coluna `id`: a chave é
+ * (tenant_id, contract_id). Ordenar por `id` fazia essa consulta falhar em
+ * toda abertura e mantinha a fila permanentemente parcial.
+ */
+export async function loadDataQualityExtraSources(
+  tenantId: string,
+): Promise<DataQualityExtraSources> {
+  const [itens, movimentacoes, providencias] = await Promise.all([
+    carregarFonteQualidade(() =>
+      carregarTodasAsPaginas<DataQualityContractItemRow>((inicio, fim) =>
+        db
+          .from("contract_items")
+          .select("id,contract_id,description,quantity_total,unit_value,total_value")
+          .eq("tenant_id", tenantId)
+          .order("id")
+          .range(inicio, fim),
+      ),
+    ),
+    carregarFonteQualidade(() =>
+      carregarTodasAsPaginas<DataQualityContractMovementRow>((inicio, fim) =>
+        db
+          .from("contract_item_movements")
+          .select("contract_item_id,movement_type,quantity")
+          .eq("tenant_id", tenantId)
+          .order("id")
+          .range(inicio, fim),
+      ),
+    ),
+    carregarFonteQualidade(() =>
+      carregarTodasAsPaginas<DataQualityRenewalFollowupRow>((inicio, fim) =>
+        db
+          .from("contract_renewal_followups")
+          .select("contract_id,started_at")
+          .eq("tenant_id", tenantId)
+          .order("contract_id")
+          .range(inicio, fim),
+      ),
+    ),
+  ]);
+  return { itens, movimentacoes, providencias };
+}
+
 // Detecta o erro típico de estrutura ausente durante implantação controlada.
 export function bancoNaoConfigurado(mensagem: string | null | undefined): boolean {
   if (!mensagem) return false;

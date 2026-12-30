@@ -278,6 +278,86 @@ describe("qualidade de dados contínua", () => {
     expect(resultado.itens[0]!.tipo).toBe("vencido_sem_renovacao");
   });
 
+  it("calcula 13 pendências nas 8 categorias, sem fonte indisponível", () => {
+    const resultado = calcularQualidadeDados(
+      entrada({
+        contratos: [
+          // sem gestor, sem fiscal, sem empenho e sem PNCP (4)
+          contrato({
+            id: "c1",
+            number: "001/2026",
+            manager_user_id: null,
+            manager_name: null,
+            inspector_user_id: null,
+            inspector_name: null,
+            pncp_control_number: null,
+            pncp_published_at: null,
+          }),
+          // saldo divergente e vencido sem renovação (2)
+          contrato({ id: "c2", number: "002/2026", end_date: "2026-11-30" }),
+          // sem gestor, sem fiscal, sem empenho e sem PNCP (4)
+          contrato({
+            id: "c3",
+            number: "003/2026",
+            manager_user_id: null,
+            manager_name: null,
+            inspector_user_id: null,
+            inspector_name: null,
+            pncp_control_number: null,
+            pncp_published_at: null,
+          }),
+          // sem fiscal (1)
+          contrato({ id: "c4", number: "004/2026", inspector_user_id: null, inspector_name: null }),
+        ],
+        aditivos: [
+          {
+            id: "a1",
+            contract_id: "c1",
+            number: "1º Termo Aditivo",
+            kind: "reajuste",
+            signed_at: "2026-11-01",
+            new_end_date: null,
+          },
+        ],
+        minutasAditivos: [],
+        empenhos: [
+          { contract_id: "c2", amount: 10000, status: "active" },
+          { contract_id: "c4", amount: 10000, status: "active" },
+        ],
+        documentosFornecedor: [
+          {
+            id: "d1",
+            supplier_id: "s1",
+            document_type: "certidao_federal",
+            expires_at: "2026-11-30",
+          },
+        ],
+        itensContrato: [
+          { id: "i2", contract_id: "c2", quantity_total: 10, unit_value: 900, total_value: 9000 },
+        ],
+        movimentacoesItens: [],
+        providenciasRenovacao: [],
+      }),
+    );
+
+    expect(resultado.total).toBe(13);
+    expect(resultado.fontesIndisponiveis).toEqual([]);
+    expect(resultado.grupos).toHaveLength(8);
+    expect(new Set(tipos(resultado))).toEqual(
+      new Set([
+        "sem_gestor",
+        "sem_fiscal",
+        "sem_empenho",
+        "aditivo_sem_minuta",
+        "certidao_vencida",
+        "saldo_divergente",
+        "sem_publicacao_pncp",
+        "vencido_sem_renovacao",
+      ]),
+    );
+    expect(resultado.grupos.reduce((soma, grupo) => soma + grupo.total, 0)).toBe(13);
+  });
+
   it("fonte indisponível degrada sem inventar item nem esconder o aviso", () => {
     const resultado = calcularQualidadeDados(
       entrada({

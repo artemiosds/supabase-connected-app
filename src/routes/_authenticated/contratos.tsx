@@ -76,8 +76,10 @@ import {
   bancoNaoConfigurado,
   formalizeContractAmendment,
   loadContractAmendments,
+  loadDataQualityExtraSources,
   saveAmendmentDraft,
   type ContractAmendmentRow,
+  type DataQualityExtraSources,
 } from "@/lib/db";
 import { AMENDMENT_DRAFT_UNAVAILABLE_MESSAGE, isMissingSchemaError } from "@/lib/schema-fallback";
 import {
@@ -356,23 +358,11 @@ function Contratos() {
   const [erroDocsFornecedores, setErroDocsFornecedores] = useState(false);
   // Fontes extras da qualidade de dados, carregadas sob demanda ao abrir a
   // aba: null = fonte indisponível nesta rodada (degradação graciosa).
-  const [qualidadeItens, setQualidadeItens] = useState<Array<{
-    id: string;
-    contract_id: string;
-    description: string;
-    quantity_total: number;
-    unit_value: number;
-    total_value: number | null;
-  }> | null>(null);
-  const [qualidadeMovimentacoes, setQualidadeMovimentacoes] = useState<Array<{
-    contract_item_id: string;
-    movement_type: string;
-    quantity: number;
-  }> | null>(null);
-  const [qualidadeProvidencias, setQualidadeProvidencias] = useState<Array<{
-    contract_id: string;
-    started_at: string;
-  }> | null>(null);
+  const [qualidadeItens, setQualidadeItens] = useState<DataQualityExtraSources["itens"]>(null);
+  const [qualidadeMovimentacoes, setQualidadeMovimentacoes] =
+    useState<DataQualityExtraSources["movimentacoes"]>(null);
+  const [qualidadeProvidencias, setQualidadeProvidencias] =
+    useState<DataQualityExtraSources["providencias"]>(null);
   const [qualidadeTenantCarregado, setQualidadeTenantCarregado] = useState<string | null>(null);
   const [qualidadeCarregando, setQualidadeCarregando] = useState(false);
   const qualidadeRequisicaoRef = useRef(0);
@@ -888,51 +878,18 @@ function Contratos() {
     if (!tenantId) return;
     const requisicao = ++qualidadeRequisicaoRef.current;
     setQualidadeCarregando(true);
-    const [itensResult, movimentacoesResult, providenciasResult] = await Promise.allSettled([
-      carregarTodasAsPaginas<{
-        id: string;
-        contract_id: string;
-        description: string;
-        quantity_total: number;
-        unit_value: number;
-        total_value: number | null;
-      }>((inicio, fim) =>
-        db
-          .from("contract_items")
-          .select("id,contract_id,description,quantity_total,unit_value,total_value")
-          .eq("tenant_id", tenantId)
-          .order("id")
-          .range(inicio, fim),
-      ),
-      carregarTodasAsPaginas<{
-        contract_item_id: string;
-        movement_type: string;
-        quantity: number;
-      }>((inicio, fim) =>
-        db
-          .from("contract_item_movements")
-          .select("contract_item_id,movement_type,quantity")
-          .eq("tenant_id", tenantId)
-          .order("id")
-          .range(inicio, fim),
-      ),
-      carregarTodasAsPaginas<{ contract_id: string; started_at: string }>((inicio, fim) =>
-        db
-          .from("contract_renewal_followups")
-          .select("contract_id,started_at")
-          .eq("tenant_id", tenantId)
-          .order("id")
-          .range(inicio, fim),
-      ),
-    ]);
+    let fontes: DataQualityExtraSources;
+    try {
+      fontes = await loadDataQualityExtraSources(tenantId);
+    } catch {
+      // O carregador já converte falha de fonte em null; esta guarda evita
+      // loading infinito se algo inesperado escapar dele.
+      fontes = { itens: null, movimentacoes: null, providencias: null };
+    }
     if (requisicao !== qualidadeRequisicaoRef.current) return;
-    setQualidadeItens(itensResult.status === "fulfilled" ? itensResult.value : null);
-    setQualidadeMovimentacoes(
-      movimentacoesResult.status === "fulfilled" ? movimentacoesResult.value : null,
-    );
-    setQualidadeProvidencias(
-      providenciasResult.status === "fulfilled" ? providenciasResult.value : null,
-    );
+    setQualidadeItens(fontes.itens);
+    setQualidadeMovimentacoes(fontes.movimentacoes);
+    setQualidadeProvidencias(fontes.providencias);
     setQualidadeTenantCarregado(tenantId);
     setQualidadeCarregando(false);
   }, [selecionado?.id]);
