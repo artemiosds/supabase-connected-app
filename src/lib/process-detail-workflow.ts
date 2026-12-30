@@ -36,6 +36,26 @@ export function acaoPrincipalProcesso(
   return { tipo: "checklist", rotulo: "Resolver pendência da etapa" };
 }
 
+/**
+ * Motivo pelo qual "Concluir processo" fica desabilitado, espelhando a regra
+ * real: só conclui na fiscalização e com todo o checklist concluído
+ * (concluir() na tela e trigger de guarda no banco). Null = pode concluir.
+ */
+export function motivoBloqueioConclusaoProcesso(
+  stage: EtapaId,
+  itens: readonly { stage: string; is_done: boolean }[],
+  status?: string,
+): string | null {
+  if (status === "concluido") return "Processo já concluído";
+  if (itens.some((i) => i.stage === stage && !i.is_done)) {
+    return "Conclua os itens pendentes da etapa para concluir";
+  }
+  if (itens.some((i) => !i.is_done)) {
+    return "Conclua os itens pendentes do checklist para concluir";
+  }
+  return null;
+}
+
 export type EventoPassagemProcesso = {
   id: string;
   created_at: string;

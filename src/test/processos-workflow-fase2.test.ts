@@ -20,6 +20,11 @@ describe("workflow de processos — fase 2", () => {
     expect(cockpit).not.toContain("percentualFluxo");
     expect(cockpit).not.toContain("Checklist geral");
   });
+  it("concluir desabilitado com motivo enquanto houver pendência", () => {
+    expect(processos).toContain("motivoBloqueioConclusaoProcesso");
+    expect(processos).toContain("motivo-bloqueio-conclusao");
+    expect(processos).toContain("disabled={motivoBloqueio !== null}");
+  });
   it("passagem registrada com degradação honesta", () => {
     expect(processos).toContain("transition_process_stage");
     expect(processos).toContain("ainda não fica gravada no histórico");

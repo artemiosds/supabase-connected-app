@@ -22,6 +22,7 @@ import { mapearDocumentoParaEtapaChecklist } from "@/lib/process-stage-transitio
 import {
   acaoPrincipalProcesso,
   interpretarPassagensProcesso,
+  motivoBloqueioConclusaoProcesso,
   nomeEtapa,
 } from "@/lib/process-detail-workflow";
 import { useFormDraft } from "@/hooks/use-form-draft";
@@ -1692,12 +1693,37 @@ function ProcessosSecretaria() {
                         Avançar etapa <ChevronRight className="h-4 w-4" />
                       </Button>
                     ) : (
-                      <Button
-                        onClick={() => void concluir(aberto)}
-                        disabled={aberto.status === "concluido"}
-                      >
-                        Concluir processo
-                      </Button>
+                      (() => {
+                        const motivoBloqueio = motivoBloqueioConclusaoProcesso(
+                          aberto.stage,
+                          checklistDoProcesso(aberto.id),
+                          aberto.status,
+                        );
+                        return (
+                          <>
+                            {motivoBloqueio && aberto.status !== "concluido" && (
+                              <span
+                                id="motivo-bloqueio-conclusao"
+                                className="self-center text-sm text-muted-foreground"
+                              >
+                                {motivoBloqueio}
+                              </span>
+                            )}
+                            <Button
+                              onClick={() => void concluir(aberto)}
+                              disabled={motivoBloqueio !== null}
+                              title={motivoBloqueio ?? undefined}
+                              aria-describedby={
+                                motivoBloqueio && aberto.status !== "concluido"
+                                  ? "motivo-bloqueio-conclusao"
+                                  : undefined
+                              }
+                            >
+                              Concluir processo
+                            </Button>
+                          </>
+                        );
+                      })()
                     )}
                   </>
                 )}
