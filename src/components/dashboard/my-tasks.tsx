@@ -126,11 +126,18 @@ export function MyTasks({
   tenantId,
   userId,
   showTestData = false,
+  variant = "detalhe",
 }: {
   tenantId: string;
   userId: string;
   /** Dados de teste segregados por padrão; a alternância do Painel liga. */
   showTestData?: boolean;
+  /**
+   * "resumo" (entrada do modo básico): só o cartão clicável com os
+   * números; lista, filtros, administração e qualidade ficam na rota
+   * própria /pendencias. "detalhe" preserva a mesa completa.
+   */
+  variant?: "detalhe" | "resumo";
 }) {
   const [state, setState] = useState<TaskState>(EMPTY);
   const [filtro, setFiltro] = useState<"todas" | "urgentes" | MinhaTarefa["tipo"]>("todas");
@@ -699,6 +706,44 @@ export function MyTasks({
     () => filtrarTarefas(current.items, filtro, busca, prazo),
     [current.items, filtro, busca, prazo],
   );
+
+  if (variant === "resumo") {
+    return (
+      <section aria-labelledby="minhas-pendencias-resumo-titulo">
+        <a
+          href="/pendencias"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-card px-5 py-4 shadow-sm transition-colors hover:border-primary/40 hover:bg-primary/[0.03] focus-visible:outline-2 focus-visible:outline-ring"
+        >
+          <span className="min-w-0">
+            <span
+              id="minhas-pendencias-resumo-titulo"
+              className="block text-xl font-semibold tracking-tight"
+            >
+              Minhas pendências
+            </span>
+            <span className="mt-0.5 block text-sm text-muted-foreground">
+              {current.pending
+                ? "Consultando suas pendências…"
+                : current.items.length === 0
+                  ? "Nenhuma pendência sob sua responsabilidade."
+                  : `${urgentes} urgente(s) · ${contratos} contrato(s) vencendo`}
+              {!current.pending && current.partial
+                ? " Algumas fontes não puderam ser consultadas."
+                : ""}
+            </span>
+          </span>
+          <span className="flex shrink-0 items-center gap-2">
+            {current.pending ? (
+              <Loader2 className="size-5 animate-spin text-primary" aria-hidden="true" />
+            ) : (
+              <span className="text-3xl font-bold tabular-nums">{current.items.length}</span>
+            )}
+            <ArrowUpRight className="size-5 text-muted-foreground" aria-hidden="true" />
+          </span>
+        </a>
+      </section>
+    );
+  }
 
   // O menu mostra somente ações autorizadas pelas RPCs do tenant ativo.
   const quickActions: FlowingMenuItem[] = [

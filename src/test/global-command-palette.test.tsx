@@ -151,16 +151,37 @@ function Harness({ habilitado = true }: { habilitado?: boolean }) {
 }
 
 describe("GlobalCommandPalette", () => {
-  it("renderiza os grupos, as 13 telas, as três ações e o rodapé", () => {
+  it("renderiza os grupos, as 14 telas, as três ações e o rodapé", () => {
     render(<GlobalCommandPalette aberto onOpenChange={vi.fn()} />);
 
     expect(screen.getByText("Navegação rápida")).toBeInTheDocument();
     expect(screen.getByText("Ações Rápidas")).toBeInTheDocument();
-    expect(screen.getAllByRole("option")).toHaveLength(16);
+    expect(screen.getAllByRole("option")).toHaveLength(17);
     expect(screen.getByText("Painel")).toBeInTheDocument();
     expect(screen.getByText("Plano Anual (PCA)")).toBeInTheDocument();
     expect(screen.getByText("Novo Processo de Compra")).toBeInTheDocument();
     expect(screen.getByText("Esc para fechar")).toBeInTheDocument();
+  });
+
+  it("busca encontra Minhas pendências e a alternância de modo básico", async () => {
+    const onSelect = vi.fn();
+    render(
+      <GlobalCommandPalette
+        aberto
+        onOpenChange={vi.fn()}
+        alternanciaModoBasico={{ rotulo: "Usar modo básico", onSelect }}
+      />,
+    );
+    const busca = screen.getByRole("combobox", { name: "Buscar telas ou ações" });
+    fireEvent.change(busca, { target: { value: "modo básico" } });
+    const opcao = await screen.findByRole("option", { name: /Usar modo básico/ });
+    fireEvent.click(opcao);
+    expect(onSelect).toHaveBeenCalledTimes(1);
+
+    fireEvent.change(busca, { target: { value: "pendências" } });
+    const pendencias = await screen.findByRole("option", { name: /Minhas pendências/ });
+    fireEvent.click(pendencias);
+    expect(navigate).toHaveBeenCalledWith({ to: "/pendencias" });
   });
 
   it("abre com Ctrl+K em um input e fecha com o mesmo atalho", async () => {

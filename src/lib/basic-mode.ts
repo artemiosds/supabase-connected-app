@@ -46,7 +46,7 @@ export function basicMenuItems(profile: BasicProfile): BasicMenuItem[] {
     { para: "/oficios", rotulo: "Ofícios" },
     { para: "/contratos", rotulo: "Contratos" },
     { para: "/documentos", rotulo: "Documentos" },
-    { para: "/painel", rotulo: "Minhas pendências", hash: "minhas-tarefas-titulo" },
+    { para: "/pendencias", rotulo: "Minhas pendências" },
   ];
   if (profile === "gestor") {
     itens.push(
@@ -148,8 +148,7 @@ export function basicHomeActions(caps: BasicActionCapabilities): BasicAction[] {
     id: "resolver-pendencias",
     rotulo: "Resolver pendências",
     descricao: "Tarefas atribuídas a você, uma por vez",
-    para: "/painel",
-    hash: "minhas-tarefas-titulo",
+    para: "/pendencias",
   });
   if (caps.modules.fornecedores && permitido(caps.canCreateSuppliers)) {
     acoes.push({
@@ -169,4 +168,20 @@ export function basicHomeActions(caps: BasicActionCapabilities): BasicAction[] {
     });
   }
   return acoes;
+}
+
+/**
+ * Ao entrar no modo básico a partir de uma tela fora do menu curto
+ * (ex.: Configurações), a pessoa cai no Início básico em vez de ficar
+ * numa tela que o menu curto não mostra. Dentro do menu curto, fica
+ * onde está. Retorna o destino do redirecionamento, ou null.
+ */
+export function destinoAoEntrarModoBasico(
+  pathname: string,
+  profile: BasicProfile = "gestor",
+): string | null {
+  const rotas = basicAllowedRoutes(profile);
+  if (!rotas) return null;
+  const dentro = rotas.some((rota) => pathname === rota || pathname.startsWith(`${rota}/`));
+  return dentro ? null : "/painel";
 }

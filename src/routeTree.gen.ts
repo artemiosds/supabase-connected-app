@@ -29,6 +29,7 @@ import { Route as AuthenticatedOficiosRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedOrganizacoesRouteImport } from './routes/_authenticated/organizacoes'
 import { Route as AuthenticatedPainelRouteImport } from './routes/_authenticated/painel'
 import { Route as AuthenticatedPcaRouteImport } from './routes/_authenticated/pca'
+import { Route as AuthenticatedPendenciasRouteImport } from './routes/_authenticated/pendencias'
 import { Route as AuthenticatedProcessosRouteImport } from './routes/_authenticated/processos'
 import { Route as AuthenticatedRelatoriosRouteImport } from './routes/_authenticated/relatorios'
 import { Route as AuthenticatedSuporteRouteImport } from './routes/_authenticated/suporte'
@@ -137,6 +138,11 @@ const AuthenticatedPcaRoute = AuthenticatedPcaRouteImport.update({
   path: '/pca',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
+const AuthenticatedPendenciasRoute = AuthenticatedPendenciasRouteImport.update({
+  id: '/pendencias',
+  path: '/pendencias',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
 const AuthenticatedProcessosRoute = AuthenticatedProcessosRouteImport.update({
   id: '/processos',
   path: '/processos',
@@ -183,6 +189,7 @@ export interface FileRoutesByFullPath {
   '/organizacoes': typeof AuthenticatedOrganizacoesRoute
   '/painel': typeof AuthenticatedPainelRoute
   '/pca': typeof AuthenticatedPcaRoute
+  '/pendencias': typeof AuthenticatedPendenciasRoute
   '/processos': typeof AuthenticatedProcessosRoute
   '/relatorios': typeof AuthenticatedRelatoriosRoute
   '/suporte': typeof AuthenticatedSuporteRoute
@@ -209,6 +216,7 @@ export interface FileRoutesByTo {
   '/organizacoes': typeof AuthenticatedOrganizacoesRoute
   '/painel': typeof AuthenticatedPainelRoute
   '/pca': typeof AuthenticatedPcaRoute
+  '/pendencias': typeof AuthenticatedPendenciasRoute
   '/processos': typeof AuthenticatedProcessosRoute
   '/relatorios': typeof AuthenticatedRelatoriosRoute
   '/suporte': typeof AuthenticatedSuporteRoute
@@ -237,6 +245,7 @@ export interface FileRoutesById {
   '/_authenticated/organizacoes': typeof AuthenticatedOrganizacoesRoute
   '/_authenticated/painel': typeof AuthenticatedPainelRoute
   '/_authenticated/pca': typeof AuthenticatedPcaRoute
+  '/_authenticated/pendencias': typeof AuthenticatedPendenciasRoute
   '/_authenticated/processos': typeof AuthenticatedProcessosRoute
   '/_authenticated/relatorios': typeof AuthenticatedRelatoriosRoute
   '/_authenticated/suporte': typeof AuthenticatedSuporteRoute
@@ -265,6 +274,7 @@ export interface FileRouteTypes {
     | '/organizacoes'
     | '/painel'
     | '/pca'
+    | '/pendencias'
     | '/processos'
     | '/relatorios'
     | '/suporte'
@@ -291,6 +301,7 @@ export interface FileRouteTypes {
     | '/organizacoes'
     | '/painel'
     | '/pca'
+    | '/pendencias'
     | '/processos'
     | '/relatorios'
     | '/suporte'
@@ -318,6 +329,7 @@ export interface FileRouteTypes {
     | '/_authenticated/organizacoes'
     | '/_authenticated/painel'
     | '/_authenticated/pca'
+    | '/_authenticated/pendencias'
     | '/_authenticated/processos'
     | '/_authenticated/relatorios'
     | '/_authenticated/suporte'
@@ -481,6 +493,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedPcaRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/pendencias': {
+      id: '/_authenticated/pendencias'
+      path: '/pendencias'
+      fullPath: '/pendencias'
+      preLoaderRoute: typeof AuthenticatedPendenciasRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/processos': {
       id: '/_authenticated/processos'
       path: '/processos'
@@ -530,6 +549,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedOrganizacoesRoute: typeof AuthenticatedOrganizacoesRoute
   AuthenticatedPainelRoute: typeof AuthenticatedPainelRoute
   AuthenticatedPcaRoute: typeof AuthenticatedPcaRoute
+  AuthenticatedPendenciasRoute: typeof AuthenticatedPendenciasRoute
   AuthenticatedProcessosRoute: typeof AuthenticatedProcessosRoute
   AuthenticatedRelatoriosRoute: typeof AuthenticatedRelatoriosRoute
   AuthenticatedSuporteRoute: typeof AuthenticatedSuporteRoute
@@ -547,6 +567,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedOrganizacoesRoute: AuthenticatedOrganizacoesRoute,
   AuthenticatedPainelRoute: AuthenticatedPainelRoute,
   AuthenticatedPcaRoute: AuthenticatedPcaRoute,
+  AuthenticatedPendenciasRoute: AuthenticatedPendenciasRoute,
   AuthenticatedProcessosRoute: AuthenticatedProcessosRoute,
   AuthenticatedRelatoriosRoute: AuthenticatedRelatoriosRoute,
   AuthenticatedSuporteRoute: AuthenticatedSuporteRoute,

@@ -653,6 +653,7 @@ function Painel() {
             tenantId={selecionado.id}
             userId={session.user.id}
             showTestData={showTestData}
+            variant="resumo"
           />
         )}
         <section aria-labelledby="vencendo-titulo" className="space-y-3">

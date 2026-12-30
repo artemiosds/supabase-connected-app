@@ -4,6 +4,7 @@ import {
   BarChart3,
   Building2,
   CalendarClock,
+  ClipboardList,
   FileText,
   LayoutDashboard,
   MailPlus,
@@ -34,6 +35,7 @@ import { formatarCnpj, normalizarCnpj, validarCnpj } from "@/lib/cnpj";
 
 type RotaComando =
   | "/painel"
+  | "/pendencias"
   | "/processos"
   | "/contratos"
   | "/fornecedores"
@@ -62,6 +64,12 @@ const centrais = [
 
 const navegacao: Comando[] = [
   { rotulo: "Painel", rota: "/painel", icone: LayoutDashboard, palavras: ["dashboard", "inicio"] },
+  {
+    rotulo: "Minhas pendências",
+    rota: "/pendencias",
+    icone: ClipboardList,
+    palavras: ["pendencias", "tarefas", "central de tarefas", "obrigacoes", "prazos"],
+  },
   {
     rotulo: "Processos de contratação",
     rota: "/processos",
@@ -174,6 +182,8 @@ interface GlobalCommandPaletteProps {
   onOpenChange: (aberto: boolean) => void;
   rotasPermitidas?: readonly string[];
   acoesPermitidas?: boolean;
+  /** Alternância modo básico/sistema completo (gestor/admin), achável na busca. */
+  alternanciaModoBasico?: { rotulo: string; onSelect: () => void } | undefined;
 }
 
 export function GlobalCommandPalette({
@@ -181,6 +191,7 @@ export function GlobalCommandPalette({
   onOpenChange,
   rotasPermitidas,
   acoesPermitidas = true,
+  alternanciaModoBasico,
 }: GlobalCommandPaletteProps) {
   const navigate = useNavigate();
   const { selecionado, loading } = useTenant();
@@ -330,18 +341,24 @@ export function GlobalCommandPalette({
             {acoesVisiveis.map((comando) => renderizarComando(comando, true))}
           </CommandGroup>
         )}
-        {selecionado && !loading && rotaPermitida("/painel") && (
-          <CommandGroup heading="Trabalho pessoal">
+        {alternanciaModoBasico && (
+          <CommandGroup heading="Modo de uso">
             <CommandItem
-              value="Central de tarefas"
-              keywords={["obrigações", "pendências", "prazos"]}
+              value={alternanciaModoBasico.rotulo}
+              keywords={[
+                "modo basico",
+                "modo básico",
+                "sistema completo",
+                "entrada simples",
+                "menu curto",
+              ]}
               onSelect={() => {
                 onOpenChange(false);
-                void navigate({ to: "/painel", hash: "minhas-tarefas-titulo" });
+                alternanciaModoBasico.onSelect();
               }}
             >
-              <CalendarClock aria-hidden />
-              Central de tarefas
+              <LayoutDashboard aria-hidden />
+              {alternanciaModoBasico.rotulo}
             </CommandItem>
           </CommandGroup>
         )}

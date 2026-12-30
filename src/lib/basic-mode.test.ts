@@ -4,6 +4,7 @@ import {
   basicHomeActions,
   basicMenuItems,
   classifyBasicProfile,
+  destinoAoEntrarModoBasico,
   type BasicActionCapabilities,
 } from "@/lib/basic-mode";
 import { NO_CONTRACT_CAPABILITIES } from "@/lib/contract-permissions";
@@ -97,6 +98,7 @@ describe("basicMenuItems", () => {
       "/oficios",
       "/contratos",
       "/documentos",
+      "/pendencias",
     ]);
   });
 });
@@ -143,5 +145,27 @@ describe("basicHomeActions", () => {
     expect(ids).toContain("emitir-oficio");
     expect(ids).toContain("fazer-aditivo");
     expect(ids).toContain("cadastrar-fornecedor");
+  });
+});
+
+describe("pendências fora da entrada e destino ao alternar", () => {
+  it("menu e ação de pendências apontam para a rota própria, sem hash no painel", () => {
+    const item = basicMenuItems("basico").find((i) => i.rotulo === "Minhas pendências");
+    expect(item).toEqual({ para: "/pendencias", rotulo: "Minhas pendências" });
+    const acao = basicHomeActions(caps()).find((a) => a.id === "resolver-pendencias");
+    expect(acao?.para).toBe("/pendencias");
+    expect(acao?.hash).toBeUndefined();
+  });
+
+  it("entrar no básico fora do menu curto cai no Início; dentro, fica", () => {
+    expect(destinoAoEntrarModoBasico("/configuracoes")).toBe("/painel");
+    expect(destinoAoEntrarModoBasico("/processos")).toBe("/painel");
+    expect(destinoAoEntrarModoBasico("/usuarios")).toBe("/painel");
+    expect(destinoAoEntrarModoBasico("/painel")).toBeNull();
+    expect(destinoAoEntrarModoBasico("/pendencias")).toBeNull();
+    expect(destinoAoEntrarModoBasico("/contratos")).toBeNull();
+    expect(destinoAoEntrarModoBasico("/relatorios", "gestor")).toBeNull();
+    expect(destinoAoEntrarModoBasico("/relatorios", "basico")).toBe("/painel");
+    expect(destinoAoEntrarModoBasico("/configuracoes", "completo")).toBeNull();
   });
 });

@@ -44,7 +44,7 @@ import { ModuleHelp } from "@/components/module-help";
 import { useAuth } from "@/hooks/use-auth";
 import { TenantProvider, useTenant } from "@/hooks/use-tenant";
 import { BasicModeProvider, useBasicMode } from "@/hooks/use-basic-mode";
-import { basicAllowedRoutes, basicMenuItems } from "@/lib/basic-mode";
+import { basicAllowedRoutes, basicMenuItems, destinoAoEntrarModoBasico } from "@/lib/basic-mode";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -412,11 +412,19 @@ function PaletaPortal({
   onOpenChange: (aberto: boolean) => void;
 }) {
   const { selecionado, loading, supportAccess } = useTenant();
-  const { profile } = useBasicMode();
+  const { profile, canToggle, toggle } = useBasicMode();
+  const { isPlatformStaff } = useSidebarNavigation();
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const navigate = useNavigate();
   const acessoPermitido =
     !loading && (!selecionado || getTenantAccessState(selecionado) === "allowed");
   const rotasModulo = acessoPermitido
-    ? filtrarItensMenu(selecionado, supportAccess).map((item) => item.para)
+    ? [
+        ...filtrarItensMenu(selecionado, supportAccess).map((item) => item.para),
+        // Rota própria das pendências: não é item do menu completo, mas a
+        // busca precisa alcançá-la nos dois modos.
+        ...(!supportAccess?.is_agent && !supportAccess?.session_id ? ["/pendencias"] : []),
+      ]
     : [];
   // Busca orientada à ação: no modo básico ela só oferece as telas do menu
   // curto (registros de contrato/documento continuam encontráveis).
@@ -425,6 +433,15 @@ function PaletaPortal({
     ? rotasModulo.filter((rota) => rotasBasicas.includes(rota))
     : rotasModulo;
 
+  const modoBasico = !!profile && profile !== "completo";
+  const podeAlternar =
+    canToggle &&
+    !!selecionado &&
+    acessoPermitido &&
+    !supportAccess?.is_agent &&
+    !supportAccess?.session_id &&
+    !isPlatformStaff;
+
   return (
     <GlobalCommandPalette
       key={selecionado?.id}
@@ -432,6 +449,20 @@ function PaletaPortal({
       onOpenChange={onOpenChange}
       rotasPermitidas={rotasPermitidas}
       acoesPermitidas={!!selecionado && !supportAccess?.is_agent && !supportAccess?.session_id}
+      alternanciaModoBasico={
+        podeAlternar
+          ? {
+              rotulo: modoBasico ? "Ver sistema completo" : "Usar modo básico",
+              onSelect: () => {
+                toggle();
+                if (!modoBasico) {
+                  const destino = destinoAoEntrarModoBasico(pathname);
+                  if (destino) void navigate({ to: destino as never });
+                }
+              },
+            }
+          : undefined
+      }
     />
   );
 }
@@ -509,7 +540,9 @@ function MenuLateral({
     !!basicProfile && basicProfile !== "completo" && personalNavigation && !isPlatformStaff;
   const itensBasicos = modoBasico
     ? basicMenuItems(basicProfile).filter(
-        (item) => item.hash || allowedItems.some((permitido) => permitido.para === item.para),
+        (item) =>
+          item.para === "/pendencias" ||
+          allowedItems.some((permitido) => permitido.para === item.para),
       )
     : [];
   const favoriteItems = personalNavigation
@@ -613,6 +646,35 @@ function MenuLateral({
     );
   }
 
+  // Alternância no topo do menu: visível sem rolar, nos dois modos.
+  // Entrar no básico fora do menu curto leva ao Início básico.
+  const botaoAlternanciaModo =
+    canToggle && personalNavigation && !isPlatformStaff
+      ? compactTooltip(
+          modoBasico ? "Ver sistema completo" : "Usar modo básico",
+          <button
+            type="button"
+            onClick={() => {
+              toggle();
+              onNavigate?.();
+              if (!modoBasico) {
+                const destino = destinoAoEntrarModoBasico(pathname);
+                if (destino) void navigate({ to: destino as never });
+              }
+            }}
+            aria-label={modoBasico ? "Ver sistema completo" : "Usar modo básico"}
+            title={modoBasico ? "Ver sistema completo" : "Usar modo básico"}
+            className={cn(
+              "flex min-h-10 w-full items-center gap-3 rounded-md border border-sidebar-border px-2.5 text-sm font-medium text-sidebar-foreground/85 transition-colors hover:bg-sidebar-accent/60 focus-visible:outline-2 focus-visible:outline-sidebar-ring",
+              compact && "justify-center px-0",
+            )}
+          >
+            <LayoutDashboard className="size-4 shrink-0" aria-hidden />
+            {!compact && (modoBasico ? "Ver sistema completo" : "Usar modo básico")}
+          </button>,
+        )
+      : null;
+
   return (
     <TooltipProvider delayDuration={250}>
       <nav
@@ -622,6 +684,7 @@ function MenuLateral({
           compact && "px-2",
         )}
       >
+        {botaoAlternanciaModo}
         {!modoBasico &&
           personalNavigation &&
           !isPlatformStaff &&
@@ -765,21 +828,6 @@ function MenuLateral({
             </summary>
             {recentItems.map((item) => renderItem(item, "Recente"))}
           </details>
-        )}
-        {canToggle && personalNavigation && !isPlatformStaff && (
-          <button
-            type="button"
-            onClick={toggle}
-            aria-label={modoBasico ? "Ver sistema completo" : "Usar modo básico"}
-            title={modoBasico ? "Ver sistema completo" : "Usar modo básico"}
-            className={cn(
-              "mt-3 flex min-h-10 w-full items-center gap-3 rounded-md border border-sidebar-border px-2.5 text-sm font-medium text-sidebar-foreground/85 transition-colors hover:bg-sidebar-accent/60 focus-visible:outline-2 focus-visible:outline-sidebar-ring",
-              compact && "justify-center px-0",
-            )}
-          >
-            <LayoutDashboard className="size-4 shrink-0" aria-hidden />
-            {!compact && (modoBasico ? "Ver sistema completo" : "Usar modo básico")}
-          </button>
         )}
       </nav>
     </TooltipProvider>

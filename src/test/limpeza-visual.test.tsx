@@ -267,3 +267,35 @@ describe("limpeza visual — Painel", () => {
     expect(detalhes?.textContent).toMatch(/Documentos gerados\s*3/);
   });
 });
+
+describe("limpeza visual — entrada do modo básico", () => {
+  it("entrada usa só o resumo; detalhe vive na rota própria /pendencias", () => {
+    const painel = fonte("src/routes/_authenticated/painel.tsx");
+    const tarefas = fonte("src/components/dashboard/my-tasks.tsx");
+    const pendencias = fonte("src/routes/_authenticated/pendencias.tsx");
+    // Básico: resumo clicável. Completo: mesa detalhada preservada.
+    expect(painel.match(/variant="resumo"/g)).toHaveLength(1);
+    expect(painel.match(/<MyTasks/g)).toHaveLength(2);
+    // Resumo retorna antes de filtros/lista/administração/qualidade.
+    const resumo = tarefas.indexOf('if (variant === "resumo")');
+    expect(resumo).toBeGreaterThan(-1);
+    expect(tarefas.slice(resumo)).toContain('href="/pendencias"');
+    expect(resumo).toBeLessThan(tarefas.indexOf("Filtrar tarefas por categoria"));
+    expect(resumo).toBeLessThan(tarefas.indexOf("Administração: contratos sem responsável"));
+    expect(resumo).toBeLessThan(tarefas.indexOf("Qualidade de dados sob sua responsabilidade"));
+    // Rota própria renderiza o detalhe completo.
+    expect(pendencias).toContain('createFileRoute("/_authenticated/pendencias")');
+    expect(pendencias).toContain("<MyTasks");
+    expect(pendencias).not.toContain('variant="resumo"');
+  });
+
+  it("alternância no topo do menu e destino ao entrar no básico", () => {
+    const layout = fonte("src/routes/_authenticated.tsx");
+    const botao = layout.indexOf("{botaoAlternanciaModo}");
+    expect(botao).toBeGreaterThan(-1);
+    expect(botao).toBeLessThan(layout.indexOf("Central de tarefas"));
+    expect(botao).toBeLessThan(layout.indexOf('aria-label="Favoritos"'));
+    expect(layout).toContain("destinoAoEntrarModoBasico(pathname)");
+    expect(layout).toContain("alternanciaModoBasico={");
+  });
+});
