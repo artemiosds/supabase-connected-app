@@ -10,7 +10,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { exportarCsv, imprimirRelatorio, type CsvColumn } from "@/lib/csv-export";
+import {
+  exportarCsv,
+  imprimirRelatorio,
+  type CsvColumn,
+  type PrintReportOptions,
+} from "@/lib/csv-export";
 import { exportarXlsx } from "@/lib/xlsx-export";
 
 type ExportGroup<Row> = {
@@ -21,6 +26,8 @@ type ExportGroup<Row> = {
   rows: readonly Row[];
   loadRows?: (signal: AbortSignal) => Promise<readonly Row[]>;
   disabled?: boolean;
+  /** Cabeçalho profissional da impressão deste grupo (filtros/totais/notas). */
+  printOptions?: PrintReportOptions;
 };
 
 /** Um único ponto de exportação por tela, com formato/escopo no menu. */
@@ -58,7 +65,15 @@ export function ReportExportActions<Row>(
       controller.signal.throwIfAborted();
       if (tipo === "csv") exportarCsv(group.filename, group.columns, rows);
       else if (tipo === "xlsx") await exportarXlsx(group.filename, group.columns, rows);
-      else if (!imprimirRelatorio(group.title, group.columns, rows, target ?? undefined)) {
+      else if (
+        !imprimirRelatorio(
+          group.title,
+          group.columns,
+          rows,
+          target ?? undefined,
+          group.printOptions,
+        )
+      ) {
         toast.error("Permita pop-ups para imprimir o relatório.");
       }
     } catch (error) {
