@@ -926,6 +926,13 @@ async function processOperational(
     const { error } = await admin.rpc("queue_idle_process_emails");
     if (error) throw error;
   }
+  if (!dryRun) {
+    // Fase 5: prazo vencendo/atrasado + escalonamento ao gestor.
+    // Antes da migration a função não existe: degrada sem derrubar o job.
+    const { error } = await admin.rpc("queue_process_alert_emails");
+    if (error && !/queue_process_alert_emails|PGRST202|42883/i.test(error.message ?? ""))
+      throw error;
+  }
   const { data: rows, error } = await admin
     .from("operational_email_events")
     .select("id,tenant_id,kind,entity_id,stage,recipient")
@@ -969,8 +976,9 @@ async function processOperational(
         .eq("id", row.entity_id)
         .eq("tenant_id", row.tenant_id);
       if (contract) query = query.eq(row.kind + "_user_id", row.recipient);
-      else if (row.kind === "stage")
+      else if (row.kind === "stage" || row.kind === "process_due")
         query = query.eq("stage", row.stage).eq("status", "em_andamento");
+      else if (row.kind === "process_escalation") query = query.eq("status", "em_andamento");
       else
         query = query
           .eq("responsible_user_id", row.recipient)
@@ -991,7 +999,7 @@ async function processOperational(
           .eq("tenant_id", row.tenant_id)
           .eq("process_id", row.entity_id);
         items =
-          row.kind === "stage"
+          row.kind === "stage" || row.kind === "process_due"
             ? items
                 .eq("stage", row.stage)
                 .eq("responsible_user_id", row.recipient)
@@ -999,7 +1007,12 @@ async function processOperational(
             : items.gt("updated_at", new Date(Date.now() - 8 * 86400000).toISOString());
         const { data: list, error } = await items.order("id").limit(1);
         if (error) throw error;
-        eligible = row.kind === "stage" ? !!list?.length : !list?.length;
+        eligible =
+          row.kind === "stage"
+            ? !!list?.length
+            : row.kind === "process_due" || row.kind === "process_escalation"
+              ? true
+              : !list?.length;
         taskId = list?.[0]?.id ?? "";
       }
       if (!eligible) {
@@ -1017,7 +1030,11 @@ async function processOperational(
             ? `Você foi designado ${row.kind === "manager" ? "Gestor" : "Fiscal"} do Contrato nº ${entity!.number}`
             : row.kind === "stage"
               ? `Nova tarefa no processo nº ${entity!.number}`
-              : `Processo nº ${entity!.number} sem movimentação há pelo menos 8 dias`;
+              : row.kind === "process_due"
+                ? `Prazo do processo nº ${entity!.number} vencendo ou vencido`
+                : row.kind === "process_escalation"
+                  ? `Processo nº ${entity!.number} precisa de atenção da gestão`
+                  : `Processo nº ${entity!.number} sem movimentação há pelo menos 8 dias`;
           const url = new URL(contract ? "/contratos" : "/processos", origin);
           if (!contract) {
             url.searchParams.set("processo", row.entity_id);
@@ -1029,19 +1046,31 @@ async function processOperational(
             ? "Informamos sua designação para uma função de acompanhamento contratual. Consulte o contrato e suas atribuições no sistema."
             : row.kind === "stage"
               ? "Uma nova atividade requer seu acompanhamento no processo administrativo indicado. Consulte os registros e verifique as próximas providências."
-              : "O processo indicado permanece sem movimentação registrada há pelo menos oito dias. Recomendamos revisar a situação e avaliar as providências necessárias.";
+              : row.kind === "process_due"
+                ? "O prazo da etapa atual do processo indicado está vencendo ou vencido. Consulte o processo e registre a próxima providência."
+                : row.kind === "process_escalation"
+                  ? "O processo indicado está atrasado, parado ou sem responsável e foi escalonado para a gestão. Consulte o painel da equipe em Processos."
+                  : "O processo indicado permanece sem movimentação registrada há pelo menos oito dias. Recomendamos revisar a situação e avaliar as providências necessárias.";
           const operationalHtml = renderInstitutionalEmail({
             issuer: tenant!.name,
             category: contract
               ? "Designação para acompanhamento contratual"
               : row.kind === "stage"
                 ? "Nova atividade administrativa"
-                : "Acompanhamento de processo",
+                : row.kind === "process_due"
+                  ? "Prazo de processo"
+                  : row.kind === "process_escalation"
+                    ? "Escalonamento de processo"
+                    : "Acompanhamento de processo",
             heading: contract
               ? "Nova designação de responsabilidade"
               : row.kind === "stage"
                 ? "Uma atividade requer sua atenção"
-                : "Processo sem movimentação recente",
+                : row.kind === "process_due"
+                  ? "Prazo vencendo ou vencido"
+                  : row.kind === "process_escalation"
+                    ? "Processo escalonado à gestão"
+                    : "Processo sem movimentação recente",
             preheader: title,
             message: operationalMessage,
             fields: [
@@ -1051,7 +1080,10 @@ async function processOperational(
             action: { label: "Consultar no Primus Gestão", url: url.href },
             guidance:
               "Acompanhe o registro oficial no sistema. Este comunicado não substitui os atos e procedimentos administrativos aplicáveis.",
-            tone: row.kind === "idle" ? "attention" : "standard",
+            tone:
+              row.kind === "idle" || row.kind === "process_due" || row.kind === "process_escalation"
+                ? "attention"
+                : "standard",
           });
           const result = await provider({
             attachments,

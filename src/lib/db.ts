@@ -90,6 +90,29 @@ export async function getContractCapabilities(tenantId: string): Promise<{
   return { data: data as ContractCapabilitiesRow[] | null, error };
 }
 
+export type ProcessCapabilitiesRow = {
+  can_create: boolean;
+  can_transition: boolean;
+  can_opinion: boolean;
+  can_authorize: boolean;
+};
+
+/**
+ * RPC da Fase 5 (permissões próprias de processo). Cast isolado aqui; sem a
+ * migration, o chamador degrada para get_document_capabilities pela
+ * equivalência em src/lib/process-permissions.ts e avisa na tela.
+ */
+export async function getProcessCapabilities(tenantId: string): Promise<{
+  data: ProcessCapabilitiesRow[] | null;
+  error: { code?: string; message: string } | null;
+}> {
+  const { data, error } = await db.rpc(
+    "get_process_capabilities" as never,
+    { p_tenant_id: tenantId } as never,
+  );
+  return { data: data as ProcessCapabilitiesRow[] | null, error };
+}
+
 export type ContractExpiryAlertDeliveryRow = {
   id: string;
   alert_level: string;

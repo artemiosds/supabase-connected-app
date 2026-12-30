@@ -163,6 +163,18 @@ const navegacao: Comando[] = [
 
 const acoes: Comando[] = [
   {
+    rotulo: "Minhas demandas",
+    rota: "/processos",
+    icone: ClipboardList,
+    palavras: ["minhas demandas", "meus processos", "fila", "comigo", "demandas"],
+  },
+  {
+    rotulo: "Nova demanda (DFD)",
+    rota: "/processos",
+    icone: FilePlus2,
+    palavras: ["nova demanda", "dfd", "demanda", "novo processo", "criar processo"],
+  },
+  {
     rotulo: "Novo Processo de Compra",
     rota: "/processos",
     icone: Plus,
@@ -277,12 +289,15 @@ export function GlobalCommandPalette({
     }
   }
 
-  function selecionar(rota: RotaComando, acao: boolean) {
+  function selecionar(rota: RotaComando, acao: boolean, rotulo?: string) {
     if (!rotaPermitida(rota) || (acao && !acoesPermitidas)) return;
     onOpenChange(false);
     if (acao && selecionado && !loading) {
       if (rota === "/processos") {
-        void navigate({ to: "/processos", search: { novo: "dfd" } });
+        void navigate({
+          to: "/processos",
+          search: rotulo === "Minhas demandas" ? { fila: "comigo" } : { novo: "dfd" },
+        });
         return;
       }
       if (rota === "/contratos") {
@@ -315,7 +330,7 @@ export function GlobalCommandPalette({
           comando.rotulo.normalize("NFD").replace(/\p{Diacritic}/gu, ""),
           ...comando.palavras,
         ]}
-        onSelect={() => selecionar(comando.rota, acao)}
+        onSelect={() => selecionar(comando.rota, acao, comando.rotulo)}
       >
         <Icone aria-hidden />
         <span className="min-w-0 flex-1">{comando.rotulo}</span>

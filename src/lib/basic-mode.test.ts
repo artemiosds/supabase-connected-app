@@ -82,10 +82,11 @@ describe("basicMenuItems", () => {
     }
   });
 
-  it("gestor ganha fornecedores e relatórios, sem administração", () => {
+  it("gestor ganha fornecedores, relatórios e processos, sem administração", () => {
     const rotas = basicMenuItems("gestor").map((i) => i.para);
     expect(rotas).toContain("/fornecedores");
     expect(rotas).toContain("/relatorios");
+    expect(rotas).toContain("/processos");
     expect(rotas).not.toContain("/usuarios");
     expect(rotas).not.toContain("/configuracoes");
   });
@@ -100,6 +101,7 @@ describe("basicMenuItems", () => {
       "/documentos",
       "/pendencias",
       "/aditivo-guiado",
+      "/processos",
     ]);
   });
 });
@@ -112,6 +114,8 @@ describe("basicHomeActions", () => {
       "gerar-documento",
       "consultar-contrato",
       "ver-vencimentos",
+      "minhas-demandas",
+      "nova-demanda",
       "resolver-pendencias",
       "cadastrar-fornecedor",
       "registrar-empenho",
@@ -138,7 +142,22 @@ describe("basicHomeActions", () => {
         contracts: { ...NO_CONTRACT_CAPABILITIES, contractsView: true },
       }),
     ).map((a) => a.id);
-    expect(ids).toEqual(["consultar-contrato", "ver-vencimentos", "resolver-pendencias"]);
+    // Sem processes:create conhecido, nova demanda some; minhas demandas fica.
+    const semCriar = basicHomeActions(
+      caps({
+        canCreateDocuments: false,
+        canCreateSuppliers: false,
+        contracts: { ...NO_CONTRACT_CAPABILITIES, contractsView: true },
+        processes: { create: false, transition: false, opinion: false, authorize: false },
+      }),
+    ).map((a) => a.id);
+    expect(semCriar).toEqual([
+      "consultar-contrato",
+      "ver-vencimentos",
+      "minhas-demandas",
+      "resolver-pendencias",
+    ]);
+    expect(ids).toContain("minhas-demandas");
   });
 
   it("módulo desligado remove a ação correspondente", () => {
@@ -172,7 +191,7 @@ describe("pendências fora da entrada e destino ao alternar", () => {
 
   it("entrar no básico fora do menu curto cai no Início; dentro, fica", () => {
     expect(destinoAoEntrarModoBasico("/configuracoes")).toBe("/painel");
-    expect(destinoAoEntrarModoBasico("/processos")).toBe("/painel");
+    expect(destinoAoEntrarModoBasico("/processos")).toBeNull();
     expect(destinoAoEntrarModoBasico("/usuarios")).toBe("/painel");
     expect(destinoAoEntrarModoBasico("/painel")).toBeNull();
     expect(destinoAoEntrarModoBasico("/pendencias")).toBeNull();

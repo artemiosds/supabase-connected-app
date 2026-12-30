@@ -9,6 +9,7 @@ import {
   CalendarClock,
   CheckCircle2,
   ClipboardList,
+  FilePlus2,
   FileText,
   Loader2,
   MailPlus,
@@ -18,6 +19,7 @@ import {
   ShieldCheck,
   Truck,
   Users,
+  Workflow,
 } from "lucide-react";
 import { MyTasks } from "@/components/dashboard/my-tasks";
 import { CounterValue } from "@/components/counter-value";
@@ -600,15 +602,19 @@ function Painel() {
       "resolver-pendencias": ClipboardList,
       "cadastrar-fornecedor": Truck,
       "registrar-empenho": ReceiptText,
+      "minhas-demandas": Workflow,
+      "nova-demanda": FilePlus2,
     };
     const acoes = basicHomeActions({
       canCreateDocuments: basicMode.canCreateDocuments,
       canCreateSuppliers: basicMode.canCreateSuppliers,
       contracts: basicMode.contractCapabilities,
+      processes: basicMode.processCapabilities,
       modules: {
         documentos: moduloDocumentos,
         contratos: moduloContratos,
         fornecedores: moduloFornecedores,
+        processos: moduloProcessos,
       },
     });
     return (

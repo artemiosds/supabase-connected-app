@@ -12,6 +12,8 @@ import { classifyBasicProfile, type BasicProfile } from "@/lib/basic-mode";
 import { useAuth } from "@/hooks/use-auth";
 import { useTenant } from "@/hooks/use-tenant";
 import { useContractCapabilities } from "@/hooks/use-contract-capabilities";
+import { useProcessCapabilities } from "@/hooks/use-process-capabilities";
+import type { ProcessCapabilities } from "@/lib/process-permissions";
 import type { ContractCapabilities } from "@/lib/contract-permissions";
 
 type BasicModeContextValue = {
@@ -25,6 +27,7 @@ type BasicModeContextValue = {
   canCreateDocuments: boolean | null;
   canCreateSuppliers: boolean | null;
   contractCapabilities: ContractCapabilities | null;
+  processCapabilities: ProcessCapabilities | null;
 };
 
 const BasicModeContext = createContext<BasicModeContextValue | null>(null);
@@ -45,6 +48,7 @@ export function BasicModeProvider({ children }: { children: ReactNode }) {
   const { session } = useAuth();
   const { selecionado, supportAccess } = useTenant();
   const { capabilities: contractCapabilities } = useContractCapabilities(selecionado?.id);
+  const { capabilities: processCapabilities } = useProcessCapabilities(selecionado?.id);
   const [roleSlugs, setRoleSlugs] = useState<string[] | null>(null);
   const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
   const [canCreateDocuments, setCanCreateDocuments] = useState<boolean | null>(null);
@@ -151,6 +155,7 @@ export function BasicModeProvider({ children }: { children: ReactNode }) {
       canCreateDocuments,
       canCreateSuppliers,
       contractCapabilities,
+      processCapabilities,
     }),
     [
       profile,
@@ -160,6 +165,7 @@ export function BasicModeProvider({ children }: { children: ReactNode }) {
       canCreateDocuments,
       canCreateSuppliers,
       contractCapabilities,
+      processCapabilities,
     ],
   );
 
@@ -177,6 +183,7 @@ export function useBasicMode(): BasicModeContextValue {
       canCreateDocuments: null,
       canCreateSuppliers: null,
       contractCapabilities: null,
+      processCapabilities: null,
     };
   }
   return ctx;

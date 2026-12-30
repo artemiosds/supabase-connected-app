@@ -6,6 +6,7 @@
 // função é removida: gestor/administrador seguem com o sistema completo.
 
 import type { ContractCapabilities } from "@/lib/contract-permissions";
+import type { ProcessCapabilities } from "@/lib/process-permissions";
 
 export type BasicProfile = "basico" | "gestor" | "completo";
 
@@ -50,6 +51,7 @@ export function basicMenuItems(profile: BasicProfile): BasicMenuItem[] {
   ];
   if (profile === "gestor") {
     itens.push(
+      { para: "/processos", rotulo: "Processos" },
       { para: "/fornecedores", rotulo: "Fornecedores" },
       { para: "/relatorios", rotulo: "Relatórios" },
     );
@@ -62,7 +64,15 @@ export function basicAllowedRoutes(profile: BasicProfile): string[] | null {
   if (profile === "completo") return null; // sem restrição visual
   // Fluxos guiados por tarefa não entram no menu curto, mas são alcançáveis
   // pela ação da entrada e pela busca (Fase 2: aditivo guiado).
-  return [...new Set([...basicMenuItems(profile).map((item) => item.para), "/aditivo-guiado"])];
+  // Funcionário comum não vê Processos no menu, mas alcança a própria fila
+  // ("Minhas demandas") e a nova demanda pela entrada e pela busca.
+  return [
+    ...new Set([
+      ...basicMenuItems(profile).map((item) => item.para),
+      "/aditivo-guiado",
+      "/processos",
+    ]),
+  ];
 }
 
 export type BasicActionId =
@@ -73,7 +83,9 @@ export type BasicActionId =
   | "ver-vencimentos"
   | "resolver-pendencias"
   | "cadastrar-fornecedor"
-  | "registrar-empenho";
+  | "registrar-empenho"
+  | "minhas-demandas"
+  | "nova-demanda";
 
 export type BasicAction = {
   id: BasicActionId;
@@ -90,7 +102,9 @@ export type BasicActionCapabilities = {
   /** suppliers:create via get_supplier_capabilities. null = desconhecido. */
   canCreateSuppliers: boolean | null;
   contracts: ContractCapabilities | null;
-  modules: { documentos: boolean; contratos: boolean; fornecedores: boolean };
+  /** Permissões próprias de processo (Fase 5). null/ausente = desconhecido. */
+  processes?: ProcessCapabilities | null;
+  modules: { documentos: boolean; contratos: boolean; fornecedores: boolean; processos?: boolean };
 };
 
 const permitido = (valor: boolean | null | undefined) => valor !== false;
@@ -145,6 +159,24 @@ export function basicHomeActions(caps: BasicActionCapabilities): BasicAction[] {
         search: { aba: "renovacoes" },
       },
     );
+  }
+  if (caps.modules.processos !== false) {
+    acoes.push({
+      id: "minhas-demandas",
+      rotulo: "Minhas demandas",
+      descricao: "Processos com você, na etapa atual",
+      para: "/processos",
+      search: { fila: "comigo" },
+    });
+    if (permitido(caps.processes?.create)) {
+      acoes.push({
+        id: "nova-demanda",
+        rotulo: "Nova demanda (DFD)",
+        descricao: "Começar um processo de contratação pela demanda",
+        para: "/processos",
+        search: { novo: "dfd" },
+      });
+    }
   }
   acoes.push({
     id: "resolver-pendencias",

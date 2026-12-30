@@ -11,6 +11,14 @@ import {
   type OrdenacaoProcesso,
 } from "@/lib/process-workflow-board";
 import { useTestDataVisibility } from "@/hooks/use-test-data-visibility";
+import { useProcessCapabilities } from "@/hooks/use-process-capabilities";
+import {
+  motivoSemPermissaoProcesso,
+  permissaoParaAvancarDe,
+  permissaoParaChecklistDe,
+  temPermissaoProcesso,
+} from "@/lib/process-permissions";
+import { alertasDosProcessos, painelDaEquipe, type EventoEquipeProcesso } from "@/lib/process-team";
 import { TestDataVisibilityToggle } from "@/components/test-data-visibility";
 import { isTestProcess, partitionTestData } from "@/lib/test-data-visibility";
 import { PriceMatrixView } from "@/components/procurement/price-matrix-view";
@@ -65,10 +73,12 @@ import {
   Eye,
   Download,
   HandHelping,
+  Printer,
+  Users,
 } from "lucide-react";
 import { toast } from "sonner";
 import { ReportExportActions } from "@/components/reports/report-export-actions";
-import type { CsvColumn } from "@/lib/csv-export";
+import { imprimirRelatorio, type CsvColumn } from "@/lib/csv-export";
 import {
   carregarTodasAsPaginas,
   db,
@@ -193,6 +203,7 @@ export const Route = createFileRoute("/_authenticated/processos")({
     ...(search["novo"] === "dfd" ? { novo: "dfd" as const } : {}),
     ...(search["voltar"] === "pendencias" ? { voltar: "pendencias" as const } : {}),
     ...(search["etapa"] === "atual" ? { etapa: "atual" as const } : {}),
+    ...(search["fila"] === "comigo" ? { fila: "comigo" as const } : {}),
   }),
 });
 
@@ -266,6 +277,7 @@ function ProcessosSecretaria() {
     visao: visaoParam,
     novo: novoParam,
     etapa: etapaParam,
+    fila: filaParam,
   } = Route.useSearch();
   const navigateView = Route.useNavigate();
   const userId = session?.user.id ?? "";
@@ -273,10 +285,13 @@ function ProcessosSecretaria() {
 
   const [revision, setRevision] = useState(0);
   const [itens, setItens] = useState<Item[]>([]);
-  const [docCaps, setDocCaps] = useState<{ can_create: boolean; can_update: boolean }>({
-    can_create: false,
-    can_update: false,
-  });
+  const { capabilities: procCaps, fonte: procCapsFonte } = useProcessCapabilities(selecionado?.id);
+  const docCaps = {
+    can_create: procCaps?.create ?? false,
+    can_update: Boolean(
+      procCaps && (procCaps.transition || procCaps.opinion || procCaps.authorize),
+    ),
+  };
   const [salvandoEtapaId, setSalvandoEtapaId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [pendente, setPendente] = useState(false);
@@ -386,7 +401,9 @@ function ProcessosSecretaria() {
   const [filtroStatus, setFiltroStatus] = useState<"todos" | "em_andamento" | "concluido">("todos");
   const [filtroEtapa, setFiltroEtapa] = useState<"todas" | EtapaId>("todas");
   const [filtroModalidade, setFiltroModalidade] = useState("todas");
-  const [filtroRapido, setFiltroRapido] = useState<FiltroRapidoProcesso>("todos");
+  const [filtroRapido, setFiltroRapido] = useState<FiltroRapidoProcesso>(
+    filaParam === "comigo" ? "comigo" : "todos",
+  );
   const [filtroProfissional, setFiltroProfissional] = useState("todos");
   const [ordenacao, setOrdenacao] = useState<OrdenacaoProcesso>("prazo");
   const [paginaLista, setPaginaLista] = useState(1);
@@ -403,7 +420,6 @@ function ProcessosSecretaria() {
     setAberto(null);
     setItens([]);
     setRevision((current) => current + 1);
-    setDocCaps({ can_create: false, can_update: false });
     setErro(null);
     setPendente(false);
 
@@ -415,13 +431,7 @@ function ProcessosSecretaria() {
 
     setLoading(true);
     try {
-      const capsRes = await db.rpc("get_document_capabilities", { p_tenant_id: tenantId });
       if (requisicaoAtual !== requisicaoRef.current) return;
-      const capsRow = capsRes.data?.[0];
-      setDocCaps({
-        can_create: Boolean(capsRow?.can_create),
-        can_update: Boolean(capsRow?.can_update),
-      });
       setTenantCarregadoId(tenantId);
     } catch (error) {
       if (requisicaoAtual !== requisicaoRef.current) return;
@@ -569,6 +579,10 @@ function ProcessosSecretaria() {
     navigateView,
   ]);
 
+  useEffect(() => {
+    if (filaParam === "comigo") setFiltroRapido("comigo");
+  }, [filaParam]);
+
   const checklistIndex = useMemo(() => indexProcessChecklist(itens), [itens]);
   const checklistDoProcesso = (id: string) => checklistIndex.get(id)?.items ?? [];
   const board = useProcessSummaries(selecionado?.id ?? "", userId, revision);
@@ -594,6 +608,60 @@ function ProcessosSecretaria() {
     [processosVisiveis, busca, filtroStatus, filtroEtapa, filtroModalidade, filtroProfissional],
   );
   const resumoWorkflow = useMemo(() => resumirWorkflow(processosBase), [processosBase]);
+  const eventosEquipe = useQuery({
+    queryKey: ["processos-eventos-equipe", selecionado?.id, revision],
+    enabled: Boolean(selecionado?.id),
+    queryFn: async (): Promise<EventoEquipeProcesso[]> => {
+      const linhas = await carregarTodasAsPaginas((inicio, fim) =>
+        db
+          .from("audit_events")
+          .select("id,action,created_at,details,entity_id")
+          .eq("tenant_id", selecionado!.id)
+          .eq("entity", "procurement_processes")
+          .in("action", ["process.stage_advanced", "process.stage_returned"])
+          .order("created_at", { ascending: true })
+          .range(inicio, fim),
+      );
+      return linhas.flatMap((linha) => {
+        if (!linha.entity_id) return [];
+        const d =
+          linha.details && typeof linha.details === "object" && !Array.isArray(linha.details)
+            ? (linha.details as Record<string, unknown>)
+            : {};
+        return [
+          {
+            id: linha.id,
+            processId: linha.entity_id,
+            action: linha.action,
+            created_at: linha.created_at,
+            de: typeof d["from_stage"] === "string" ? d["from_stage"] : null,
+            para: typeof d["to_stage"] === "string" ? d["to_stage"] : null,
+            responsavelSeguinteId:
+              typeof d["next_responsible_user_id"] === "string"
+                ? d["next_responsible_user_id"]
+                : null,
+            devolucao: linha.action === "process.stage_returned",
+          },
+        ];
+      });
+    },
+  });
+  const idsVisiveis = useMemo(
+    () => new Set(processosVisiveis.map((row) => row.id)),
+    [processosVisiveis],
+  );
+  const eventosVisiveis = useMemo(
+    () => (eventosEquipe.data ?? []).filter((evento) => idsVisiveis.has(evento.processId)),
+    [eventosEquipe.data, idsVisiveis],
+  );
+  const equipe = useMemo(
+    () => painelDaEquipe(processosVisiveis, eventosVisiveis),
+    [processosVisiveis, eventosVisiveis],
+  );
+  const alertasEquipe = useMemo(
+    () => alertasDosProcessos(processosVisiveis, eventosVisiveis),
+    [processosVisiveis, eventosVisiveis],
+  );
   const contagemRapida = useMemo(
     () => ({
       todos: processosBase.length,
@@ -683,7 +751,22 @@ function ProcessosSecretaria() {
     { header: "Responsável atual", value: (p) => p.responsavelAtualNome },
     { header: "Unidade solicitante", value: (p) => p.requesting_unit },
     { header: "Valor estimado", value: (p) => p.estimated_value },
-    { header: "Prazo atual", value: (p) => p.prazoAtual },
+    { header: "Prazo atual", value: (p) => (p.prazoAtual ? formatarData(p.prazoAtual) : null) },
+    {
+      header: "Alerta",
+      value: (p) =>
+        p.concluido
+          ? null
+          : p.atrasado
+            ? "Atrasado"
+            : p.semResponsavel
+              ? "Sem responsável"
+              : p.parado
+                ? "Parado"
+                : p.venceEstaSemana
+                  ? "Vence esta semana"
+                  : null,
+    },
     { header: "Dias sem atividade", value: (p) => p.diasParado },
     { header: "Próxima providência", value: (p) => p.pendenciaPrincipal },
     { header: "Prioridade", value: (p) => p.priority },
@@ -768,8 +851,18 @@ function ProcessosSecretaria() {
     },
   ) {
     if (!destino || !selecionado?.id || acaoLockRef.current) return;
-    if (!docCaps.can_update) {
-      toast.error("Seu perfil não possui permissão para tramitar processos nesta Secretaria.");
+    const destinoAnteriorPermissao = etapaAnteriorAplicavel(
+      p.modality,
+      p.stage,
+      checklistDoProcesso(p.id),
+    );
+    const codigoPermissao =
+      destino === destinoAnteriorPermissao
+        ? "processes:transition"
+        : permissaoParaAvancarDe(p.stage);
+    const motivoPermissao = motivoSemPermissaoProcesso(procCaps, codigoPermissao);
+    if (motivoPermissao) {
+      toast.error(motivoPermissao);
       return;
     }
 
@@ -831,8 +924,12 @@ function ProcessosSecretaria() {
 
   async function alternarItem(item: Item) {
     if (!selecionado?.id || acaoLockRef.current) return;
-    if (!docCaps.can_update) {
-      toast.error("Seu perfil não possui permissão para atualizar o checklist.");
+    const motivoChecklist = motivoSemPermissaoProcesso(
+      procCaps,
+      permissaoParaChecklistDe(item.stage),
+    );
+    if (motivoChecklist) {
+      toast.error(motivoChecklist);
       return;
     }
     acaoLockRef.current = true;
@@ -985,8 +1082,9 @@ function ProcessosSecretaria() {
 
   async function concluir(p: Processo) {
     if (!selecionado?.id || acaoLockRef.current) return;
-    if (!docCaps.can_update) {
-      toast.error("Seu perfil não possui permissão para concluir o processo.");
+    const motivoConcluir = motivoSemPermissaoProcesso(procCaps, "processes:transition");
+    if (motivoConcluir) {
+      toast.error(motivoConcluir);
       return;
     }
     const pendentes = checklistDoProcesso(p.id).filter((item) => !item.is_done);
@@ -1171,10 +1269,77 @@ function ProcessosSecretaria() {
             {visao === "kanban" ? <List className="h-4 w-4" /> : <Columns3 className="h-4 w-4" />}
             {visao === "kanban" ? "Ver em lista de gestão" : "Ver em quadro"}
           </Button>
-          {docCaps.can_create && (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={loading || buscando || board.isError}
+            onClick={() => {
+              const filtros = [
+                busca.trim() ? `Busca: ${busca.trim()}` : null,
+                filtroStatus !== "todos"
+                  ? `Situação: ${filtroStatus === "concluido" ? "Concluídos" : "Em andamento"}`
+                  : null,
+                filtroEtapa !== "todas" ? `Etapa: ${nomeEtapa(filtroEtapa)}` : null,
+                filtroModalidade !== "todas"
+                  ? `Modalidade: ${MODALIDADES[filtroModalidade] ?? filtroModalidade}`
+                  : null,
+                filtroProfissional !== "todos"
+                  ? `Profissional: ${profissionais.find((prof) => prof.chave === filtroProfissional)?.nome ?? filtroProfissional}`
+                  : null,
+                filtroRapido !== "todos" ? `Fila: ${filtroRapido.replaceAll("_", " ")}` : null,
+                showTestData ? "Com dados de teste" : "Sem dados de teste",
+              ].filter((filtro): filtro is string => Boolean(filtro));
+              const ok = imprimirRelatorio(
+                "Workflow de processos de contratação",
+                colunasRelatorio,
+                processosFiltrados,
+                undefined,
+                {
+                  subtitle: `${selecionado.nome} — Primus Gestão`,
+                  filters: filtros,
+                  totals: [
+                    { label: "Processos", value: String(processosFiltrados.length) },
+                    {
+                      label: "Atrasados",
+                      value: String(processosFiltrados.filter((row) => row.atrasado).length),
+                    },
+                    {
+                      label: "Sem responsável",
+                      value: String(processosFiltrados.filter((row) => row.semResponsavel).length),
+                    },
+                    {
+                      label: "Parados há +8 dias",
+                      value: String(processosFiltrados.filter((row) => row.parado).length),
+                    },
+                  ],
+                  notes: [
+                    "Responsável e prazo são os da etapa atual; dias sem atividade medem a última movimentação conhecida.",
+                  ],
+                },
+              );
+              if (!ok) toast.error("Permita pop-ups para imprimir o relatório.");
+            }}
+          >
+            <Printer className="h-4 w-4" /> Imprimir
+          </Button>
+          {docCaps.can_create ? (
             <Button onClick={() => setNovo(true)} disabled={pendente}>
               <Plus className="h-4 w-4" /> Novo processo
             </Button>
+          ) : (
+            procCaps !== null && (
+              <span className="flex items-center gap-2">
+                <Button
+                  disabled
+                  title={motivoSemPermissaoProcesso(procCaps, "processes:create") ?? undefined}
+                >
+                  <Plus className="h-4 w-4" /> Novo processo
+                </Button>
+                <span className="text-sm text-muted-foreground">
+                  {motivoSemPermissaoProcesso(procCaps, "processes:create")}
+                </span>
+              </span>
+            )
           )}
         </div>
       </div>
@@ -1257,6 +1422,145 @@ function ProcessosSecretaria() {
           hiddenCount={particaoTeste.hiddenCount}
         />
       </div>
+
+      {procCapsFonte === "fallback" && (
+        <Alert>
+          <AlertTriangle className="h-4 w-4" />
+          <AlertTitle>Permissões próprias de processo aguardando migration</AlertTitle>
+          <AlertDescription>
+            Criar, tramitar, parecer e autorizar ainda seguem as permissões de documentos. A
+            segregação por ato passa a valer no banco após a migration da Fase 5 ser aplicada.
+          </AlertDescription>
+        </Alert>
+      )}
+
+      <details className="rounded-lg border bg-card p-3" open>
+        <summary className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
+          <Users className="h-4 w-4" aria-hidden /> Painel da equipe e alertas
+          {alertasEquipe.length > 0 && (
+            <Badge variant="secondary">{alertasEquipe.length} alerta(s)</Badge>
+          )}
+        </summary>
+        <div className="mt-3 grid gap-4 lg:grid-cols-2">
+          <section aria-label="Processos por profissional" className="min-w-0">
+            <h2 className="text-sm font-semibold">Com quem está</h2>
+            {buscando ? (
+              <p className="mt-2 text-sm text-muted-foreground">Consultando a fila da equipe…</p>
+            ) : board.isError ? (
+              <p className="mt-2 text-sm text-destructive">
+                Não foi possível carregar a fila da equipe agora.
+              </p>
+            ) : equipe.porProfissional.length === 0 && equipe.semResponsavel === 0 ? (
+              <p className="mt-2 text-sm text-muted-foreground">
+                Nenhum processo em andamento neste recorte.
+              </p>
+            ) : (
+              <ul className="mt-2 divide-y text-sm">
+                {equipe.porProfissional.map((linha) => (
+                  <li key={linha.chave} className="flex flex-wrap items-baseline gap-x-2 py-1.5">
+                    <button
+                      type="button"
+                      className="font-medium underline-offset-2 hover:underline"
+                      onClick={() => setFiltroProfissional(linha.chave)}
+                    >
+                      {linha.nome}
+                    </button>
+                    <span className="text-muted-foreground">
+                      {linha.total} processo(s)
+                      {linha.atrasados > 0 && <> · {linha.atrasados} atrasado(s)</>}
+                      {linha.parados > 0 && <> · {linha.parados} parado(s)</>}
+                      {linha.vencendoSemana > 0 && (
+                        <> · {linha.vencendoSemana} vencendo esta semana</>
+                      )}
+                    </span>
+                  </li>
+                ))}
+                {equipe.semResponsavel > 0 && (
+                  <li className="py-1.5 font-medium text-destructive">
+                    Sem responsável: {equipe.semResponsavel} processo(s)
+                  </li>
+                )}
+              </ul>
+            )}
+            <h2 className="mt-4 text-sm font-semibold">Tempo médio por etapa</h2>
+            {eventosEquipe.isLoading ? (
+              <p className="mt-2 text-sm text-muted-foreground">Consultando o histórico…</p>
+            ) : eventosEquipe.isError ? (
+              <p className="mt-2 text-sm text-destructive">
+                Não foi possível carregar o histórico de passagem agora.
+              </p>
+            ) : !equipe.historicoSuficiente ? (
+              <p className="mt-2 text-sm text-muted-foreground">
+                Histórico insuficiente: ainda não há passagem completa registrada para medir o tempo
+                em cada etapa.
+              </p>
+            ) : (
+              <ul className="mt-2 space-y-1 text-sm text-muted-foreground">
+                {equipe.tempoMedioPorEtapa
+                  .filter((tempo) => tempo.amostras > 0)
+                  .map((tempo) => (
+                    <li key={tempo.id}>
+                      {tempo.nome}: <b className="text-foreground">{tempo.diasMedios} dia(s)</b> em
+                      média ({tempo.amostras} passagem(ns))
+                    </li>
+                  ))}
+              </ul>
+            )}
+            {equipe.gargalosDoMes.length > 0 && (
+              <>
+                <h2 className="mt-4 text-sm font-semibold">Gargalos do mês</h2>
+                <ul className="mt-2 space-y-1 text-sm text-muted-foreground">
+                  {equipe.gargalosDoMes.map((gargalo) => (
+                    <li key={gargalo.id}>
+                      {gargalo.nome}: {gargalo.travados} travado(s)
+                      {gargalo.devolucoes > 0 && <> · {gargalo.devolucoes} devolução(ões)</>}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </section>
+          <section aria-label="Alertas de processos" className="min-w-0">
+            <h2 className="text-sm font-semibold">Alertas</h2>
+            {buscando || eventosEquipe.isLoading ? (
+              <p className="mt-2 text-sm text-muted-foreground">Consultando alertas…</p>
+            ) : alertasEquipe.length === 0 ? (
+              <p className="mt-2 text-sm text-muted-foreground">
+                Nenhum alerta agora: sem atraso, paralisação, prazo próximo ou etapa recém-recebida
+                neste recorte.
+              </p>
+            ) : (
+              <ul className="mt-2 space-y-2">
+                {alertasEquipe.slice(0, 10).map((alerta) => (
+                  <li key={alerta.chave} className="rounded-md border p-2.5 text-sm">
+                    <button
+                      type="button"
+                      className="font-medium underline-offset-2 hover:underline"
+                      onClick={() => setAbertoId(alerta.processId)}
+                    >
+                      {alerta.numero}
+                    </button>{" "}
+                    <span className="text-muted-foreground">
+                      {alerta.mensagem}
+                      {alerta.responsavelNome && <> Com: {alerta.responsavelNome}.</>}
+                    </span>
+                    {alerta.escalarGestor && (
+                      <Badge variant="outline" className="ml-2">
+                        Escalonado ao gestor
+                      </Badge>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="mt-3 text-xs text-muted-foreground">
+              Alerta em tela é imediato. Etapa recebida e processo parado já têm e-mail pela rotina
+              existente; prazo e escalonamento ao gestor dependem da migration da Fase 5 e da função
+              publicada — sem isso, esses envios não são prometidos.
+            </p>
+          </section>
+        </div>
+      </details>
 
       {pendente && (
         <Alert>
@@ -1814,7 +2118,8 @@ function ProcessosSecretaria() {
                     status={aberto.status}
                     evidencia={aberto.evidencia ?? EVIDENCIA_VAZIA}
                     evidenciaIndisponivel={evidenciaIndisponivel}
-                    canUpdate={docCaps.can_update}
+                    canTransition={procCaps?.transition ?? false}
+                    canAuthorize={procCaps?.authorize ?? false}
                     onChanged={() => {
                       setRevision((current) => current + 1);
                       void carregar();
@@ -1848,11 +2153,15 @@ function ProcessosSecretaria() {
                 </Button>
               </div>
               <DialogFooter className="flex-wrap gap-2">
-                {docCaps.can_update && (
+                {procCaps !== null && aberto.status !== "concluido" && (
                   <>
                     <Button
                       variant="outline"
+                      title={
+                        motivoSemPermissaoProcesso(procCaps, "processes:transition") ?? undefined
+                      }
                       disabled={
+                        !temPermissaoProcesso(procCaps, "processes:transition") ||
                         !etapaAnteriorAplicavel(
                           aberto.modality,
                           aberto.stage,
@@ -1875,16 +2184,29 @@ function ProcessosSecretaria() {
                       aberto.stage,
                       checklistDoProcesso(aberto.id),
                     ) ? (
-                      <Button onClick={() => setTransicaoAberta(true)}>
+                      <Button
+                        onClick={() => setTransicaoAberta(true)}
+                        disabled={
+                          !temPermissaoProcesso(procCaps, permissaoParaAvancarDe(aberto.stage))
+                        }
+                        title={
+                          motivoSemPermissaoProcesso(
+                            procCaps,
+                            permissaoParaAvancarDe(aberto.stage),
+                          ) ?? undefined
+                        }
+                      >
                         Avançar etapa <ChevronRight className="h-4 w-4" />
                       </Button>
                     ) : (
                       (() => {
-                        const motivoBloqueio = motivoBloqueioConclusaoProcesso(
-                          aberto.stage,
-                          checklistDoProcesso(aberto.id),
-                          aberto.status,
-                        );
+                        const motivoBloqueio =
+                          motivoSemPermissaoProcesso(procCaps, "processes:transition") ??
+                          motivoBloqueioConclusaoProcesso(
+                            aberto.stage,
+                            checklistDoProcesso(aberto.id),
+                            aberto.status,
+                          );
                         return (
                           <>
                             {motivoBloqueio && aberto.status !== "concluido" && (

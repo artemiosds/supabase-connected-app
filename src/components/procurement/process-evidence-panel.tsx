@@ -48,7 +48,10 @@ type Props = {
   evidencia: EvidenciaProcesso;
   /** Migration da Fase 4 ainda não aplicada: mostrar, sem fingir registro. */
   evidenciaIndisponivel: boolean;
-  canUpdate: boolean;
+  /** processes:transition — publicação e exceção. */
+  canTransition: boolean;
+  /** processes:authorize — registrar vencedor/valor (homologar). */
+  canAuthorize: boolean;
   onChanged: () => void;
 };
 
@@ -185,7 +188,7 @@ export function ProcessEvidencePanel(props: Props) {
               className="h-9 w-full min-w-0 rounded-md border bg-background px-2 text-sm"
               value={canal}
               onChange={(e) => setCanal(e.target.value)}
-              disabled={!props.canUpdate}
+              disabled={!props.canTransition}
             >
               {CANAIS_PUBLICACAO.map((c) => (
                 <option key={c.value} value={c.value}>
@@ -201,7 +204,7 @@ export function ProcessEvidencePanel(props: Props) {
               value={referencia}
               onChange={(e) => setReferencia(e.target.value)}
               placeholder="Ex.: número de controle PNCP ou edição do diário"
-              disabled={!props.canUpdate}
+              disabled={!props.canTransition}
             />
           </div>
           <div className="space-y-1">
@@ -211,13 +214,13 @@ export function ProcessEvidencePanel(props: Props) {
               type="date"
               value={dataPublicacao}
               onChange={(e) => setDataPublicacao(e.target.value)}
-              disabled={!props.canUpdate}
+              disabled={!props.canTransition}
             />
           </div>
           <Button
             type="button"
             size="sm"
-            disabled={!props.canUpdate || !dataPublicacao || salvando !== null}
+            disabled={!props.canTransition || !dataPublicacao || salvando !== null}
             onClick={() =>
               void rpc(
                 "record_process_publication",
@@ -262,7 +265,7 @@ export function ProcessEvidencePanel(props: Props) {
               <SupplierSelect
                 suppliers={fornecedores.data ?? []}
                 value={fornecedorId}
-                disabled={!props.canUpdate}
+                disabled={!props.canAuthorize}
                 emptyOption={{ value: "", label: "Selecionar fornecedor cadastrado" }}
                 onValueChange={(id) => {
                   setFornecedorId(id);
@@ -278,7 +281,7 @@ export function ProcessEvidencePanel(props: Props) {
               id="prova-fornecedor-nome"
               value={fornecedorNome}
               onChange={(e) => setFornecedorNome(e.target.value)}
-              disabled={!props.canUpdate}
+              disabled={!props.canAuthorize}
             />
           </div>
           <div className="grid gap-2 sm:grid-cols-2">
@@ -289,7 +292,7 @@ export function ProcessEvidencePanel(props: Props) {
                 inputMode="decimal"
                 value={valorResultado}
                 onChange={(e) => setValorResultado(e.target.value)}
-                disabled={!props.canUpdate}
+                disabled={!props.canAuthorize}
               />
             </div>
             <div className="space-y-1">
@@ -299,7 +302,7 @@ export function ProcessEvidencePanel(props: Props) {
                 type="date"
                 value={dataResultado}
                 onChange={(e) => setDataResultado(e.target.value)}
-                disabled={!props.canUpdate}
+                disabled={!props.canAuthorize}
               />
             </div>
           </div>
@@ -311,14 +314,14 @@ export function ProcessEvidencePanel(props: Props) {
               value={notasResultado}
               onChange={(e) => setNotasResultado(e.target.value)}
               placeholder="Vencedor principal acima; registre aqui demais vencedores/itens, se houver."
-              disabled={!props.canUpdate}
+              disabled={!props.canAuthorize}
             />
           </div>
           <Button
             type="button"
             size="sm"
             disabled={
-              !props.canUpdate ||
+              !props.canAuthorize ||
               salvando !== null ||
               (!fornecedorId && !fornecedorNome.trim()) ||
               !valorResultado.trim()
@@ -426,7 +429,7 @@ export function ProcessEvidencePanel(props: Props) {
               className="h-9 w-full min-w-0 rounded-md border bg-background px-2 text-sm"
               value={tipoExcecao}
               onChange={(e) => setTipoExcecao(e.target.value as TipoExcecaoProcesso)}
-              disabled={!props.canUpdate}
+              disabled={!props.canTransition}
             >
               {(Object.keys(ROTULOS_EXCECAO) as TipoExcecaoProcesso[]).map((tipo) => (
                 <option key={tipo} value={tipo}>
@@ -444,14 +447,14 @@ export function ProcessEvidencePanel(props: Props) {
             value={justificativa}
             onChange={(e) => setJustificativa(e.target.value)}
             placeholder="Explique por que avançar sem este registro é o caminho correto neste caso."
-            disabled={!props.canUpdate}
+            disabled={!props.canTransition}
           />
         </div>
         <Button
           type="button"
           size="sm"
           variant="outline"
-          disabled={!props.canUpdate || !justificativa.trim() || salvando !== null}
+          disabled={!props.canTransition || !justificativa.trim() || salvando !== null}
           onClick={async () => {
             const ok = await rpc(
               "register_process_stage_exception",

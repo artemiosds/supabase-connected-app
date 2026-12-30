@@ -151,12 +151,12 @@ function Harness({ habilitado = true }: { habilitado?: boolean }) {
 }
 
 describe("GlobalCommandPalette", () => {
-  it("renderiza os grupos, as 15 telas, as cinco ações e o rodapé", () => {
+  it("renderiza os grupos, as 15 telas, as sete ações e o rodapé", () => {
     render(<GlobalCommandPalette aberto onOpenChange={vi.fn()} />);
 
     expect(screen.getByText("Navegação rápida")).toBeInTheDocument();
     expect(screen.getByText("Ações Rápidas")).toBeInTheDocument();
-    expect(screen.getAllByRole("option")).toHaveLength(20);
+    expect(screen.getAllByRole("option")).toHaveLength(22);
     expect(screen.getByText("Painel")).toBeInTheDocument();
     expect(screen.getByText("Plano Anual (PCA)")).toBeInTheDocument();
     expect(screen.getByText("Novo Processo de Compra")).toBeInTheDocument();
