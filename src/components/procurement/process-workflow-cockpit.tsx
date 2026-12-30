@@ -153,7 +153,7 @@ export function ProcessWorkflowCockpit(props: Props) {
               onClick={props.onSincronizarDocs}
             >
               <FileCheck2 className="mr-1.5 h-3.5 w-3.5 text-emerald-600" />
-              Sincronizar {props.docsSincronizaveisCount} doc(s) assinado(s)
+              Baixar {props.docsSincronizaveisCount} item(ns) por documento assinado
             </Button>
           )}
           {podeAssumir && (

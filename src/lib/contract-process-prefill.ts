@@ -2,14 +2,21 @@ type ProcessoOrigem = {
   title: string;
   description?: string | null;
   modality?: string | null;
+  result_supplier_id?: string | null;
+  result_value?: number | null;
 };
 
 type SugestaoContrato = {
   object?: string;
   modality?: string;
+  supplier_id?: string;
+  total_value?: string;
 };
 
-/** Somente sugere dados descritivos; não converte estimativa em valor contratado. */
+/**
+ * Sugere dados do processo para conferência humana. Valor só vem do
+ * resultado registrado (homologado/final), nunca da estimativa.
+ */
 export function sugerirDadosContrato(
   processo: ProcessoOrigem | undefined,
   modalidades: Readonly<Record<string, string>>,
@@ -21,6 +28,13 @@ export function sugerirDadosContrato(
   if (processo.modality && Object.hasOwn(modalidades, processo.modality)) {
     suggestion.modality = processo.modality;
   }
+  if (processo.result_supplier_id) suggestion.supplier_id = processo.result_supplier_id;
+  if (
+    processo.result_value !== null &&
+    processo.result_value !== undefined &&
+    processo.result_value >= 0
+  )
+    suggestion.total_value = String(processo.result_value);
   return Object.keys(suggestion).length ? suggestion : null;
 }
 

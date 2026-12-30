@@ -18,7 +18,14 @@ import { BatchPriceApprovalDialog } from "@/components/procurement/batch-price-a
 import { PncpExportDialog } from "@/components/procurement/pncp-export-dialog";
 import { StageTransitionDialog } from "@/components/procurement/stage-transition-dialog";
 import { ProcessWorkflowCockpit } from "@/components/procurement/process-workflow-cockpit";
-import { mapearDocumentoParaEtapaChecklist } from "@/lib/process-stage-transition-helper";
+import { ProcessEvidencePanel } from "@/components/procurement/process-evidence-panel";
+import {
+  bloqueiosProvaProcesso,
+  EVIDENCIA_VAZIA,
+  itensBaixaveisPorDocumentos,
+  type EvidenciaProcesso,
+  type TipoExcecaoProcesso,
+} from "@/lib/process-evidence";
 import {
   acaoPrincipalProcesso,
   interpretarPassagensProcesso,
@@ -209,6 +216,7 @@ type Processo = {
   responsible_user_id: string | null;
   estimated_value: number | null;
   due_date: string | null;
+  evidencia?: EvidenciaProcesso;
 };
 type Item = {
   id: string;
@@ -300,14 +308,19 @@ function ProcessosSecretaria() {
   const [totalItensProcurement, setTotalItensProcurement] = useState(0);
   const [totalDotacoes, setTotalDotacoes] = useState(0);
   const [itensSemPrecoAprovado, setItensSemPrecoAprovado] = useState(0);
-  const [docsAssinadosStages, setDocsAssinadosStages] = useState<EtapaId[]>([]);
+  const [docsAssinadosTipos, setDocsAssinadosTipos] = useState<string[]>([]);
+  const [evidenciaIndisponivel, setEvidenciaIndisponivel] = useState(false);
+  const [contratosVinculadosCount, setContratosVinculadosCount] = useState(0);
+  const [excecoesProcesso, setExcecoesProcesso] = useState<TipoExcecaoProcesso[]>([]);
   useEffect(() => {
     let ativo = true;
     if (!abertoId || !selecionado?.id) {
       setTotalItensProcurement(0);
       setTotalDotacoes(0);
       setItensSemPrecoAprovado(0);
-      setDocsAssinadosStages([]);
+      setDocsAssinadosTipos([]);
+      setContratosVinculadosCount(0);
+      setExcecoesProcesso([]);
       return;
     }
     const tenantId = selecionado.id;
@@ -335,25 +348,35 @@ function ProcessosSecretaria() {
         .eq("tenant_id", tenantId)
         .eq("process_id", abertoId)
         .eq("status", "signed"),
-    ]).then(([itemsRes, dotacoesRes, approvalsRes, docsRes]) => {
+      db
+        .from("contracts")
+        .select("id", { count: "exact", head: true })
+        .eq("tenant_id", tenantId)
+        .eq("process_id", abertoId)
+        .neq("status", "arquivado"),
+      db
+        .from("process_stage_exceptions" as never)
+        .select("kind")
+        .eq("tenant_id", tenantId)
+        .eq("process_id", abertoId),
+    ]).then(([itemsRes, dotacoesRes, approvalsRes, docsRes, contratosRes, excecoesRes]) => {
       if (!ativo) return;
       const totalItems = itemsRes.error ? 0 : (itemsRes.count ?? 0);
       const totalApprovals = approvalsRes.error ? 0 : (approvalsRes.count ?? 0);
       setTotalItensProcurement(totalItems);
       setTotalDotacoes(dotacoesRes.error ? 0 : (dotacoesRes.count ?? 0));
       setItensSemPrecoAprovado(Math.max(0, totalItems - totalApprovals));
-      if (!docsRes.error && docsRes.data) {
-        const stages = Array.from(
-          new Set(
-            docsRes.data
-              .map((d) => mapearDocumentoParaEtapaChecklist(d.document_type ?? ""))
-              .filter((s): s is EtapaId => s !== null),
-          ),
-        );
-        setDocsAssinadosStages(stages);
-      } else {
-        setDocsAssinadosStages([]);
-      }
+      setDocsAssinadosTipos(
+        !docsRes.error && docsRes.data
+          ? docsRes.data.map((d) => d.document_type ?? "").filter(Boolean)
+          : [],
+      );
+      setContratosVinculadosCount(contratosRes.error ? 0 : (contratosRes.count ?? 0));
+      setExcecoesProcesso(
+        !excecoesRes.error && excecoesRes.data
+          ? (excecoesRes.data as unknown as { kind: TipoExcecaoProcesso }[]).map((e) => e.kind)
+          : [],
+      );
     });
     return () => {
       ativo = false;
@@ -435,17 +458,61 @@ function ProcessosSecretaria() {
     if (!abertoId || !tenantCarregadoId || loading) return;
     const controller = new AbortController();
     const { signal } = controller;
-    void Promise.all([
-      db
+    const buscarProcesso = async () => {
+      const base =
+        "id,number,title,description,modality,stage,status,priority,requesting_unit,responsible_name,responsible_user_id,estimated_value,due_date";
+      const comProva = await db
         .from("procurement_processes")
         .select(
-          "id,number,title,description,modality,stage,status,priority,requesting_unit,responsible_name,responsible_user_id,estimated_value,due_date",
+          `${base},publication_channel,publication_reference,publication_date,result_supplier_id,result_supplier_name,result_value,result_date,result_notes`,
         )
         .eq("tenant_id", tenantCarregadoId)
         .eq("id", abertoId)
         .neq("status", "arquivado")
         .abortSignal(signal)
-        .single(),
+        .single();
+      if (!comProva.error && comProva.data) {
+        const d = comProva.data as unknown as Record<string, unknown>;
+        return {
+          data: {
+            ...comProva.data,
+            evidencia: {
+              publication_channel: (d["publication_channel"] as string | null) ?? null,
+              publication_reference: (d["publication_reference"] as string | null) ?? null,
+              publication_date: (d["publication_date"] as string | null) ?? null,
+              result_supplier_id: (d["result_supplier_id"] as string | null) ?? null,
+              result_supplier_name: (d["result_supplier_name"] as string | null) ?? null,
+              result_value:
+                d["result_value"] === null || d["result_value"] === undefined
+                  ? null
+                  : Number(d["result_value"]),
+              result_date: (d["result_date"] as string | null) ?? null,
+              result_notes: (d["result_notes"] as string | null) ?? null,
+            } satisfies EvidenciaProcesso,
+          },
+          error: null,
+          indisponivel: false,
+        };
+      }
+      if (!isMissingSchemaError(comProva.error, ["publication_channel", "result_value"])) {
+        return { data: null, error: comProva.error, indisponivel: false };
+      }
+      const semProva = await db
+        .from("procurement_processes")
+        .select(base)
+        .eq("tenant_id", tenantCarregadoId)
+        .eq("id", abertoId)
+        .neq("status", "arquivado")
+        .abortSignal(signal)
+        .single();
+      return {
+        data: semProva.data ? { ...semProva.data, evidencia: EVIDENCIA_VAZIA } : null,
+        error: semProva.error,
+        indisponivel: true,
+      };
+    };
+    void Promise.all([
+      buscarProcesso(),
       carregarTodasAsPaginas((inicio, fim) =>
         db
           .from("process_items")
@@ -462,7 +529,9 @@ function ProcessosSecretaria() {
     ])
       .then(([result, checklist]) => {
         if (signal.aborted) return;
-        if (result.error) throw result.error;
+        if (result.error || !result.data)
+          throw result.error ?? new Error("Processo não encontrado.");
+        setEvidenciaIndisponivel(result.indisponivel);
         const [row] = comEtapaValida([result.data]);
         if (!row) throw new Error("Etapa desconhecida.");
         setItens(comEtapaValida(checklist));
@@ -704,6 +773,26 @@ function ProcessosSecretaria() {
       return;
     }
 
+    const destinoAnterior = etapaAnteriorAplicavel(p.modality, p.stage, checklistDoProcesso(p.id));
+    if (destino !== destinoAnterior) {
+      const bloqueios = bloqueiosProvaProcesso({
+        modalidade: p.modality,
+        stage: p.stage,
+        destino,
+        contexto: {
+          evidencia: p.evidencia ?? EVIDENCIA_VAZIA,
+          excecoes: excecoesProcesso,
+          contratosVinculados: contratosVinculadosCount,
+          itensSemPrecoAprovado,
+          totalDotacoes,
+          evidenciaIndisponivel,
+        },
+      });
+      if (bloqueios.length > 0) {
+        toast.error(bloqueios[0]);
+        return;
+      }
+    }
     const pendentes = checklistDoProcesso(p.id).filter(
       (item) => item.stage === p.stage && !item.is_done,
     );
@@ -829,10 +918,17 @@ function ProcessosSecretaria() {
 
   async function sincronizarDocsComChecklist(processId: string) {
     if (!selecionado?.id || !docCaps.can_update || acaoLockRef.current) return;
-    const alvos = checklistDoProcesso(processId).filter(
-      (i) => !i.is_done && docsAssinadosStages.includes(i.stage),
+    const { itens: alvos, documentosSemCorrespondencia } = itensBaixaveisPorDocumentos(
+      docsAssinadosTipos,
+      checklistDoProcesso(processId),
     );
-    if (alvos.length === 0) return;
+    if (alvos.length === 0) {
+      if (documentosSemCorrespondencia > 0)
+        toast.warning(
+          "Documento(s) assinado(s) sem item correspondente claro no checklist: nada foi baixado.",
+        );
+      return;
+    }
     acaoLockRef.current = true;
     try {
       const ids = alvos.map((a) => a.id);
@@ -848,8 +944,12 @@ function ProcessosSecretaria() {
       const idSet = new Set(ids);
       setItens((s) => s.map((x) => (idSet.has(x.id) ? { ...x, is_done: true } : x)));
       toast.success(
-        `${alvos.length} item(ns) concluído(s) automaticamente via documento(s) assinado(s).`,
+        `${alvos.length} item(ns) correspondente(s) concluído(s) via documento(s) assinado(s).`,
       );
+      if (documentosSemCorrespondencia > 0)
+        toast.warning(
+          `${documentosSemCorrespondencia} documento(s) sem correspondência clara não baixaram item algum.`,
+        );
     } finally {
       acaoLockRef.current = false;
     }
@@ -1449,7 +1549,11 @@ function ProcessosSecretaria() {
                   if (acao.tipo === "itens_precos") setDadosAbertos(true);
                   else if (acao.tipo === "avancar") setTransicaoAberta(true);
                   else if (acao.tipo === "concluir") void concluir(aberto);
-                  else if (acao.tipo === "documentos") {
+                  else if (acao.tipo === "prova") {
+                    const el = document.getElementById("processo-prova-detalhe");
+                    if (el instanceof HTMLDetailsElement) el.open = true;
+                    document.getElementById("processo-prova")?.scrollIntoView({ block: "start" });
+                  } else if (acao.tipo === "documentos") {
                     const el = document.getElementById("processo-documentos");
                     if (el instanceof HTMLDetailsElement) el.open = true;
                     el?.scrollIntoView({ block: "start" });
@@ -1462,9 +1566,8 @@ function ProcessosSecretaria() {
                 currentUserId={userId}
                 canUpdate={docCaps.can_update}
                 docsSincronizaveisCount={
-                  checklistDoProcesso(aberto.id).filter(
-                    (i) => !i.is_done && docsAssinadosStages.includes(i.stage),
-                  ).length
+                  itensBaixaveisPorDocumentos(docsAssinadosTipos, checklistDoProcesso(aberto.id))
+                    .itens.length
                 }
                 onAssumirProcesso={() => void assumirProcesso(aberto)}
                 onSincronizarDocs={() => void sincronizarDocsComChecklist(aberto.id)}
@@ -1691,6 +1794,34 @@ function ProcessosSecretaria() {
                   );
                 })}
               </div>
+              <details
+                id="processo-prova-detalhe"
+                className="rounded-md border p-3"
+                open={["publicacao", "julgamento", "assinatura", "fiscalizacao"].includes(
+                  aberto.stage,
+                )}
+              >
+                <summary className="cursor-pointer text-sm font-semibold">
+                  Publicação, resultado e contrato
+                </summary>
+                <div className="mt-3">
+                  <ProcessEvidencePanel
+                    key={`${aberto.id}:${JSON.stringify(aberto.evidencia ?? EVIDENCIA_VAZIA)}`}
+                    tenantId={selecionado.id}
+                    processId={aberto.id}
+                    modality={aberto.modality}
+                    stage={aberto.stage}
+                    status={aberto.status}
+                    evidencia={aberto.evidencia ?? EVIDENCIA_VAZIA}
+                    evidenciaIndisponivel={evidenciaIndisponivel}
+                    canUpdate={docCaps.can_update}
+                    onChanged={() => {
+                      setRevision((current) => current + 1);
+                      void carregar();
+                    }}
+                  />
+                </div>
+              </details>
               <details id="processo-documentos" className="rounded-md border p-3">
                 <summary className="cursor-pointer text-sm font-semibold">
                   Documentos, anexos e histórico do processo
@@ -1895,7 +2026,16 @@ function ProcessosSecretaria() {
             itensChecklist={checklistDoProcesso(aberto.id)}
             totalItensProcesso={totalItensProcurement}
             members={members}
-            contextoExtra={{ totalDotacoes, itensSemPrecoAprovado }}
+            contextoExtra={{
+              totalDotacoes,
+              itensSemPrecoAprovado,
+              prova: {
+                evidencia: aberto.evidencia ?? EVIDENCIA_VAZIA,
+                excecoes: excecoesProcesso,
+                contratosVinculados: contratosVinculadosCount,
+                evidenciaIndisponivel,
+              },
+            }}
             onConfirm={async ({
               destino,
               responsible_name,
@@ -1972,7 +2112,11 @@ function HistoricoPassagensProcesso(props: {
         .eq("tenant_id", props.tenantId)
         .eq("entity", "procurement_processes")
         .eq("entity_id", props.processId)
-        .in("action", ["process.stage_advanced", "process.stage_returned"])
+        .in("action", [
+          "process.stage_advanced",
+          "process.stage_returned",
+          "process.stage_exception",
+        ])
         .order("created_at", { ascending: false })
         .limit(100);
       if (error) throw error;

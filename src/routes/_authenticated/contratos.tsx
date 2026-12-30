@@ -189,6 +189,9 @@ export const Route = createFileRoute("/_authenticated/contratos")({
     ...(typeof search["fornecedor"] === "string" && search["fornecedor"].length > 0
       ? { fornecedor: search["fornecedor"] }
       : {}),
+    ...(typeof search["processo"] === "string" && search["processo"].length > 0
+      ? { processo: search["processo"] }
+      : {}),
     ...(isContractTab(search["aba"]) ? { aba: search["aba"] } : {}),
     ...(search["novo"] === "1" || search["novo"] === 1 ? { novo: 1 as const } : {}),
     ...(search["aditivo"] === "novo" ? { aditivo: "novo" as const } : {}),
@@ -313,6 +316,8 @@ type ProcessoOpcao = {
   title: string;
   description?: string | null;
   modality?: string | null;
+  result_supplier_id?: string | null;
+  result_value?: number | null;
 };
 
 const corAlerta: Record<NivelAlerta, string> = {
@@ -329,6 +334,7 @@ function Contratos() {
   const {
     contrato: contratoParam,
     fornecedor: fornecedorParam,
+    processo: processoParam,
     aba: abaParam,
     novo: novoParam,
     aditivo: aditivoParam,
@@ -412,6 +418,7 @@ function Contratos() {
   const [somenteMeus, setSomenteMeus] = useState(false);
   const [semResponsavel, setSemResponsavel] = useState(false);
   const [supplierFilter, setSupplierFilter] = useState("");
+  const [initialProcessId, setInitialProcessId] = useState("");
   const [contractFocusId, setContractFocusId] = useState("");
   const scopeRef = useRef({ tenantId: selecionado?.id, userId: session?.user.id });
   scopeRef.current = { tenantId: selecionado?.id, userId: session?.user.id };
@@ -524,16 +531,33 @@ function Contratos() {
             .range(inicio, fim),
         ),
         loadOptions(tenantId),
-        carregarTodasAsPaginas<ProcessoOpcao>((inicio, fim) =>
-          db
-            .from("procurement_processes")
-            .select("id,number,title,description,modality")
-            .eq("tenant_id", tenantId)
-            .neq("status", "arquivado")
-            .order("created_at", { ascending: false })
-            .order("id", { ascending: false })
-            .range(inicio, fim),
-        ),
+        (async (): Promise<ProcessoOpcao[]> => {
+          try {
+            return await carregarTodasAsPaginas<ProcessoOpcao>((inicio, fim) =>
+              db
+                .from("procurement_processes")
+                .select("id,number,title,description,modality,result_supplier_id,result_value")
+                .eq("tenant_id", tenantId)
+                .neq("status", "arquivado")
+                .order("created_at", { ascending: false })
+                .order("id", { ascending: false })
+                .range(inicio, fim),
+            );
+          } catch (error) {
+            // Antes da migration da Fase 4, resultado ainda não existe.
+            if (!isMissingSchemaError(error, ["result_supplier_id", "result_value"])) throw error;
+            return carregarTodasAsPaginas<ProcessoOpcao>((inicio, fim) =>
+              db
+                .from("procurement_processes")
+                .select("id,number,title,description,modality")
+                .eq("tenant_id", tenantId)
+                .neq("status", "arquivado")
+                .order("created_at", { ascending: false })
+                .order("id", { ascending: false })
+                .range(inicio, fim),
+            );
+          }
+        })(),
         loadContractAmendments({ tenantId }),
         carregarTodasAsPaginas<{
           id: string;
@@ -613,7 +637,7 @@ function Contratos() {
     const contractId = contratoParam;
     const novoAditivo = aditivoParam === "novo";
     const renovacao = renovacaoParam === 1;
-    if (!novoParam && !contractId && !renovacao && !fornecedorParam) return;
+    if (!novoParam && !contractId && !renovacao && !fornecedorParam && !processoParam) return;
     if (renovacao) setAba("renovacoes");
     const supplier = fornecedorParam
       ? fornecedores.find((item) => item.id === fornecedorParam)
@@ -635,9 +659,20 @@ function Contratos() {
       setSupplierFilter("");
     }
     if (novoParam === 1 && !pendente && !erro && (!fornecedorParam || supplier)) {
-      setContractFocusId("");
-      setContratoEditando(null);
-      setNovoAberto(true);
+      const jaVinculado = processoParam
+        ? lista.find((item) => item.process_id === processoParam)
+        : undefined;
+      if (jaVinculado) {
+        // Fim ligado sem duplicar: abre o contrato já vinculado ao processo.
+        setContractFocusId(jaVinculado.id);
+        setAba("contratos");
+        toast.info("Este processo já tem contrato/ata vinculado.");
+      } else {
+        setContractFocusId("");
+        setContratoEditando(null);
+        setInitialProcessId(processoParam ?? "");
+        setNovoAberto(true);
+      }
     }
     if (contractId) {
       const contrato = lista.find((item) => item.id === contractId);
@@ -740,6 +775,7 @@ function Contratos() {
     lista,
     fornecedores,
     fornecedorParam,
+    processoParam,
     contratoParam,
     abaParam,
     novoParam,
@@ -2664,6 +2700,7 @@ function Contratos() {
         userId={session?.user.id ?? ""}
         fornecedores={fornecedoresAtuais}
         initialSupplierId={supplierFilter}
+        initialProcessId={initialProcessId}
         processos={processosAtuais}
         onSalvo={carregar}
       />
@@ -2890,6 +2927,7 @@ function NovoContrato(props: {
   userId: string;
   fornecedores: SupplierOption[];
   initialSupplierId: string;
+  initialProcessId?: string;
   processos: ProcessoOpcao[];
   onSalvo: () => void;
 }) {
@@ -2931,7 +2969,18 @@ function NovoContrato(props: {
       !props.contrato && (!f.object.trim() || f.object === objetoAutomatico.current);
     objetoAutomatico.current = preencher ? (sugestao?.object ?? "") : "";
     const object = preencher ? objetoAutomatico.current : f.object;
-    setF((current) => ({ ...current, process_id, object }));
+    setF((current) => ({
+      ...current,
+      process_id,
+      object,
+      ...(!props.contrato && sugestao?.supplier_id && !current.supplier_id
+        ? { supplier_id: sugestao.supplier_id }
+        : {}),
+      ...(!props.contrato && sugestao?.total_value && !current.total_value
+        ? { total_value: sugestao.total_value }
+        : {}),
+      ...(!props.contrato && sugestao?.modality ? { modality: sugestao.modality } : {}),
+    }));
   }
 
   function vincularPessoa(papel: "manager" | "inspector", uid: string) {
@@ -2976,9 +3025,22 @@ function NovoContrato(props: {
             status: contrato.status,
             notes: contrato.notes ?? "",
           }
-        : { ...CONTRATO_FORM_VAZIO, supplier_id: props.initialSupplierId },
+        : (() => {
+            const origem = props.processos.find((item) => item.id === props.initialProcessId);
+            const sugestao = sugerirDadosContrato(origem, MODALIDADES);
+            return {
+              ...CONTRATO_FORM_VAZIO,
+              supplier_id: props.initialSupplierId || sugestao?.supplier_id || "",
+              process_id: origem?.id ?? "",
+              object: sugestao?.object ?? "",
+              modality: sugestao?.modality ?? CONTRATO_FORM_VAZIO.modality,
+              total_value: sugestao?.total_value ?? "",
+            };
+          })(),
     );
-  }, [props.aberto, props.contrato, props.initialSupplierId]);
+    // props.processos fora das dependências: pré-preenchimento só na abertura.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.aberto, props.contrato, props.initialSupplierId, props.initialProcessId]);
 
   function contextoValido() {
     return (

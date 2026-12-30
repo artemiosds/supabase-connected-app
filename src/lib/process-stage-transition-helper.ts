@@ -6,6 +6,7 @@ import {
   type EtapaId,
 } from "@/lib/contratacao";
 import { LIMITES_LEI_14133 } from "@/lib/tenant-settings-helpers";
+import { bloqueiosProvaProcesso, type ContextoProvaProcesso } from "@/lib/process-evidence";
 
 export type ModalidadeId = keyof typeof MODALIDADES;
 
@@ -31,6 +32,8 @@ export interface ProcessoTransicao {
 export interface ContextoValidacaoExtra {
   totalDotacoes?: number | undefined;
   itensSemPrecoAprovado?: number | undefined;
+  /** Fase 4: prova mínima (publicação, resultado, contrato, exceções). */
+  prova?: ContextoProvaProcesso | undefined;
 }
 
 export interface ResultadoValidacaoTransicao {
@@ -238,26 +241,42 @@ export function validarTransicaoEtapa(
   }
 
   const destinoId = destinoIdAplicavel ?? undefined;
-  if (
-    destinoId &&
-    ETAPAS_POS_PESQUISA.has(destinoId) &&
-    typeof contextoExtra?.itensSemPrecoAprovado === "number" &&
-    contextoExtra.itensSemPrecoAprovado > 0
-  ) {
-    avisos.push(
-      `Há ${contextoExtra.itensSemPrecoAprovado} item(ns) sem preço referencial aprovado na matriz de pesquisa.`,
+  if (contextoExtra?.prova) {
+    // Fase 4: preço aprovado, dotação, publicação, resultado e contrato
+    // deixam de ser aviso ignorável — bloqueiam ou exigem exceção registrada.
+    pendenciasBloqueantes.push(
+      ...bloqueiosProvaProcesso({
+        modalidade: processo.modality,
+        stage: processo.stage,
+        destino: destinoIdAplicavel,
+        contexto: {
+          ...contextoExtra.prova,
+          itensSemPrecoAprovado: contextoExtra.itensSemPrecoAprovado,
+          totalDotacoes: contextoExtra.totalDotacoes,
+        },
+      }),
     );
-  }
-
-  if (
-    destinoId &&
-    ETAPAS_POS_PARECER.has(destinoId) &&
-    typeof contextoExtra?.totalDotacoes === "number" &&
-    contextoExtra.totalDotacoes === 0
-  ) {
-    avisos.push(
-      "Nenhuma dotação orçamentária vinculada ao processo. Recomenda-se registrar a reserva orçamentária antes da publicação/contratação.",
-    );
+  } else {
+    if (
+      destinoId &&
+      ETAPAS_POS_PESQUISA.has(destinoId) &&
+      typeof contextoExtra?.itensSemPrecoAprovado === "number" &&
+      contextoExtra.itensSemPrecoAprovado > 0
+    ) {
+      avisos.push(
+        `Há ${contextoExtra.itensSemPrecoAprovado} item(ns) sem preço referencial aprovado na matriz de pesquisa.`,
+      );
+    }
+    if (
+      destinoId &&
+      ETAPAS_POS_PARECER.has(destinoId) &&
+      typeof contextoExtra?.totalDotacoes === "number" &&
+      contextoExtra.totalDotacoes === 0
+    ) {
+      avisos.push(
+        "Nenhuma dotação orçamentária vinculada ao processo. Recomenda-se registrar a reserva orçamentária antes da publicação/contratação.",
+      );
+    }
   }
 
   return {

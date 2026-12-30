@@ -3031,6 +3031,14 @@ export type Database = {
           pncp_published_at: string | null
           pncp_url: string | null
           priority: string
+          publication_channel: string | null
+          publication_date: string | null
+          publication_reference: string | null
+          result_date: string | null
+          result_notes: string | null
+          result_supplier_id: string | null
+          result_supplier_name: string | null
+          result_value: number | null
           requesting_unit: string | null
           responsible_name: string | null
           responsible_user_id: string | null
@@ -3057,6 +3065,14 @@ export type Database = {
           pncp_published_at?: string | null
           pncp_url?: string | null
           priority?: string
+          publication_channel?: string | null
+          publication_date?: string | null
+          publication_reference?: string | null
+          result_date?: string | null
+          result_notes?: string | null
+          result_supplier_id?: string | null
+          result_supplier_name?: string | null
+          result_value?: number | null
           requesting_unit?: string | null
           responsible_name?: string | null
           responsible_user_id?: string | null
@@ -3082,6 +3098,14 @@ export type Database = {
           pncp_published_at?: string | null
           pncp_url?: string | null
           priority?: string
+          publication_channel?: string | null
+          publication_date?: string | null
+          publication_reference?: string | null
+          result_date?: string | null
+          result_notes?: string | null
+          result_supplier_id?: string | null
+          result_supplier_name?: string | null
+          result_value?: number | null
           requesting_unit?: string | null
           responsible_name?: string | null
           responsible_user_id?: string | null

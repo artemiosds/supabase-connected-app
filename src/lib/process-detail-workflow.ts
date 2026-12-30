@@ -6,7 +6,7 @@ import {
 } from "@/lib/contratacao";
 
 export type AcaoPrincipalProcesso =
-  "documentos" | "itens_precos" | "avancar" | "concluir" | "checklist";
+  "documentos" | "itens_precos" | "avancar" | "concluir" | "checklist" | "prova";
 
 export function progressoProcessoTexto(
   stage: EtapaId,
@@ -38,6 +38,10 @@ export function acaoPrincipalProcesso(
     return { tipo: "itens_precos", rotulo: "Abrir itens, preços e orçamento" };
   if (stage === "planejamento" || stage === "estudos" || stage === "parecer")
     return { tipo: "documentos", rotulo: "Abrir documentos da etapa" };
+  if (stage === "publicacao") return { tipo: "prova", rotulo: "Registrar publicação" };
+  if (stage === "julgamento") return { tipo: "prova", rotulo: "Registrar vencedor e valor" };
+  if (stage === "assinatura")
+    return { tipo: "prova", rotulo: "Criar contrato/ata a partir do processo" };
   return { tipo: "checklist", rotulo: "Resolver pendência da etapa" };
 }
 
@@ -71,6 +75,7 @@ export type EventoPassagemProcesso = {
   nota: string | null;
   devolucao: boolean;
   etapasPuladas: string[];
+  excecao: string | null;
 };
 
 function texto(valor: unknown): string | null {
@@ -87,7 +92,12 @@ export function interpretarPassagensProcesso(
   }[],
 ): EventoPassagemProcesso[] {
   return rows
-    .filter((r) => r.action === "process.stage_advanced" || r.action === "process.stage_returned")
+    .filter(
+      (r) =>
+        r.action === "process.stage_advanced" ||
+        r.action === "process.stage_returned" ||
+        r.action === "process.stage_exception",
+    )
     .map((r) => {
       const d =
         r.details && typeof r.details === "object" && !Array.isArray(r.details)
@@ -100,8 +110,9 @@ export function interpretarPassagensProcesso(
         de: texto(d["from_stage"]),
         para: texto(d["to_stage"]),
         responsavelSeguinte: texto(d["next_responsible_name"]),
-        nota: texto(d["note"]),
+        nota: texto(d["note"]) ?? texto(d["justification"]),
         devolucao: r.action === "process.stage_returned",
+        excecao: r.action === "process.stage_exception" ? texto(d["kind"]) : null,
         etapasPuladas: Array.isArray(d["skipped_stages"])
           ? d["skipped_stages"].filter((v): v is string => typeof v === "string")
           : [],
