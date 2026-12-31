@@ -56,6 +56,7 @@ import { MonitoramentoDocumentalFornecedores } from "@/components/suppliers/supp
 import type { CsvColumn } from "@/lib/csv-export";
 import { carregarTodasAsPaginas, db, bancoNaoConfigurado } from "@/lib/db";
 import { isMissingSchemaError } from "@/lib/schema-fallback";
+import { mensagemConflitoEdicao } from "@/lib/optimistic-lock";
 import { useTenant } from "@/hooks/use-tenant";
 import { useAuth } from "@/hooks/use-auth";
 import { useFormDraft } from "@/hooks/use-form-draft";
@@ -930,10 +931,7 @@ function Fornecedores() {
             .maybeSingle()
         : await db.from("suppliers").insert(payload).select("id").single();
       if (resultado.error) throw resultado.error;
-      if (!resultado.data)
-        throw new Error(
-          "O cadastro foi atualizado por outro usuário. Reabra o fornecedor antes de salvar.",
-        );
+      if (!resultado.data) throw new Error(mensagemConflitoEdicao("fornecedor"));
       const novoFornecedorId = editando ? null : resultado.data.id;
       toast.success(editando ? "Fornecedor atualizado." : "Fornecedor cadastrado.");
       clearDraft();
@@ -962,13 +960,21 @@ function Fornecedores() {
   async function alternarStatus(fornecedor: Fornecedor) {
     if (!selecionado || !capacidades.can_deactivate) return;
     const novoStatus = fornecedor.status === "active" ? "inactive" : "active";
-    const { error: erroAtualizacao } = await db
+    const { data: atualizado, error: erroAtualizacao } = await db
       .from("suppliers")
       .update({ status: novoStatus })
       .eq("id", fornecedor.id)
-      .eq("tenant_id", selecionado.id);
+      .eq("tenant_id", selecionado.id)
+      .eq("updated_at", fornecedor.updated_at)
+      .select("id")
+      .maybeSingle();
     if (erroAtualizacao) {
       toast.error(erroAtualizacao.message);
+      return;
+    }
+    if (!atualizado) {
+      toast.error(mensagemConflitoEdicao("fornecedor"));
+      await carregar();
       return;
     }
     toast.success(novoStatus === "inactive" ? "Fornecedor inativado." : "Fornecedor reativado.");

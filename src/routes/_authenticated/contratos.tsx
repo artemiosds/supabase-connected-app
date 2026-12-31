@@ -100,6 +100,7 @@ import {
 } from "@/lib/amendment-draft";
 import { pendenciaResponsavel, rotuloResponsaveis } from "@/lib/contract-responsibility";
 import { syncContractQuotes } from "@/lib/contract-quote-sync";
+import { mensagemConflitoEdicao } from "@/lib/optimistic-lock";
 import { camposContratoSubstituidos, sugerirDadosContrato } from "@/lib/contract-process-prefill";
 import { useTenant } from "@/hooks/use-tenant";
 import { useContractCapabilities } from "@/hooks/use-contract-capabilities";
@@ -253,6 +254,8 @@ type Contrato = {
   pncp_published_at?: string | null;
   pncp_url?: string | null;
   pncp_environment?: string | null;
+  /** Versão lida na abertura; trava otimista da edição (A4). */
+  updated_at?: string;
 };
 
 type ResumoContrato = Omit<Contrato, "notes" | "pncp_url" | "pncp_environment"> & {
@@ -724,7 +727,7 @@ function Contratos() {
                 void (async () => {
                   const { data: detalhe, error: erroDetalhe } = await db
                     .from("contracts")
-                    .select("id,notes,pncp_url,pncp_environment")
+                    .select("id,notes,pncp_url,pncp_environment,updated_at")
                     .eq("tenant_id", tenantIdCorrecao)
                     .eq("id", contrato.id)
                     .maybeSingle();
@@ -737,6 +740,7 @@ function Contratos() {
                     notes: detalhe.notes,
                     pncp_url: detalhe.pncp_url,
                     pncp_environment: detalhe.pncp_environment,
+                    updated_at: detalhe.updated_at,
                   };
                   if (corrigirParam === "pncp") setEspelhoPncpContrato(completo);
                   else {
@@ -1028,7 +1032,7 @@ function Contratos() {
       // observações e dados do PNCP que a lista não carrega.
       const { data: detalhe, error: erroDetalhe } = await db
         .from("contracts")
-        .select("id,notes,pncp_url,pncp_environment")
+        .select("id,notes,pncp_url,pncp_environment,updated_at")
         .eq("tenant_id", selecionado.id)
         .eq("id", contrato.id)
         .maybeSingle();
@@ -1041,6 +1045,7 @@ function Contratos() {
         notes: detalhe.notes,
         pncp_url: detalhe.pncp_url,
         pncp_environment: detalhe.pncp_environment,
+        updated_at: detalhe.updated_at,
       };
       if (item.acao.kind === "editar_contrato") {
         setContratoEditando(completo);
@@ -3172,19 +3177,27 @@ function NovoContrato(props: {
       };
 
       if (props.contrato) {
-        const { data: updated, error } = await db
+        // Trava otimista (A4): só grava se o contrato não mudou desde a
+        // abertura do formulário. Conflito mantém o formulário e o
+        // digitado; nada é sobrescrito em silêncio.
+        let consulta = db
           .from("contracts")
           .update(dadosContrato)
           .eq("tenant_id", props.tenantId)
-          .eq("id", props.contrato.id)
-          .select("id")
-          .maybeSingle();
+          .eq("id", props.contrato.id);
+        if (props.contrato.updated_at)
+          consulta = consulta.eq("updated_at", props.contrato.updated_at);
+        const { data: updated, error } = await consulta.select("id").maybeSingle();
         if (error) {
           toast.error(error.message);
           return;
         }
         if (!updated) {
-          toast.error("Contrato não encontrado ou sem permissão para atualização.");
+          toast.error(
+            props.contrato.updated_at
+              ? mensagemConflitoEdicao("contrato")
+              : "Contrato não encontrado ou sem permissão para atualização.",
+          );
           return;
         }
         toast.success("Contrato atualizado. As alterações foram registradas no histórico.");

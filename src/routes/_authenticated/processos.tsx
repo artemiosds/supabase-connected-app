@@ -54,6 +54,7 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { indexProcessChecklist } from "@/lib/process-checklist-index";
+import { mensagemConflitoEdicao } from "@/lib/optimistic-lock";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -227,6 +228,7 @@ type Processo = {
   responsible_user_id: string | null;
   estimated_value: number | null;
   due_date: string | null;
+  updated_at?: string;
   evidencia?: EvidenciaProcesso;
 };
 type Item = {
@@ -239,6 +241,7 @@ type Item = {
   responsible_name: string | null;
   responsible_user_id: string | null;
   due_date: string | null;
+  updated_at?: string;
 };
 
 function ehEtapa(valor: string): valor is EtapaId {
@@ -470,7 +473,7 @@ function ProcessosSecretaria() {
     const { signal } = controller;
     const buscarProcesso = async () => {
       const base =
-        "id,number,title,description,modality,stage,status,priority,requesting_unit,responsible_name,responsible_user_id,estimated_value,due_date";
+        "id,number,title,description,modality,stage,status,priority,requesting_unit,responsible_name,responsible_user_id,estimated_value,due_date,updated_at";
       const comProva = await db
         .from("procurement_processes")
         .select(
@@ -527,7 +530,7 @@ function ProcessosSecretaria() {
         db
           .from("process_items")
           .select(
-            "id,process_id,stage,title,is_done,sort_order,responsible_name,responsible_user_id,due_date",
+            "id,process_id,stage,title,is_done,sort_order,responsible_name,responsible_user_id,due_date,updated_at",
           )
           .eq("tenant_id", tenantCarregadoId)
           .eq("process_id", abertoId)
@@ -934,13 +937,20 @@ function ProcessosSecretaria() {
     }
     acaoLockRef.current = true;
     try {
-      const { error } = await db
+      let consultaItem = db
         .from("process_items")
         .update({ is_done: !item.is_done, updated_by: userId })
         .eq("id", item.id)
         .eq("tenant_id", selecionado.id);
+      if (item.updated_at) consultaItem = consultaItem.eq("updated_at", item.updated_at);
+      const { data: itemAtualizado, error } = await consultaItem.select("id").maybeSingle();
       if (error) {
         toast.error(error.message);
+        return;
+      }
+      if (!itemAtualizado) {
+        toast.error(mensagemConflitoEdicao("item do checklist"));
+        void carregar();
         return;
       }
       setItens((s) => s.map((x) => (x.id === item.id ? { ...x, is_done: !x.is_done } : x)));
@@ -957,7 +967,7 @@ function ProcessosSecretaria() {
         members?.find((m) => m.user_id === userId)?.profiles?.full_name ??
         processo.responsible_name ??
         null;
-      const { error } = await db
+      let consultaProcesso = db
         .from("procurement_processes")
         .update({
           responsible_user_id: userId,
@@ -966,8 +976,16 @@ function ProcessosSecretaria() {
         })
         .eq("id", processo.id)
         .eq("tenant_id", selecionado.id);
+      if (processo.updated_at)
+        consultaProcesso = consultaProcesso.eq("updated_at", processo.updated_at);
+      const { data: processoAtualizado, error } = await consultaProcesso.select("id").maybeSingle();
       if (error) {
         toast.error(error.message);
+        return;
+      }
+      if (!processoAtualizado) {
+        toast.error(mensagemConflitoEdicao("processo"));
+        void carregar();
         return;
       }
       setAberto((current) =>
@@ -989,7 +1007,7 @@ function ProcessosSecretaria() {
         members?.find((m) => m.user_id === userId)?.profiles?.full_name ??
         item.responsible_name ??
         null;
-      const { error } = await db
+      let consultaAssumir = db
         .from("process_items")
         .update({
           responsible_user_id: userId,
@@ -998,8 +1016,15 @@ function ProcessosSecretaria() {
         })
         .eq("id", item.id)
         .eq("tenant_id", selecionado.id);
+      if (item.updated_at) consultaAssumir = consultaAssumir.eq("updated_at", item.updated_at);
+      const { data: itemAssumido, error } = await consultaAssumir.select("id").maybeSingle();
       if (error) {
         toast.error(error.message);
+        return;
+      }
+      if (!itemAssumido) {
+        toast.error(mensagemConflitoEdicao("item do checklist"));
+        void carregar();
         return;
       }
       setItens((s) =>
@@ -1061,7 +1086,7 @@ function ProcessosSecretaria() {
       return;
     }
     setSalvandoEtapaId(item.id);
-    const { error } = await db
+    let consultaEtapa = db
       .from("process_items")
       .update({
         responsible_name: cleanResp,
@@ -1070,10 +1095,17 @@ function ProcessosSecretaria() {
       })
       .eq("id", item.id)
       .eq("tenant_id", selecionado.id);
+    if (item.updated_at) consultaEtapa = consultaEtapa.eq("updated_at", item.updated_at);
+    const { data: etapaAtualizada, error } = await consultaEtapa.select("id").maybeSingle();
     setSalvandoEtapaId(null);
     if (error) {
       toast.error("Não foi possível salvar o responsável e o prazo da etapa.");
       void carregar();
+      return;
+    }
+    if (!etapaAtualizada) {
+      // Conflito: mantém o digitado na tela, sem recarregar por cima.
+      toast.error(mensagemConflitoEdicao("item do checklist"));
       return;
     }
     etapaOriginalRef.current.set(item.id, { responsible_name: cleanResp, due_date: cleanDue });
@@ -1097,13 +1129,21 @@ function ProcessosSecretaria() {
 
     acaoLockRef.current = true;
     try {
-      const { error } = await db
+      let consultaConcluir = db
         .from("procurement_processes")
         .update({ status: "concluido", updated_by: userId })
         .eq("id", p.id)
-        .eq("tenant_id", selecionado.id);
+        .eq("tenant_id", selecionado.id)
+        .eq("stage", p.stage);
+      if (p.updated_at) consultaConcluir = consultaConcluir.eq("updated_at", p.updated_at);
+      const { data: processoConcluido, error } = await consultaConcluir.select("id").maybeSingle();
       if (error) {
         toast.error(error.message);
+        return;
+      }
+      if (!processoConcluido) {
+        toast.error(mensagemConflitoEdicao("processo"));
+        void carregar();
         return;
       }
       toast.success("Processo concluído.");
@@ -1908,13 +1948,16 @@ function ProcessosSecretaria() {
                       if (!docCaps.can_update || acaoLockRef.current) return;
                       acaoLockRef.current = true;
                       try {
-                        const { data, error } = await db
+                        let consultaResp = db
                           .from("procurement_processes")
                           .update({ responsible_user_id: value || null, updated_by: userId })
                           .eq("tenant_id", selecionado.id)
-                          .eq("id", aberto.id)
-                          .select("id")
-                          .maybeSingle();
+                          .eq("id", aberto.id);
+                        if (aberto.updated_at)
+                          consultaResp = consultaResp.eq("updated_at", aberto.updated_at);
+                        const { data, error } = await consultaResp.select("id").maybeSingle();
+                        if (!error && !data)
+                          return void toast.error(mensagemConflitoEdicao("processo"));
                         if (error || !data)
                           return void toast.error("Não foi possível vincular o responsável.");
                         void carregar();
@@ -2006,16 +2049,26 @@ function ProcessosSecretaria() {
                                     if (!docCaps.can_update || acaoLockRef.current) return;
                                     acaoLockRef.current = true;
                                     try {
-                                      const { data, error } = await db
+                                      let consultaRespItem = db
                                         .from("process_items")
                                         .update({
                                           responsible_user_id: value || null,
                                           updated_by: userId,
                                         })
                                         .eq("tenant_id", selecionado.id)
-                                        .eq("id", i.id)
+                                        .eq("id", i.id);
+                                      if (i.updated_at)
+                                        consultaRespItem = consultaRespItem.eq(
+                                          "updated_at",
+                                          i.updated_at,
+                                        );
+                                      const { data, error } = await consultaRespItem
                                         .select("id")
                                         .maybeSingle();
+                                      if (!error && !data)
+                                        return void toast.error(
+                                          mensagemConflitoEdicao("item do checklist"),
+                                        );
                                       if (error || !data)
                                         return void toast.error(
                                           "Não foi possível vincular o responsável da tarefa.",

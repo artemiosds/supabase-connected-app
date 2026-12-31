@@ -86,21 +86,68 @@ function dataISOParaUTC(iso: string | null): number | null {
   return Date.UTC(ano, mes - 1, dia);
 }
 
+/**
+ * Fonte agregada no banco (RPC process_workflow_board, A5): só os itens da
+ * etapa atual, as etapas presentes no checklist (detecção de legado) e a
+ * última atividade já calculada — sem baixar o checklist inteiro de todos
+ * os processos. Produz exatamente a mesma linha do caminho completo.
+ */
+export type ProcessBoardAggregatedSource = Omit<ProcessBoardSource, "process_items"> & {
+  itens_etapa_atual: ProcessChecklistSummaryItem[];
+  etapas_presentes: string[];
+  ultima_atividade: string | null;
+};
+
 export function resumirProcessoWorkflow(
   processo: ProcessBoardSource,
   agora = new Date(),
 ): ProcessBoardRow {
   const { process_items: itens, ...base } = processo;
-  const aplicaveis = etapasAplicaveisProcesso(processo.modality, processo.stage, itens);
+  const instantes = [processo.updated_at, ...itens.map((item) => item.updated_at)]
+    .map((valor) => Date.parse(valor))
+    .filter((valor) => Number.isFinite(valor));
+  return resumirNucleo(
+    base,
+    itens.filter((item) => item.stage === processo.stage),
+    itens,
+    instantes.length ? Math.max(...instantes) : null,
+    agora,
+  );
+}
+
+export function resumirProcessoWorkflowAgregado(
+  processo: ProcessBoardAggregatedSource,
+  agora = new Date(),
+): ProcessBoardRow {
+  const { itens_etapa_atual, etapas_presentes, ultima_atividade, ...base } = processo;
+  const ultimaMs = ultima_atividade ? Date.parse(ultima_atividade) : Number.NaN;
+  return resumirNucleo(
+    base,
+    itens_etapa_atual,
+    etapas_presentes.map((stage) => ({ stage })),
+    Number.isFinite(ultimaMs) ? ultimaMs : null,
+    agora,
+  );
+}
+
+function resumirNucleo(
+  processo: Omit<ProcessBoardSource, "process_items">,
+  itensEtapaBrutos: ProcessChecklistSummaryItem[],
+  itensParaRoteiro: readonly { stage: string }[],
+  ultimaAtividadeMs: number | null,
+  agora: Date,
+): ProcessBoardRow {
+  const base = processo;
+  const aplicaveis = etapasAplicaveisProcesso(processo.modality, processo.stage, itensParaRoteiro);
   const idx = Math.max(0, aplicaveis.etapas.indexOf(processo.stage));
   const proximaId = aplicaveis.etapas[idx + 1];
   const proxima = proximaId
     ? { id: proximaId, nome: nomeEtapaModalidade(processo.modality, proximaId) }
     : undefined;
   const concluido = processo.status === "concluido";
-  const itensEtapa = itens
-    .filter((item) => item.stage === processo.stage)
-    .sort((a, b) => a.sort_order - b.sort_order || a.title.localeCompare(b.title, "pt-BR"));
+  const itensEtapa = [...itensEtapaBrutos].sort(
+    (a, b) => a.sort_order - b.sort_order || a.title.localeCompare(b.title, "pt-BR"),
+  );
   const pendentes = itensEtapa.filter((item) => !item.is_done);
   const primeiraPendencia = pendentes[0];
 
@@ -111,10 +158,6 @@ export function resumirProcessoWorkflow(
   const prazoEtapa = primeiraPendencia?.due_date || null;
   const prazoAtual = prazoEtapa || processo.due_date || null;
 
-  const instantes = [processo.updated_at, ...itens.map((item) => item.updated_at)]
-    .map((valor) => Date.parse(valor))
-    .filter((valor) => Number.isFinite(valor));
-  const ultimaAtividadeMs = instantes.length ? Math.max(...instantes) : null;
   const diasParado =
     ultimaAtividadeMs === null
       ? null

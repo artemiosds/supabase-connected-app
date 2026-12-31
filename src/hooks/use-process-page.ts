@@ -1,8 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { db, carregarTodasAsPaginas } from "@/lib/db";
+import { isMissingSchemaError } from "@/lib/schema-fallback";
 import { ETAPAS, type EtapaId } from "@/lib/contratacao";
 import {
   resumirProcessoWorkflow,
+  resumirProcessoWorkflowAgregado,
+  type ProcessBoardAggregatedSource,
   type ProcessBoardRow,
   type ProcessBoardSource,
 } from "@/lib/process-workflow-board";
@@ -25,6 +28,24 @@ export function useProcessSummaries(tenant: string, user: string, revision: numb
     retry: false,
     refetchOnWindowFocus: false,
     queryFn: async ({ signal }): Promise<ProcessSummary[]> => {
+      // A5: agregação no banco (RPC process_workflow_board) baixa só os
+      // itens da etapa atual + última atividade, em vez do checklist
+      // inteiro de todos os processos (medição: ~11 MB com 2.000
+      // processos). Antes da migration, degrada para a consulta completa
+      // anterior — mesmo resultado, só mais pesada.
+      const agregado = await db.rpc(
+        "process_workflow_board" as never,
+        { p_tenant_id: tenant } as never,
+      );
+      if (!agregado.error && Array.isArray(agregado.data)) {
+        const agora = new Date();
+        return (agregado.data as ProcessBoardAggregatedSource[])
+          .filter((row) => stages.includes(row.stage))
+          .map((row) => resumirProcessoWorkflowAgregado(row, agora));
+      }
+      if (agregado.error && !isMissingSchemaError(agregado.error, ["process_workflow_board"])) {
+        throw agregado.error;
+      }
       const rows = await carregarTodasAsPaginas<ProcessBoardSource>(async (from, to) => {
         const response = await db
           .from("procurement_processes")

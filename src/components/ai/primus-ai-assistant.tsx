@@ -1003,6 +1003,10 @@ export function PrimusAiAssistant() {
                   A solicitação e o contexto selecionado são processados pelo provedor configurado.
                   Revise o resultado e confirme normas, valores e dados antes de usar.
                 </p>
+                <p>
+                  Recurso opcional: o provedor atual é gratuito e pode demorar (até cerca de 90
+                  segundos) ou não responder. O trabalho do sistema não depende desta resposta.
+                </p>
               </div>
               <div className="flex flex-col gap-2 border-t p-4 sm:flex-row sm:items-end sm:justify-between">
                 <Button

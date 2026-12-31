@@ -5,6 +5,7 @@ import {
   ordenarProcessos,
   profissionaisDosProcessos,
   resumirProcessoWorkflow,
+  resumirProcessoWorkflowAgregado,
   resumirWorkflow,
   type ProcessBoardSource,
 } from "./process-workflow-board";
@@ -179,5 +180,22 @@ describe("filtros, ordenação e resumo do workflow", () => {
     expect(resumo.gargalo.find((g) => g.id === "pesquisa")?.total).toBe(1);
     expect(resumo.gargalo.find((g) => g.id === "objeto")?.total).toBe(1);
     expect(profissionaisDosProcessos(rows).map((p) => p.nome)).toEqual(["João", "Maria"]);
+  });
+});
+
+describe("resumirProcessoWorkflowAgregado (A5)", () => {
+  it("produz a mesma linha que o caminho com checklist completo", () => {
+    const completa = fonte();
+    const { process_items: _itens, ...base } = completa;
+    const agregada = resumirProcessoWorkflowAgregado(
+      {
+        ...base,
+        itens_etapa_atual: completa.process_items.filter((i) => i.stage === completa.stage),
+        etapas_presentes: [...new Set(completa.process_items.map((i) => i.stage))],
+        ultima_atividade: "2026-12-29T12:00:00.000Z",
+      },
+      AGORA,
+    );
+    expect(agregada).toEqual(resumirProcessoWorkflow(completa, AGORA));
   });
 });
