@@ -2,7 +2,10 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { checklistDoRoteiro } from "@/lib/contratacao";
 
-const processos = readFileSync("src/routes/_authenticated/processos.tsx", "utf8");
+// Tela fatiada: rota + diálogo de novo processo extraído.
+const processos =
+  readFileSync("src/routes/_authenticated/processos.tsx", "utf8") +
+  readFileSync("src/components/procurement/new-process-dialog.tsx", "utf8");
 const migration = readFileSync(
   "supabase/migrations/20261230130000_process_route_by_modality.sql",
   "utf8",
